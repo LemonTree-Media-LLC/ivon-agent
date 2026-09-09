@@ -36,6 +36,16 @@ budget (default 200). One directory per trial under the job:
 | `agent/transcript.json` | every message, for reading a failure |
 | `agent/instruction.md` | the task as the loop saw it |
 
+To score a job the way `./evals.sh` reports a run, and to put two models side by side:
+
+```bash
+python3 -m evals.tbench.summarize jobs/tb2-qwen3.5-9b jobs/tb2-glm-5.3-flash
+```
+
+It reads each trial's result and the task's `task.toml` from Harbor's cache, and prints
+pass@1 with a 95% interval, the split by difficulty and category, stop reasons, tokens
+and cost, and which tasks only one of the jobs passed. `--json` keeps it as a record.
+
 Run `--agent oracle` on the same dataset first. It plays the reference solution and
 must score ~100%; it is the `--canonical` check of this benchmark.
 
