@@ -5,6 +5,13 @@ and no built-in tools. The model's only tools are the MCP tools it is handed, pl
 RGBA Pro runs it as "Ask Ivon" on the self-hosted Qwen. Code: `agent_loop/embed.py`
 (CLI and `run_headless`), `agent_loop/mcp.py` (the MCP client).
 
+## Keys
+
+No `.env`: keys and provider settings live in Doppler. On this Mac use `workspace/dev_mac`
+(inherits `workspace/dev`, with `QWEN_BASE_URL=https://api.lemontree.media/v1`); on lemontree,
+`workspace/dev`. `doppler run -p workspace -c dev_mac -- ./run.sh "..."` for the container
+(run.sh forwards the keys by name), the same prefix for `-p` runs.
+
 ## Setup
 
 One command from the repo root (the `.pth` lets any cwd run `-m agent_loop`):

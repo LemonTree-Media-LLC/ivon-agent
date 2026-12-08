@@ -39,6 +39,11 @@ for v in PROVIDER FALLBACK MODEL REASONING_EFFORT MAX_OUTPUT_TOKENS CONTEXT_WIND
 	WEB_SEARCH_PROVIDER BRAVE_SEARCH_API_KEY PARALLEL_SEARCH_API_KEY PARALLEL_SEARCH_MODE; do
 	if [ -n "${!v:-}" ]; then opts+=(-e "$v=${!v}"); fi
 done
+# Keys come from the caller's environment (doppler run -p workspace -c dev_mac -- ./run.sh ...).
+# `-e NAME` without a value: docker reads it from this process, so a key never sits in argv.
+for v in OPENAI_API_KEY FIREWORKS_API_KEY TOGETHER_API_KEY QWEN_API_KEY; do
+	if [ -n "${!v:-}" ]; then opts+=(-e "$v"); fi
+done
 if [ -n "${AGENT_ENTRYPOINT:-}" ]; then opts+=(--entrypoint "$AGENT_ENTRYPOINT"); fi
 
 exec docker run "${opts[@]}" "$IMAGE" "$@"
