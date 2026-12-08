@@ -172,6 +172,10 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("accounts/fireworks/models/glm-5p3-flash",    0.15, 0.03,  0.50, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
+		# Text only. Price and context unverified (this account got 401 for it on 2026-12-07): 0.30/1.20 is an
+		# upper guess until --live confirms the id and the pricing page the rates.
+		"nemotron-lightning-3.5": Model("accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b", 0.30, 0.30, 1.20, _TOGGLEABLE, 131_072,
+		                         max_images=0, image_formats=(), rejected_image_formats=("*",)),
 		"kimi-k3":          Model("accounts/fireworks/models/kimi-k3",          3.00, 0.30, 15.00, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 		"qwen-3.7-plus":    Model("accounts/fireworks/models/qwen3p7-plus",     0.40, 0.08,  1.60, _TOGGLEABLE, 262_144, max_images=30, vision=True, image_batch=8,
@@ -183,6 +187,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"deepseek-v4-pro":  Model("deepseek-ai/DeepSeek-V4-Pro-0813",   1.32, 0.13, 3.96, _TOGGLEABLE, _M, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"deepseek-v4-flash": Model("deepseek-ai/DeepSeek-V4-Flash-0731", 0.14, 0.03, 0.28, _TOGGLEABLE, _M, max_images=0,
+		                         image_formats=(), rejected_image_formats=("*",)),
+		# The newer Flash tier (Together's pricing page, 2026-12-07). Text only here: its vision is not verified.
+		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, _TOGGLEABLE, _M, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.40, 0.26, 4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
@@ -210,6 +217,10 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"gpt-5-mini":   Model("gpt-5-mini",   0.25, 0.025, 2.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 		"gpt-5":        Model("gpt-5",        1.25, 0.125, 10.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
+		# $0.10 in / $0.50 out as quoted on 2026-12-07; no cached rate known, so billed at the full input rate.
+		# The context is not verified: 400k like the gpt-5 family.
+		"gpt-6-luna":   Model("gpt-6-luna",   0.10, 0.10, 0.50, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 	},
 }
@@ -484,9 +495,11 @@ class OpenAIProvider:
 			"timeout": _env("AGENT_TIMEOUT_S", timeout),
 			"reasoning": {"effort": DEFAULT_REASONING_EFFORT},
 		}
+		if thinking is None and os.getenv("REASONING_EFFORT"):
+			kwargs["reasoning"] = {"effort": os.environ["REASONING_EFFORT"]}  # as ChatProvider honours it
 		if thinking is not None:
 			kwargs["reasoning"] = {"effort": ("high" if thinking else
-			    "none" if model.startswith("gpt-5.4") else "minimal")}
+			    "none" if model.startswith(("gpt-5.4", "gpt-6")) else "minimal")}
 		if max_output_tokens is not None:
 			validate_output_tokens(max_output_tokens)
 			kwargs["max_output_tokens"] = max_output_tokens
