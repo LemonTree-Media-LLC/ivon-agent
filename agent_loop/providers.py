@@ -21,6 +21,7 @@ Fireworks will not serve a request, the same weights are one alias lookup away.
 import json
 import os
 import random
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -35,6 +36,12 @@ from openai import (
 )
 
 from .tools import ToolCall
+
+# Claude's own SDK, optional so a checkout that never runs Claude needs no install for it.
+try:
+	import anthropic as _anthropic
+except ModuleNotFoundError:  # pragma: no cover - covered by requirements.txt
+	_anthropic = None
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +179,10 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("accounts/fireworks/models/glm-5p3-flash",    0.15, 0.03,  0.50, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
+		# Text only. Price and context unverified (this account got 401 for it on 2026-12-07): 0.30/1.20 is an
+		# upper guess until --live confirms the id and the pricing page the rates.
+		"nemotron-lightning-3.5": Model("accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b", 0.30, 0.30, 1.20, _TOGGLEABLE, 131_072,
+		                         max_images=0, image_formats=(), rejected_image_formats=("*",)),
 		"kimi-k3":          Model("accounts/fireworks/models/kimi-k3",          3.00, 0.30, 15.00, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 		"qwen-3.7-plus":    Model("accounts/fireworks/models/qwen3p7-plus",     0.40, 0.08,  1.60, _TOGGLEABLE, 262_144, max_images=30, vision=True, image_batch=8,
@@ -184,6 +195,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"deepseek-v4-flash": Model("deepseek-ai/DeepSeek-V4-Flash-0731", 0.14, 0.03, 0.28, _TOGGLEABLE, _M, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
+		# The newer Flash tier (Together's pricing page, 2026-12-07). Vision verified 2026-12-07: a JPEG data URL is described
+		# correctly (200, 0.6 s); its maximum images per request is not published.
+		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, _TOGGLEABLE, _M, vision=True, image_batch=8),
 		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.40, 0.26, 4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  _M, 32_768, vision=True, image_batch=8,
@@ -202,6 +216,14 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"qwen3.5-9b": Model(QWEN_MODEL, 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, max_images=4, vision=True, image_batch=4,
 		                         image_formats=_RASTER_IMAGES + ("avif",), rejected_image_formats=("heif", "heic", "pdf")),
 	},
+	# Claude through the Messages API (the official SDK, not an OpenAI-compatible shim).
+	# $0.10 in / $0.50 out up to 100K prompt tokens ($0.50 / $2.50 above that, which these
+	# prompts never reach); cache reads at a tenth of the input rate. Effort low..max,
+	# medium when unset; thinking is adaptive and can be turned off at high or below.
+	"anthropic": {
+		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), _M, 32_768,
+		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES),
+	},
 	"openai": {
 		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
@@ -210,6 +232,10 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"gpt-5-mini":   Model("gpt-5-mini",   0.25, 0.025, 2.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 		"gpt-5":        Model("gpt-5",        1.25, 0.125, 10.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
+		# $0.10 in / $0.50 out as quoted on 2026-12-07; no cached rate known, so billed at the full input rate.
+		# The context is not verified: 400k like the gpt-5 family.
+		"gpt-6-luna":   Model("gpt-6-luna",   0.10, 0.10, 0.50, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 	},
 }
@@ -484,9 +510,11 @@ class OpenAIProvider:
 			"timeout": _env("AGENT_TIMEOUT_S", timeout),
 			"reasoning": {"effort": DEFAULT_REASONING_EFFORT},
 		}
+		if thinking is None and os.getenv("REASONING_EFFORT"):
+			kwargs["reasoning"] = {"effort": os.environ["REASONING_EFFORT"]}  # as ChatProvider honours it
 		if thinking is not None:
 			kwargs["reasoning"] = {"effort": ("high" if thinking else
-			    "none" if model.startswith("gpt-5.4") else "minimal")}
+			    "none" if model.startswith(("gpt-5.4", "gpt-6")) else "minimal")}
 		if max_output_tokens is not None:
 			validate_output_tokens(max_output_tokens)
 			kwargs["max_output_tokens"] = max_output_tokens
@@ -880,6 +908,217 @@ class QwenProvider(ChatProvider):
 
 
 # ---------------------------------------------------------------------------
+# Claude (Messages API)
+# ---------------------------------------------------------------------------
+
+def _claude_id(call_id: str) -> str:
+	"""Claude takes tool ids of [A-Za-z0-9_-] only; ids from another platform may not be."""
+	return re.sub(r"[^A-Za-z0-9_-]", "_", str(call_id)) or "call"
+
+
+def _claude_image(part: dict) -> dict:
+	url = part.get("image_url") or ""
+	if isinstance(url, dict):
+		url = url.get("url") or ""
+	m = re.match(r"data:(image/[\w.+-]+);base64,(.*)", url, re.S)
+	if m:
+		return {"type": "image", "source": {"type": "base64", "media_type": m.group(1), "data": m.group(2)}}
+	return {"type": "image", "source": {"type": "url", "url": url}}
+
+
+class AnthropicProvider:
+	"""Claude through the official SDK's Messages API, speaking the loop's Responses shapes.
+
+	The loop's history (Message / FunctionCallItem / FunctionCallOutputItem) becomes a
+	`system` string and alternating user/assistant messages of text, image, tool_use and
+	tool_result blocks. Thinking blocks are not kept: a ModelTurn has no place for them, and
+	Claude takes a history without them (it answers without that earlier reasoning).
+
+	Effort: `thinking=True` asks for adaptive thinking at high effort, `thinking=False`
+	turns thinking off at low effort, and otherwise REASONING_EFFORT (or the model's own
+	default) sets `output_config.effort` with thinking left adaptive.
+	"""
+
+	name = "anthropic"
+
+	def __init__(self, client=None, timeout: float = DEFAULT_TIMEOUT_S, reasoning_effort: str | None = None):
+		if client is None:
+			if _anthropic is None:
+				raise RuntimeError("the anthropic package is not installed: pip install -r requirements.txt")
+			# max_retries=0: with_retries() owns retries, as for every other platform.
+			client = _anthropic.Anthropic(timeout=timeout, max_retries=0)
+		self.client = client
+		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
+
+	# -- Responses-style input -> Messages API ---------------------------------
+
+	@staticmethod
+	def _to_messages(messages: Messages) -> tuple[str, list[dict]]:
+		if isinstance(messages, str):
+			return "", [{"role": "user", "content": [{"type": "text", "text": messages}]}]
+		system: list[str] = []
+		out: list[dict] = []
+
+		def add(role: str, blocks: list[dict]) -> None:
+			if not blocks:
+				return
+			if out and out[-1]["role"] == role:
+				out[-1]["content"].extend(blocks)
+			else:
+				out.append({"role": role, "content": list(blocks)})
+
+		for item in messages:
+			kind = item.get("type")
+			if kind == "function_call":
+				args = json.loads(resendable_arguments(item["arguments"]) or "{}")
+				add("assistant", [{"type": "tool_use", "id": _claude_id(item["call_id"]), "name": item["name"],
+				                   "input": args if isinstance(args, dict) else {"value": args}}])
+				continue
+			if kind == "function_call_output":
+				block = {"type": "tool_result", "tool_use_id": _claude_id(item["call_id"])}
+				if item.get("output"):
+					block["content"] = item["output"]
+				add("user", [block])
+				continue
+			role, content = item["role"], item["content"]
+			parts = [{"type": "input_text", "text": content}] if isinstance(content, str) else content
+			if role in ("system", "developer"):
+				system.extend(p["text"] for p in parts if p.get("text"))
+				continue
+			blocks = [_claude_image(p) if p.get("type") == "input_image" else {"type": "text", "text": p["text"]}
+			          for p in parts if p.get("type") == "input_image" or p.get("text")]
+			add("assistant" if role == "assistant" else "user", blocks)
+		return "\n\n".join(system), out
+
+	@staticmethod
+	def _to_tools(tools: list[dict], stream: bool) -> list[dict]:
+		out = []
+		for t in tools:
+			fn = t.get("function", t)
+			tool = {"name": fn["name"], "description": fn.get("description", ""),
+			        "input_schema": fn.get("parameters") or {"type": "object", "properties": {}}}
+			if stream:
+				# Stream each argument as it is written (the done answer reaches the user as it
+				# is typed). The registry parses and checks the arguments before any tool runs.
+				tool["eager_input_streaming"] = True
+			out.append(tool)
+		return out
+
+	def _effort(self, kwargs: dict, spec: Model | None, thinking: bool | None) -> None:
+		if thinking is False:
+			kwargs["thinking"] = {"type": "disabled"}
+			kwargs["output_config"] = {"effort": "low"}
+			return
+		kwargs["thinking"] = {"type": "adaptive"}
+		effort = "high" if thinking else self.reasoning_effort
+		if effort:
+			ladder = spec.reasoning if spec else ()
+			if ladder and effort not in ladder:
+				raise ValueError(f"effort {effort!r} is not one of {', '.join(ladder)}")
+			kwargs["output_config"] = {"effort": effort}
+
+	def generate(
+		self,
+		messages: Messages,
+		model: str,
+		tools: list[dict] | None,
+		*,
+		stream: bool = False,
+		on_text: OnText | None = None,
+		on_tool_call: OnToolCall | None = None,
+		timeout: float = DEFAULT_TIMEOUT_S,
+		tool_choice: str | None = None,
+		max_output_tokens: int | None = None,
+		thinking: bool | None = None,
+	) -> ModelTurn:
+		if max_output_tokens is not None:
+			validate_output_tokens(max_output_tokens)
+		validate_images(messages, model, self.name)
+		spec = model_spec(model, self.name)
+		system, chat = self._to_messages(messages)
+		kwargs: dict = {
+			"model": model,
+			"messages": chat,
+			"max_tokens": max_output_tokens or (spec.max_output if spec else DEFAULT_MAX_OUTPUT_TOKENS),
+			"timeout": _env("AGENT_TIMEOUT_S", timeout),
+			# Cache the longest stable prefix: each step of a run re-sends the last one's.
+			"cache_control": {"type": "ephemeral"},
+		}
+		if system:
+			kwargs["system"] = system
+		self._effort(kwargs, spec, thinking)
+		if tools:
+			kwargs["tools"] = self._to_tools(tools, stream)
+			kwargs["tool_choice"] = {"required": {"type": "any"}, "none": {"type": "none"}}.get(
+				tool_choice or "auto", {"type": "auto"})
+
+		if not stream:
+			response = self.client.messages.create(**kwargs)
+			text = "".join(b.text for b in response.content if b.type == "text")
+			calls = [ToolCall(id=b.id, name=b.name, arguments=json.dumps(b.input))
+			         for b in response.content if b.type == "tool_use"]
+			return self._to_turn(text, calls, response.usage, response.stop_reason, model)
+
+		# Raw events, accumulated here: the arguments stay the exact string Claude wrote,
+		# so a half-written call reaches the registry (and its error) instead of an SDK raise.
+		blocks: dict[int, dict] = {}
+		usage: dict = {}
+		stop = None
+		with self.client.messages.create(**kwargs, stream=True) as events:
+			for event in events:
+				if event.type == "message_start":
+					usage.update({k: v for k, v in event.message.usage.model_dump().items() if v is not None})
+				elif event.type == "content_block_start":
+					block = event.content_block
+					blocks[event.index] = {"type": block.type, "id": getattr(block, "id", None),
+					                       "name": getattr(block, "name", None), "parts": []}
+					if block.type == "text" and block.text:
+						blocks[event.index]["parts"].append(block.text)
+					if block.type == "tool_use" and on_tool_call:
+						on_tool_call(block.name, "function_call")
+				elif event.type == "content_block_delta":
+					delta, slot = event.delta, blocks.get(event.index)
+					if slot is None:
+						continue
+					if delta.type == "text_delta":
+						slot["parts"].append(delta.text)
+						if on_text:
+							on_text(delta.text)
+					elif delta.type == "input_json_delta":
+						slot["parts"].append(delta.partial_json)
+						if on_tool_call:
+							on_tool_call(delta.partial_json, "function_args")
+				elif event.type == "message_delta":
+					stop = event.delta.stop_reason or stop
+					if event.usage is not None:
+						usage.update({k: v for k, v in event.usage.model_dump().items() if v is not None})
+		ordered = [blocks[i] for i in sorted(blocks)]
+		text = "".join("".join(b["parts"]) for b in ordered if b["type"] == "text")
+		calls = [ToolCall(id=b["id"] or f"call_{i}", name=b["name"] or "", arguments="".join(b["parts"]) or "{}")
+		         for i, b in enumerate(ordered) if b["type"] == "tool_use"]
+		return self._to_turn(text, calls, usage, stop, model)
+
+	def _to_turn(self, text: str, calls: list[ToolCall], raw_usage, stop_reason, model: str) -> ModelTurn:
+		u = raw_usage if isinstance(raw_usage, dict) else (raw_usage.model_dump() if raw_usage is not None else None)
+		usage = None
+		if u is not None:
+			read = u.get("cache_read_input_tokens") or 0
+			written = u.get("cache_creation_input_tokens") or 0
+			total_in = (u.get("input_tokens") or 0) + read + written  # Claude counts the three apart
+			out = u.get("output_tokens") or 0
+			price = PRICING.get((self.name, model))
+			usage = Usage(
+				input_tokens=total_in, cached_input_tokens=read, output_tokens=out,
+				# A cache write costs a quarter more than plain input.
+				cost_usd=compute_cost(model, total_in, read, out, self.name)
+				         + (written * price["input"] * 0.25 / 1_000_000 if price else 0.0),
+			)
+		stop = {"end_turn": "completed", "tool_use": "completed", "stop_sequence": "completed",
+		        "max_tokens": "incomplete", "model_context_window_exceeded": "incomplete"}.get(stop_reason, stop_reason)
+		return ModelTurn(text=text or None, tool_calls=calls or None, usage=usage, stop_reason=stop)
+
+
+# ---------------------------------------------------------------------------
 # Falling over to the second platform
 # ---------------------------------------------------------------------------
 
@@ -987,11 +1226,15 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S) -
 	# NOTE: OpenAIProvider deliberately sends neither temperature nor seed. The Responses
 	# API reasoning models (gpt-5*) reject `temperature` outright, so there is no greedy
 	# setting to ask for - an OpenAI run cannot be made as repeatable as the others.
+	if name == "anthropic":
+		if not os.getenv("ANTHROPIC_API_KEY"):
+			raise RuntimeError("ANTHROPIC_API_KEY is not set in the environment or .env")
+		return AnthropicProvider(timeout=timeout)
 	if name == "openai":
 		if not os.getenv("OPENAI_API_KEY"):
 			raise RuntimeError("OPENAI_API_KEY is not set in the environment or .env")
 		return OpenAIProvider(timeout=timeout)
-	known = ", ".join(["openai", *BACKENDS])
+	known = ", ".join(["openai", "anthropic", *BACKENDS])
 	raise ValueError(f"unknown PROVIDER {name!r} (expected one of: {known})")
 
 
@@ -1001,6 +1244,7 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S) -
 # $0.006; kimi-k3 is the most capable of the six and twenty times the price.
 DEFAULT_MODELS: dict[str, str] = {
 	"openai": DEFAULT_MODEL,
+	"anthropic": "claude-haiku-5-5",
 	"qwen": QWEN_MODEL,
 	"fireworks": "glm-5.3-flash",
 	"together": "glm-5.3-flash",
@@ -1037,6 +1281,12 @@ RETRYABLE_ERRORS = (RateLimitError, APIConnectionError, APITimeoutError, _httpx.
 def is_retryable(exc: Exception) -> bool:
 	if isinstance(exc, RETRYABLE_ERRORS):
 		return True
+	if _anthropic is not None:
+		# 529 overloaded and every 5xx are transient on Claude too; 429 is RateLimitError.
+		if isinstance(exc, (_anthropic.RateLimitError, _anthropic.APIConnectionError)):
+			return True
+		if isinstance(exc, _anthropic.APIStatusError) and exc.status_code >= 500:
+			return True
 	# 503 Service Overloaded is the shape Fireworks load-sheds with, and it arrives while
 	# you are *inside* your rate limit - so it is transient by definition, not a bug to
 	# surface. 429 arrives as RateLimitError above.

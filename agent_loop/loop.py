@@ -102,7 +102,7 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str) -> 
 	"""Keep a small image batch; automatically read larger inputs a batch at a time."""
 	provider, model = make_provider(), default_model()
 	primary = provider.primary if isinstance(provider, FallbackProvider) else provider
-	name = primary.backend.name if hasattr(primary, "backend") else "openai"
+	name = primary.backend.name if hasattr(primary, "backend") else getattr(primary, "name", "openai")
 	spec = model_spec(model, name)
 	limit = min(image_limit(model, name), spec.image_batch)
 	window = min(spec.context, model_limits()[0])

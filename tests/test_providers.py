@@ -291,6 +291,37 @@ def main(argv: list[str]) -> int:
 	sent = request_for("fireworks", "kimi-k3", reasoning_effort="high").get("reasoning_effort")
 	results.append(check("REASONING_EFFORT overrides the floor", sent == "high", f"sent {sent!r}"))
 
+	# 6b. OpenAI's Responses API honours REASONING_EFFORT too (an embedder picks a cheap effort for a
+	#     small model); an explicit thinking switch still wins over it.
+	from agent_loop.providers import OpenAIProvider
+
+	class _Sent(Exception):
+		pass
+
+	class _Responses:
+		def create(self, **kw):
+			raise _Sent(kw)
+
+	class _OAI:
+		responses = _Responses()
+
+	def openai_effort(thinking=None):
+		try:
+			OpenAIProvider(client=_OAI()).generate("hi", "gpt-6-luna", [], thinking=thinking)
+		except _Sent as sent:
+			return sent.args[0]["reasoning"]["effort"]
+
+	saved_effort = os.environ.get("REASONING_EFFORT")
+	os.environ["REASONING_EFFORT"] = "low"
+	try:
+		results.append(check("openai honours REASONING_EFFORT", openai_effort() == "low"))
+		results.append(check("openai: thinking=0 still wins", openai_effort(False) == "none"))
+	finally:
+		os.environ.pop("REASONING_EFFORT") if saved_effort is None else os.environ.__setitem__("REASONING_EFFORT", saved_effort)
+	results.append(check("openai serves gpt-6-luna with vision", CATALOG["openai"]["gpt-6-luna"].vision))
+	results.append(check("together serves deepseek-v4.1-flash with vision", CATALOG["together"]["deepseek-v4.1-flash"].vision
+	                     and CATALOG["together"]["deepseek-v4.1-flash"].max_images != 0))
+
 	# 7. The two dialects stay on their own side of the seam. vLLM's chat-template flag is
 	#    not a parameter Fireworks knows, and reasoning_effort is not one vLLM reads.
 	fw = request_for("fireworks", "glm-5.3")
