@@ -319,6 +319,8 @@ def main(argv: list[str]) -> int:
 	finally:
 		os.environ.pop("REASONING_EFFORT") if saved_effort is None else os.environ.__setitem__("REASONING_EFFORT", saved_effort)
 	results.append(check("openai serves gpt-6-luna with vision", CATALOG["openai"]["gpt-6-luna"].vision))
+	results.append(check("together serves deepseek-v4.1-flash with vision", CATALOG["together"]["deepseek-v4.1-flash"].vision
+	                     and CATALOG["together"]["deepseek-v4.1-flash"].max_images != 0))
 
 	# 7. The two dialects stay on their own side of the seam. vLLM's chat-template flag is
 	#    not a parameter Fireworks knows, and reasoning_effort is not one vLLM reads.

@@ -188,9 +188,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"deepseek-v4-flash": Model("deepseek-ai/DeepSeek-V4-Flash-0731", 0.14, 0.03, 0.28, _TOGGLEABLE, _M, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
-		# The newer Flash tier (Together's pricing page, 2026-12-07). Text only here: its vision is not verified.
-		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		# The newer Flash tier (Together's pricing page, 2026-12-07). Vision verified 2026-12-07: a JPEG data URL is described
+		# correctly (200, 0.6 s); its maximum images per request is not published.
+		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, _TOGGLEABLE, _M, vision=True, image_batch=8),
 		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.40, 0.26, 4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  _M, 32_768, vision=True, image_batch=8,
