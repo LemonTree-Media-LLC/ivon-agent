@@ -347,6 +347,14 @@ class CliTests(unittest.TestCase):
 		self.assertEqual((end["type"], end["ok"], end["stop_reason"]), ("result", False, "error"))
 		self.assertIn("gone", end["error"])
 
+	def test_tool_output_is_capped_for_the_model(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo " + "y" * 3000, "--mcp-config", self.config, "--max-tool-output", "500"], stub.url)
+			tool_message = next(m for m in Model.requests[1]["messages"] if m["role"] == "tool")
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		self.assertIn("truncated", tool_message["content"])
+		self.assertLess(len(tool_message["content"]), 700)
+
 	def test_usage_errors_exit_2(self):
 		proc = run_cli(["-p", "x", "--output-format", "yaml"], "http://127.0.0.1:9/v1")
 		self.assertEqual(proc.returncode, 2)

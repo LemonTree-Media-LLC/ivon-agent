@@ -24,12 +24,13 @@ import uuid
 from dataclasses import asdict
 
 from . import mcp
-from .context import ContextBudget
+from .context import ContextBudget, model_limits
 from .loop import AgentRun, agent_loop, log
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model
 from .tools import DONE_TOOL
 
 DEFAULT_MAX_STEPS = 20
+MAX_TOOL_OUTPUT_CHARS = 20_000  # the registry's own cap; small windows get less (tool_output_cap)
 
 SYSTEM_PROMPT = '''
 	You are an assistant that works through the tools you are given.
@@ -64,6 +65,13 @@ def select(tools: list, patterns) -> list:
 	return [t for t in tools if any(fnmatch.fnmatchcase(t.name, p) for p in patterns)]
 
 
+def tool_output_cap() -> int:
+	"""A quarter of the window in characters: 8k on Qwen 9B's 32k. ContextBudget counts a
+	new tool result a token per byte until the next reply measures it, so one 20k
+	transcript plus the output reserve already looks like a full 32k window."""
+	return min(MAX_TOOL_OUTPUT_CHARS, model_limits()[0] // 4)
+
+
 def usage_since(before: dict) -> dict:
 	now = asdict(TRACKER.total)
 	return {k: round(now[k] - before.get(k, 0), 8) if isinstance(now[k], float) else now[k] - before.get(k, 0)
@@ -73,7 +81,8 @@ def usage_since(before: dict) -> dict:
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, max_output_tokens: int | None = None,
-                 thinking: bool | None = None, history: list | None = None, on_event=None) -> dict:
+                 thinking: bool | None = None, history: list | None = None, on_event=None,
+                 max_tool_output: int | None = None) -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
@@ -98,7 +107,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 
 	run: AgentRun | None = None
 	try:
-		with mcp.connect(mcp_config or {"mcpServers": {}}) as (_, tools):
+		cap = max_tool_output or tool_output_cap()
+		with mcp.connect(mcp_config or {"mcpServers": {}}, cap) as (_, tools):
 			tools = select(tools, allowed_tools)
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
@@ -132,6 +142,7 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--append-system-prompt")
 	p.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS)
 	p.add_argument("--max-output-tokens", type=int)
+	p.add_argument("--max-tool-output", type=int, help="chars of one MCP result the model sees; default from the window")
 	p.add_argument("--thinking", choices=("on", "off"))
 	p.add_argument("--history-in")
 	p.add_argument("--history-out")
@@ -177,7 +188,7 @@ def cli(argv: list[str]) -> int:
 		result = run_headless(
 			prompt, mcp_config=config, allowed_tools=allowed, system_prompt=system,
 			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps,
-			max_output_tokens=args.max_output_tokens, history=history,
+			max_output_tokens=args.max_output_tokens, history=history, max_tool_output=args.max_tool_output,
 			thinking=None if args.thinking is None else args.thinking == "on",
 			on_event=write if args.output_format == "stream-json" else None,
 		)

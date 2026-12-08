@@ -126,6 +126,13 @@ class StartupTests(unittest.TestCase):
 			procs = [s.proc for s in servers]
 		self.assertTrue(all(p.poll() is not None for p in procs))
 
+	def test_long_text_is_capped_with_a_note(self):
+		result = mcp.to_result({"content": [{"type": "text", "text": "x" * 500}]}, "mcp__a__b", max_chars=100)
+		self.assertTrue(result.ok)
+		self.assertTrue(result.output.startswith("x" * 100))
+		self.assertIn("truncated 400 chars", result.output)
+		self.assertLess(len(result.output), 250)
+
 	def test_names_are_sanitized_for_function_calling(self):
 		self.assertEqual(mcp.tool_name("my server", "find.clips"), "mcp__my_server__find_clips")
 

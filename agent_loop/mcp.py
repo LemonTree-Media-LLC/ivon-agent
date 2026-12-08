@@ -355,9 +355,10 @@ def tool_name(server_name: str, tool: str) -> str:
 	return f"mcp__{safe(server_name)}__{safe(tool)}"
 
 
-def to_result(result: dict, name: str) -> ToolResult:
+def to_result(result: dict, name: str, max_chars: int | None = None) -> ToolResult:
 	"""Text joined; images attached the way image_view attaches them, so the loop batches
-	them under the model's image limit; isError a failed result carrying the message."""
+	them under the model's image limit; isError a failed result carrying the message.
+	`max_chars` caps the text: one transcript should not fill a small model's window."""
 	texts: list[str] = []
 	parts: list[dict] = []
 	for item in result.get("content") or []:
@@ -384,6 +385,9 @@ def to_result(result: dict, name: str) -> ToolResult:
 	if not texts and not parts and result.get("structuredContent") is not None:
 		texts.append(json.dumps(result["structuredContent"]))
 	output = "\n".join(texts)
+	if max_chars is not None and len(output) > max_chars:
+		output = (output[:max_chars] + f"\n... [truncated {len(output) - max_chars} chars; "
+		          "ask for less: a narrower range, fewer results]")
 	if result.get("isError"):
 		return ToolResult(False, output or "the tool reported an error")
 	if not parts:
@@ -392,14 +396,14 @@ def to_result(result: dict, name: str) -> ToolResult:
 	return ToolResult(True, output or f"Attached {count} image(s).", {"attachments": parts, "images": count})
 
 
-def call(srv: Server, tool: str, name: str, arguments: dict) -> ToolResult:
+def call(srv: Server, tool: str, name: str, arguments: dict, max_chars: int | None = None) -> ToolResult:
 	try:
-		return to_result(srv.call_tool(tool, arguments), name)
+		return to_result(srv.call_tool(tool, arguments), name, max_chars)
 	except McpError as exc:
 		return ToolResult(False, str(exc))
 
 
-def tools_for(srv: Server) -> list[Tool]:
+def tools_for(srv: Server, max_chars: int | None = None) -> list[Tool]:
 	tools = []
 	for spec in srv.list_tools():
 		name = tool_name(srv.name, spec["name"])
@@ -409,19 +413,19 @@ def tools_for(srv: Server) -> list[Tool]:
 			description=spec.get("description") or spec.get("title") or "",
 			input_schema={"type": "object", "properties": {}, **schema},
 			# A closure, not partial(**kw): a tool may well take an argument called `name`.
-			execute=lambda _tool=spec["name"], _name=name, **arguments: call(srv, _tool, _name, arguments),
+			execute=lambda _tool=spec["name"], _name=name, **arguments: call(srv, _tool, _name, arguments, max_chars),
 		))
 	return tools
 
 
 @contextmanager
-def connect(config: dict):
+def connect(config: dict, max_chars: int | None = None):
 	"""Start every server in parallel and yield (servers, tools); close them all on the way out.
 	One that will not start fails the whole run: an assistant missing its tools guesses."""
 	started = servers(config)
 	try:
 		with ThreadPoolExecutor(max(1, len(started))) as pool:
-			lists = list(pool.map(lambda s: tools_for(s.start()), started))
+			lists = list(pool.map(lambda s: tools_for(s.start(), max_chars), started))
 		yield started, [tool for tools in lists for tool in tools]
 	finally:
 		for srv in started:
