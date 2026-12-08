@@ -4,14 +4,18 @@ Every tool the model can reach is bound to the Runtime handed in, so the loop ca
 act outside the sandbox it was given - there is no other registry to reach for.
 
 All narration goes to stderr. stdout belongs to the result JSON (see __main__.py).
+
+`on_event` is for embedding (docs/EMBED.md): the run as events - tool_use, tool_result,
+text (the `done` answer as it streams) and result - beside the stderr trace, not instead.
 """
 
 import json
+import re
 import sys
 from collections import Counter
 from datetime import datetime
 from dataclasses import asdict, dataclass
-from typing import Iterable, Literal
+from typing import Callable, Iterable, Literal
 
 from .providers import (
 	DEFAULT_MAX_RETRIES,
@@ -38,7 +42,7 @@ from .providers import (
 
 from .context import IMAGE_TOKENS, ContextBudget, model_limits
 from .runtime import DockerRuntime
-from .tools import DONE_TOOL, ToolResult, build_registry
+from .tools import DONE_TOOL, Tool, ToolResult, build_registry
 
 
 
@@ -153,6 +157,53 @@ def stream_tool_calls(t: str, kind: Literal["function_call", "function_args"]) -
 		print(t, end="", flush=True, file=sys.stderr)
 
 
+OnEvent = Callable[[dict], None]
+EVENT_CONTENT_CHARS = 2000  # a tool_result event's content; the model still gets it all
+
+
+class AnswerStream:
+	"""An on_tool_call tap: while `done` streams its arguments, emit the `answer` string
+	as text events, decoded as far as the JSON so far allows."""
+
+	def __init__(self, on_event: OnEvent):
+		self.on_event = on_event
+		self.active, self.args, self.sent = False, "", 0
+
+	def __call__(self, t: str, kind: Literal["function_call", "function_args"]) -> None:
+		if kind == "function_call":
+			self.active, self.args, self.sent = t == DONE_TOOL, "", 0
+			return
+		if not self.active:
+			return
+		self.args += t
+		text = partial_answer(self.args)
+		if len(text) > self.sent:
+			self.on_event({"type": "text", "delta": text[self.sent:]})
+			self.sent = len(text)
+
+
+def partial_answer(args: str) -> str:
+	"""The `answer` value in a JSON object still being written, up to its last whole character."""
+	start = re.search(r'"answer"\s*:\s*"', args)
+	if not start:
+		return ""
+	i = end = start.end()
+	while i < len(args):
+		c = args[i]
+		if c == '"':
+			break
+		step = 1 if c != "\\" else 6 if args[i + 1:i + 2] == "u" else 2
+		if i + step > len(args):
+			break  # an escape cut in half
+		i += step
+		end = i
+	try:
+		text = json.loads('"' + args[start.end():end] + '"', strict=False)
+	except ValueError:  # an escape JSON does not know; the result still carries the answer
+		return ""
+	return text[:-1] if text and "\ud800" <= text[-1] <= "\udbff" else text  # half a surrogate pair
+
+
 @dataclass
 class AgentRun:
 	"""What one agent_loop call did, as a struct rather than a bare message list.
@@ -249,7 +300,7 @@ def stamp(system_prompt: str, now: datetime | None = None) -> str:
 
 def agent_loop(
 	prompt,
-	runtime: DockerRuntime,
+	runtime: DockerRuntime | None,
 	max_steps: int = 120,
 	tools: Iterable[str] | None = None,
 	system_prompt: str = SYSTEM_PROMPT,
@@ -258,6 +309,9 @@ def agent_loop(
 	max_output_tokens: int | None = None,
 	thinking: bool | None = None,
 	context_budget: ContextBudget | None = None,
+	extra_tools: Iterable[Tool] = (),
+	builtins: bool = True,
+	on_event: OnEvent | None = None,
 ) -> AgentRun:
 	"""Run tools until the model calls `done`.
 
@@ -271,10 +325,19 @@ def agent_loop(
 
 	`verbose=False` keeps only the tool names on stderr: no step counter, no streamed
 	arguments, no turn dump, no tool output. For talking to it, not for debugging it.
+
+	`extra_tools` and `builtins` go to build_registry: MCP-only is `runtime=None,
+	builtins=False`. `on_event` receives the run as events (module docstring).
 	"""
 	trace = log if verbose else (lambda *_: None)
 	on_tool_call = stream_tool_calls if verbose else (lambda t, kind: kind == "function_call" and log(f"  [{t}]"))
-	registry = build_registry(runtime, allow=tools)
+	emit = on_event or (lambda _: None)
+	if on_event is not None:
+		answer_stream, trace_tool_call = AnswerStream(on_event), on_tool_call
+		def on_tool_call(t, kind):
+			trace_tool_call(t, kind)
+			answer_stream(t, kind)
+	registry = build_registry(runtime, allow=tools, extra=extra_tools, builtins=builtins)
 	system = Message(role='system', content=stamp(system_prompt))
 	messages: list[InputItem] = list(history) if history else [system]
 	if history and messages[0].get("role") == "system":
@@ -284,7 +347,10 @@ def agent_loop(
 	history_cleared = False
 
 	def finish_run(reason, steps, error=""):
-		return AgentRun(messages, reason, steps, error, history_cleared)
+		run = AgentRun(messages, reason, steps, error, history_cleared)
+		emit({"type": "result", "ok": run.ok, "answer": run.answer or error, "stop_reason": reason, "steps": steps,
+		      **({"error": error} if error else {})})
+		return run
 
 
 	stalled = 0
@@ -349,16 +415,24 @@ def agent_loop(
 		new_result = False
 		attachments = []
 		for call in turn.tool_calls or []:
+			# Ignore call IDs and JSON formatting, but preserve differences in results.
+			try:
+				parsed = json.loads(call.arguments)
+				arguments = json.dumps(parsed, sort_keys=True)
+			except (ValueError, TypeError):
+				parsed = arguments = call.arguments
+			if call.name != DONE_TOOL:  # done is the answer, which text/result carry
+				emit({"type": "tool_use", "id": str(call.id), "name": call.name, "input": parsed})
 			if recovery and call.name != DONE_TOOL:
 				result = ToolResult(ok=False, output="Call blocked: only `done` is available during repetition recovery.")
 			else:
 				result = registry.execute(call)
 			attachments.extend(result.metadata.get("attachments", []))
-			# Ignore call IDs and JSON formatting, but preserve differences in results.
-			try:
-				arguments = json.dumps(json.loads(call.arguments), sort_keys=True)
-			except (ValueError, TypeError):
-				arguments = call.arguments
+			if call.name != DONE_TOOL:
+				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,
+				      "ms": result.metadata.get("duration_ms", 0),
+				      "content": result.to_model_output()[:EVENT_CONTENT_CHARS],
+				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
 			fingerprint = (call.name, arguments, result.ok, result.output)
 			new_result |= fingerprint not in seen_results
 			seen_results.add(fingerprint)
