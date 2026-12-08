@@ -290,6 +290,20 @@ class CliTests(unittest.TestCase):
 		self.assertEqual(prompts, ["use echo one", "use echo two"])
 		self.assertEqual(history[-1]["content"], 'The tool said "echo: two".')
 
+	def test_earlier_turns_reach_the_model_as_prompt_and_answer(self):
+		first = self.path("h1.json")
+		with Stub() as stub:
+			run_cli(["-p", "use echo one", "--mcp-config", self.config, "--history-out", first], stub.url)
+			for keep, tool_messages in ((False, 0), (True, 2)):  # echo and done
+				Model.requests = []
+				proc = run_cli(["-p", "use echo two", "--mcp-config", self.config, "--history-in", first,
+				                *(["--keep-tool-history"] if keep else [])], stub.url)
+				self.assertEqual(proc.returncode, 0, proc.stderr)
+				sent = Model.requests[0]["messages"]
+				self.assertEqual(sum(m["role"] == "tool" for m in sent), tool_messages)
+				self.assertEqual([m["role"] for m in sent if m["role"] != "tool" and not m.get("tool_calls")],
+				                 ["system", "user", "assistant", "user"])
+
 	def test_allowed_tools_filter_with_globs(self):
 		with Stub() as stub:
 			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json",

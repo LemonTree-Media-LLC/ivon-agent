@@ -24,8 +24,8 @@ import uuid
 from dataclasses import asdict
 
 from . import mcp
-from .context import ContextBudget, model_limits
-from .loop import AgentRun, agent_loop, log
+from .context import model_limits
+from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model
 from .tools import DONE_TOOL
 
@@ -66,10 +66,33 @@ def select(tools: list, patterns) -> list:
 
 
 def tool_output_cap() -> int:
-	"""A quarter of the window in characters: 8k on Qwen 9B's 32k. ContextBudget counts a
-	new tool result a token per byte until the next reply measures it, so one 20k
-	transcript plus the output reserve already looks like a full 32k window."""
+	"""A quarter of the window in characters, 8k on Qwen 9B's 32k: one verbose transcript
+	must not crowd out the rest of the turn."""
 	return min(MAX_TOOL_OUTPUT_CHARS, model_limits()[0] // 4)
+
+
+# User messages the loop writes itself; an earlier turn's prompt is any other.
+LOOP_NOTES = (STALL_NUDGE, REPETITION_NUDGE, TRUNCATION_NUDGE.split("{")[0], "Image observations:",
+              "image_view could not attach images")
+
+
+def prompts_and_answers(history: list) -> list:
+	"""Earlier turns as each prompt and its `done` answer, without their tool traffic.
+
+	On a 32k window one turn of transcripts leaves no room for the next, and ContextBudget's
+	byte estimate (a token per byte) clears or refuses long before the real limit. The full
+	record still goes to --history-out; --keep-tool-history sends it all instead."""
+	kept, done_calls, prev = [], set(), {}
+	for item in history:
+		role, content = item.get("role"), item.get("content")
+		if item.get("type") == "function_call" and item.get("name") == DONE_TOOL:
+			done_calls.add(item.get("call_id"))
+		answer = role == "assistant" and prev.get("type") == "function_call_output" and prev.get("call_id") in done_calls
+		prompt = role == "user" and isinstance(content, str) and not content.startswith(LOOP_NOTES)
+		if role == "system" or answer or prompt:
+			kept.append(item)
+		prev = item
+	return kept
 
 
 def usage_since(before: dict) -> dict:
@@ -82,7 +105,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, max_output_tokens: int | None = None,
                  thinking: bool | None = None, history: list | None = None, on_event=None,
-                 max_tool_output: int | None = None) -> dict:
+                 max_tool_output: int | None = None, keep_tool_history: bool = False) -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
@@ -96,6 +119,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	system = SYSTEM_PROMPT if system_prompt is None else system_prompt
 	if append_system_prompt:
 		system = f"{system.rstrip()}\n\n{append_system_prompt}"
+	history = list(history or [])
+	sent = history if keep_tool_history else prompts_and_answers(history)
 	final: dict = {}
 
 	def forward(event: dict) -> None:
@@ -112,16 +137,20 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			tools = select(tools, allowed_tools)
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
-			run = agent_loop(prompt, None, max_steps=max_steps, system_prompt=system, history=history,
+			# No ContextBudget: see prompts_and_answers. Past the real window the provider's
+			# refusal is the result's error.
+			run = agent_loop(prompt, None, max_steps=max_steps, system_prompt=system, history=sent,
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
-			                 context_budget=ContextBudget("auto-clear"), extra_tools=tools, builtins=False,
-			                 on_event=forward)
+			                 extra_tools=tools, builtins=False, on_event=forward)
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
 		error = f"{type(exc).__name__}: {exc}"
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
-	return {**final, "messages": run.messages if run else list(history or [])}
+	if run is None:
+		return {**final, "messages": history}
+	# The record keeps every earlier turn whole, whatever the model was sent.
+	return {**final, "messages": [*history, *run.messages[len(sent):]] if history else run.messages}
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +175,8 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--thinking", choices=("on", "off"))
 	p.add_argument("--history-in")
 	p.add_argument("--history-out")
+	p.add_argument("--keep-tool-history", action="store_true",
+	               help="send earlier turns' tool calls and results too, not only prompts and answers")
 	return p
 
 
@@ -189,6 +220,7 @@ def cli(argv: list[str]) -> int:
 			prompt, mcp_config=config, allowed_tools=allowed, system_prompt=system,
 			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps,
 			max_output_tokens=args.max_output_tokens, history=history, max_tool_output=args.max_tool_output,
+			keep_tool_history=args.keep_tool_history,
 			thinking=None if args.thinking is None else args.thinking == "on",
 			on_event=write if args.output_format == "stream-json" else None,
 		)
