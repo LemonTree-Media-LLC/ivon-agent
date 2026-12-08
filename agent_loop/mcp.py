@@ -316,10 +316,15 @@ def server(name: str, spec: dict) -> Server:
 	raise ValueError(f"mcp server {name!r}: unsupported type {kind!r} (stdio or http)")
 
 
-def servers(config: dict) -> list[Server]:
+def servers_config(config: dict) -> dict:
+	"""The `mcpServers` map, or ValueError naming the shape it should have had."""
 	if not isinstance(config, dict) or not isinstance(config.get("mcpServers"), dict):
 		raise ValueError('MCP config must be {"mcpServers": {"<name>": {...}}}')
-	return [server(name, spec) for name, spec in config["mcpServers"].items()]
+	return config["mcpServers"]
+
+
+def servers(config: dict) -> list[Server]:
+	return [server(name, spec) for name, spec in servers_config(config).items()]
 
 
 def load_config(source: str) -> dict:

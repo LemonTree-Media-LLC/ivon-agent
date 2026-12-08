@@ -2,6 +2,7 @@
 
 	python -m agent_loop "list the files in ."
 	python -m agent_loop                        # no task: interactive, one turn per line
+	python -m agent_loop -p "..." [options]     # headless, MCP-only, on the host (embed.py)
 
 The contract is the Unix one, because it composes with any orchestrator without
 inventing a protocol, and because nobody outside the container holds a Python
@@ -49,6 +50,10 @@ def chat(runtime: DockerRuntime) -> int:
 def main(argv: list[str] | None = None) -> int:
 	argv = sys.argv[1:] if argv is None else argv
 	load_dotenv()
+	if "-p" in argv or "--print" in argv:
+		# No container and no built-in tools, so no runtime: see docs/EMBED.md.
+		from .embed import cli
+		return cli(argv)
 	runtime = DockerRuntime()
 	runtime.setup()
 	if not argv:
