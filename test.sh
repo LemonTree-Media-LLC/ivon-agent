@@ -21,17 +21,18 @@ for a in "$@"; do [ "$a" = --live ] && live=--live; done
 want() { [ "$suite" = all ] || [ "$suite" = "$1" ]; }
 
 if want lint; then
-	# runtime.py is the ONLY module allowed to touch a filesystem or spawn a process.
+	# runtime.py is the ONLY module allowed to touch a filesystem or spawn a process;
+	# mcp.py may spawn the MCP servers it is configured with (headless -p mode, docs/EMBED.md).
 	# If this prints a hit, "the agent runs in the sandbox" is a convention again.
 	echo "==> lint: runtime.py is the only way to the world"
 	pat='^[[:space:]]*(import|from)[[:space:]]+(subprocess|shutil|os\.path)|(^|[^._[:alnum:]])open\(|Path\(|os\.(walk|remove|mkdir|makedirs|system|popen)\('
 	for f in agent_loop/*.py; do
-		[ "$f" = agent_loop/runtime.py ] && continue
+		case $f in agent_loop/runtime.py | agent_loop/mcp.py) continue ;; esac
 		if hits=$(grep -nE "$pat" "$f"); then
 			echo "FAIL $f reaches the world directly:"; echo "$hits" | sed 's/^/  /'; exit 1
 		fi
 	done
-	echo "ok   $(ls agent_loop/*.py | grep -vc runtime.py) modules clean"
+	echo "ok   $(ls agent_loop/*.py | grep -vc runtime.py) modules clean (mcp.py excepted)"
 fi
 
 if want sandbox; then
