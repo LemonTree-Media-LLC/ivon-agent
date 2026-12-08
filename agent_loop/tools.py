@@ -447,8 +447,14 @@ def done(answer: str) -> ToolResult:
 # Registry
 # ---------------------------------------------------------------------------
 
-def build_registry(runtime: DockerRuntime, allow: Iterable[str] | None = None,
-                   web: WebClient | None = None) -> ToolRegistry:
+# What builtins=False leaves out. Headless mode refuses any of these by name (docs/EMBED.md).
+BUILTIN_TOOLS = ("image_view", "fs_list", "fs_read", "fs_search", "fs_write", "fs_patch",
+                 "shell_run", "web_search", "web_fetch")
+
+
+def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = None,
+                   web: WebClient | None = None, *, extra: Iterable[Tool] = (),
+                   builtins: bool = True) -> ToolRegistry:
 	"""Every tool that touches the world is bound to `runtime` here.
 
 	This is the enforcement point. There is no module-level registry, so no caller can
@@ -461,37 +467,55 @@ def build_registry(runtime: DockerRuntime, allow: Iterable[str] | None = None,
 	which is never removable because it is the loop's only exit. A caller that wants the
 	agent to have no shell says so here, and the tool is then absent from the schema the
 	model ever sees - not refused at call time, which would still leave it discoverable.
-	"""
-	bind = lambda fn: partial(fn, runtime)  # noqa: E731
-	web = web or WebClient()
-	today = f"{date.today():%B %Y}"
 
-	tools = [
+	`extra` adds tools built elsewhere (MCP's). `builtins=False` leaves out every tool in
+	BUILTIN_TOOLS, so the registry holds `done` and `extra` only and needs no runtime.
+	"""
+	done_tool = Tool(
+		name=DONE_TOOL,
+		description=(
+			"End the task and submit the final answer. This is the only way to finish, and it "
+			"covers BOTH outcomes: if the task succeeded, `answer` is the complete reply for "
+			"the user; if it cannot be completed, call this anyway and use `answer` to say what "
+			"was tried and why it failed. `answer` must stand on its own - state the actual "
+			"values, file names, and command output you found rather than referring back to "
+			"earlier steps. Answer concisely in a few short sentences. "
+			"Call it exactly once, by itself."
+		),
+		input_schema={
+			"type": "object",
+			"properties": {
+				"answer": {"type": "string", "description": "The final answer, or the reason the task failed, in a few concise sentences."},
+			},
+			"required": ["answer"],
+		},
+		execute=done,
+	)
+	tools = [done_tool, *extra]
+	if builtins:
+		if runtime is None:
+			raise ValueError("the built-in tools need a runtime; pass builtins=False for MCP-only")
+		# image_view, done, then the rest: the order the schema has always had.
+		image, *rest = _builtin_tools(runtime, web or WebClient())
+		tools = [image, done_tool, *rest, *extra]
+	if allow is not None:
+		keep = set(allow) | {DONE_TOOL}
+		unknown = keep - {t.name for t in tools}
+		if unknown:
+			raise ValueError(f"unknown tool(s) in allow: {sorted(unknown)}")
+		tools = [t for t in tools if t.name in keep]
+	return ToolRegistry(tools)
+
+
+def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:
+	bind = lambda fn: partial(fn, runtime)  # noqa: E731
+	today = f"{date.today():%B %Y}"
+	return [
 		Tool(
 			name="image_view",
 			description="View a photo or PDF from a URL, local path, or base64 data URL. Images are aggressively compressed; PDFs split into pages automatically.",
 			input_schema={"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"], "additionalProperties": False},
 			execute=partial(image_view, runtime, web),
-		),
-		Tool(
-			name=DONE_TOOL,
-			description=(
-				"End the task and submit the final answer. This is the only way to finish, and it "
-				"covers BOTH outcomes: if the task succeeded, `answer` is the complete reply for "
-				"the user; if it cannot be completed, call this anyway and use `answer` to say what "
-				"was tried and why it failed. `answer` must stand on its own - state the actual "
-				"values, file names, and command output you found rather than referring back to "
-				"earlier steps. Answer concisely in a few short sentences. "
-				"Call it exactly once, by itself."
-			),
-			input_schema={
-				"type": "object",
-				"properties": {
-					"answer": {"type": "string", "description": "The final answer, or the reason the task failed, in a few concise sentences."},
-				},
-				"required": ["answer"],
-			},
-			execute=done,
 		),
 		Tool(
 			name="fs_list",
@@ -638,12 +662,3 @@ def build_registry(runtime: DockerRuntime, allow: Iterable[str] | None = None,
 			execute=partial(web_fetch, web),
 		),
 	]
-
-	if allow is not None:
-		keep = set(allow) | {DONE_TOOL}
-		unknown = keep - {t.name for t in tools}
-		if unknown:
-			raise ValueError(f"unknown tool(s) in allow: {sorted(unknown)}")
-		tools = [t for t in tools if t.name in keep]
-
-	return ToolRegistry(tools)
