@@ -24,12 +24,14 @@ import uuid
 from dataclasses import asdict
 
 from . import mcp
-from .context import model_limits
+from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model
 from .tools import DONE_TOOL
 
 DEFAULT_MAX_STEPS = 20
+TOOL_HISTORY = ("auto", "keep", "drop")
+BYTES_PER_TOKEN = 3  # 3.3 measured on editing_core JSON through Qwen's tokenizer
 MAX_TOOL_OUTPUT_CHARS = 20_000  # the registry's own cap; small windows get less (tool_output_cap)
 
 SYSTEM_PROMPT = '''
@@ -77,11 +79,7 @@ LOOP_NOTES = (STALL_NUDGE, REPETITION_NUDGE, TRUNCATION_NUDGE.split("{")[0], "Im
 
 
 def prompts_and_answers(history: list) -> list:
-	"""Earlier turns as each prompt and its `done` answer, without their tool traffic.
-
-	On a 32k window one turn of transcripts leaves no room for the next, and ContextBudget's
-	byte estimate (a token per byte) clears or refuses long before the real limit. The full
-	record still goes to --history-out; --keep-tool-history sends it all instead."""
+	"""Earlier turns as each prompt and its `done` answer, without their tool traffic."""
 	kept, done_calls, prev = [], set(), {}
 	for item in history:
 		role, content = item.get("role"), item.get("content")
@@ -95,6 +93,25 @@ def prompts_and_answers(history: list) -> list:
 	return kept
 
 
+def history_to_send(history: list, policy: str, max_output_tokens: int | None) -> list:
+	"""What the model is sent of earlier turns. `auto` keeps their tool calls and results
+	while they leave the output reserve and a quarter of the window for this turn, and
+	sends only prompts and answers once they do not: on a 32k window one turn of
+	transcripts can leave no room for the next. --history-out keeps everything either way.
+
+	Not ContextBudget: it counts a token per byte, about 3x high for JSON, and refused or
+	cleared Qwen 9B runs at under half its real window."""
+	if policy == "keep" or not history:
+		return history
+	if policy == "auto":
+		window, output = model_limits()
+		need = ContextBudget.size(history, []) // BYTES_PER_TOKEN + (max_output_tokens or output) + window // 4
+		if need <= window:
+			return history
+		log(f"[headless] earlier turns sent as prompts and answers only (~{need} tokens needed, window {window})")
+	return prompts_and_answers(history)
+
+
 def usage_since(before: dict) -> dict:
 	now = asdict(TRACKER.total)
 	return {k: round(now[k] - before.get(k, 0), 8) if isinstance(now[k], float) else now[k] - before.get(k, 0)
@@ -105,7 +122,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, max_output_tokens: int | None = None,
                  thinking: bool | None = None, history: list | None = None, on_event=None,
-                 max_tool_output: int | None = None, keep_tool_history: bool = False) -> dict:
+                 max_tool_output: int | None = None, tool_history: str = "auto") -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
@@ -120,7 +137,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	if append_system_prompt:
 		system = f"{system.rstrip()}\n\n{append_system_prompt}"
 	history = list(history or [])
-	sent = history if keep_tool_history else prompts_and_answers(history)
+	sent = history_to_send(history, tool_history, max_output_tokens)
 	final: dict = {}
 
 	def forward(event: dict) -> None:
@@ -137,8 +154,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			tools = select(tools, allowed_tools)
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
-			# No ContextBudget: see prompts_and_answers. Past the real window the provider's
-			# refusal is the result's error.
+			# No ContextBudget (history_to_send says why). Past the real window, the
+			# provider's refusal is the result's error.
 			run = agent_loop(prompt, None, max_steps=max_steps, system_prompt=system, history=sent,
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
 			                 extra_tools=tools, builtins=False, on_event=forward)
@@ -175,8 +192,8 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--thinking", choices=("on", "off"))
 	p.add_argument("--history-in")
 	p.add_argument("--history-out")
-	p.add_argument("--keep-tool-history", action="store_true",
-	               help="send earlier turns' tool calls and results too, not only prompts and answers")
+	p.add_argument("--tool-history", choices=TOOL_HISTORY, default="auto",
+	               help="earlier turns' tool calls and results: keep, drop, or keep while they fit")
 	return p
 
 
@@ -220,7 +237,7 @@ def cli(argv: list[str]) -> int:
 			prompt, mcp_config=config, allowed_tools=allowed, system_prompt=system,
 			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps,
 			max_output_tokens=args.max_output_tokens, history=history, max_tool_output=args.max_tool_output,
-			keep_tool_history=args.keep_tool_history,
+			tool_history=args.tool_history,
 			thinking=None if args.thinking is None else args.thinking == "on",
 			on_event=write if args.output_format == "stream-json" else None,
 		)

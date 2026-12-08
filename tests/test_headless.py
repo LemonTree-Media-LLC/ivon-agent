@@ -290,17 +290,20 @@ class CliTests(unittest.TestCase):
 		self.assertEqual(prompts, ["use echo one", "use echo two"])
 		self.assertEqual(history[-1]["content"], 'The tool said "echo: two".')
 
-	def test_earlier_turns_reach_the_model_as_prompt_and_answer(self):
+	def test_tool_history_keep_drop_and_auto(self):
 		first = self.path("h1.json")
 		with Stub() as stub:
 			run_cli(["-p", "use echo one", "--mcp-config", self.config, "--history-out", first], stub.url)
-			for keep, tool_messages in ((False, 0), (True, 2)):  # echo and done
+			# auto keeps a history that fits; a 2k window does not fit it, so auto drops.
+			for policy, window, tool_messages in (("drop", None, 0), ("keep", None, 2), ("auto", None, 2),
+			                                      ("auto", "2048", 0)):
 				Model.requests = []
 				proc = run_cli(["-p", "use echo two", "--mcp-config", self.config, "--history-in", first,
-				                *(["--keep-tool-history"] if keep else [])], stub.url)
+				                "--tool-history", policy], stub.url,
+				               env={"CONTEXT_WINDOW_TOKENS": window} if window else None)
 				self.assertEqual(proc.returncode, 0, proc.stderr)
 				sent = Model.requests[0]["messages"]
-				self.assertEqual(sum(m["role"] == "tool" for m in sent), tool_messages)
+				self.assertEqual(sum(m["role"] == "tool" for m in sent), tool_messages, (policy, window))  # echo and done
 				self.assertEqual([m["role"] for m in sent if m["role"] != "tool" and not m.get("tool_calls")],
 				                 ["system", "user", "assistant", "user"])
 
