@@ -1,0 +1,430 @@
+# AI_OWNED
+"""Headless MCP-only mode (`python -m agent_loop -p`), offline, plus one live run.
+
+	.venv/bin/python -m pytest tests/test_headless.py
+	AGENT_LOOP_LIVE=1 .venv/bin/python -m pytest tests/test_headless.py -k live   # real Qwen
+
+The model is a local stub speaking OpenAI Chat Completions (streamed, as the loop asks);
+the tools come from tests/fake_mcp.py. Nothing here needs Docker.
+"""
+
+import base64
+import importlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import redirect_stderr
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
+
+loop = importlib.import_module("agent_loop.loop")
+main_module = importlib.import_module("agent_loop.__main__")
+
+ROOT = Path(__file__).resolve().parent.parent
+FAKE = str(Path(__file__).with_name("fake_mcp.py"))
+
+
+def png() -> str:
+	out = BytesIO()
+	Image.new("RGB", (64, 48), "red").save(out, format="PNG")
+	return base64.b64encode(out.getvalue()).decode()
+
+
+# ---------------------------------------------------------------------------
+# A model: OpenAI Chat Completions, streamed
+# ---------------------------------------------------------------------------
+
+class Model(BaseHTTPRequestHandler):
+	"""Calls the tool the prompt names (`use <tool> <text>`), then `done` with what it returned.
+	With no such tool on offer it calls `done` at once."""
+	requests: list = []
+
+	def log_message(self, *_):
+		pass
+
+	def do_POST(self):
+		body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+		Model.requests.append(body)
+		messages = body["messages"]
+		names = [t["function"]["name"] for t in body.get("tools", [])]
+		start = self.turn_start(messages)
+		call = ("done", json.dumps({"answer": "Nothing to do."}))
+		if start is not None:
+			tool, text = re.match(r"use (\S+) ?(.*)", messages[start]["content"].split("\n")[0]).groups()
+			results = [m["content"] for m in messages[start:] if m["role"] == "tool"]
+			if results:
+				call = ("done", json.dumps({"answer": f"The tool said \"{results[-1]}\"."}))
+			elif f"mcp__fake__{tool}" in names:
+				call = (f"mcp__fake__{tool}", json.dumps({"text": text} if tool == "echo" else {}))
+		self.stream(call)
+
+	@staticmethod
+	def turn_start(messages):
+		"""Index of this turn's prompt: the last `use ...` user message."""
+		for i in range(len(messages) - 1, -1, -1):
+			m = messages[i]
+			if m["role"] == "user" and isinstance(m["content"], str) and m["content"].startswith("use "):
+				return i
+		return None
+
+	def stream(self, call):
+		name, args = call
+		self.send_response(200)
+		self.send_header("Content-Type", "text/event-stream")
+		self.end_headers()
+		chunk = lambda delta, finish=None: {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m",  # noqa: E731
+		                                    "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+		events = [chunk({"role": "assistant", "tool_calls": [
+			{"index": 0, "id": f"call_{len(Model.requests)}", "type": "function", "function": {"name": name, "arguments": ""}}]})]
+		# Arguments in small pieces, so `done`'s answer can be streamed as text.
+		for i in range(0, len(args), 7):
+			events.append(chunk({"tool_calls": [{"index": 0, "function": {"arguments": args[i:i + 7]}}]}))
+		events.append(chunk({}, "tool_calls"))
+		events.append({"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m", "choices": [],
+		               "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}})
+		for event in events:
+			self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+		self.wfile.write(b"data: [DONE]\n\n")
+		self.wfile.flush()
+
+
+class Stub:
+	def __enter__(self):
+		Model.requests = []
+		self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+		threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+		return self
+
+	def __exit__(self, *exc):
+		self.httpd.shutdown()
+
+	@property
+	def url(self):
+		return f"http://127.0.0.1:{self.httpd.server_port}/v1"
+
+
+def run_cli(args, url, env=None, timeout=60):
+	full = {k: v for k, v in os.environ.items() if not k.startswith(("MODEL", "QWEN_", "FALLBACK", "MAX_OUTPUT"))}
+	full.update({"PROVIDER": "qwen", "QWEN_BASE_URL": url, "FALLBACK": "none", "AGENT_MAX_RETRIES": "0",
+	             "PYTHONPATH": str(ROOT)}, **(env or {}))
+	return subprocess.run([sys.executable, "-m", "agent_loop", *args], capture_output=True, text=True,
+	                      env=full, cwd=tempfile.gettempdir(), timeout=timeout)
+
+
+def events(stdout):
+	return [json.loads(line) for line in stdout.splitlines() if line.strip()]
+
+
+# ---------------------------------------------------------------------------
+# The registry and the loop
+# ---------------------------------------------------------------------------
+
+def mcp_tool(name="mcp__fake__echo"):
+	return Tool(name, "echo", {"type": "object", "properties": {"text": {"type": "string"}}},
+	            lambda text="": ToolResult(True, f"echo: {text}"))
+
+
+class RegistryTests(unittest.TestCase):
+	def test_mcp_only_registry_has_no_builtins_and_no_runtime(self):
+		registry = build_registry(None, extra=[mcp_tool()], builtins=False)
+		self.assertEqual([t["name"] for t in registry.schema()], ["done", "mcp__fake__echo"])
+		self.assertTrue(set(BUILTIN_TOOLS).isdisjoint(t["name"] for t in registry.schema()))
+
+	def test_builtins_need_a_runtime(self):
+		with self.assertRaises(ValueError):
+			build_registry(None)
+
+	def test_allow_narrows_extra_tools_too(self):
+		registry = build_registry(None, allow=["mcp__fake__b"], extra=[mcp_tool("mcp__fake__a"), mcp_tool("mcp__fake__b")],
+		                          builtins=False)
+		self.assertEqual([t["name"] for t in registry.schema()], ["done", "mcp__fake__b"])
+
+	def test_builtin_names_are_the_ones_the_container_registry_builds(self):
+		class Rt:  # build_registry only binds the runtime; nothing is called
+			pass
+		names = {t["name"] for t in build_registry(Rt()).schema()} - {"done"}
+		self.assertEqual(names, set(BUILTIN_TOOLS))
+
+
+class LoopEventTests(unittest.TestCase):
+	def run_loop(self, turns, **kw):
+		turns, seen = iter(turns), []
+
+		def generate(**kwargs):
+			seen.append(kwargs)
+			return ModelTurn(None, [ToolCall(f"c{len(seen)}", n, a) for n, a in next(turns)], None, "completed")
+
+		got = []
+		with patch.object(loop, "generate", side_effect=generate), redirect_stderr(io.StringIO()) as err:
+			run = loop.agent_loop("say hi", None, verbose=False, extra_tools=[mcp_tool()], builtins=False,
+			                      on_event=got.append, **kw)
+		return run, got, seen, err.getvalue()
+
+	def test_events_for_tool_use_result_and_the_end(self):
+		run, got, seen, _ = self.run_loop([[("mcp__fake__echo", '{"text": "hi"}')], [("done", '{"answer": "said hi"}')]])
+		self.assertTrue(run.ok)
+		self.assertEqual([e["type"] for e in got], ["tool_use", "tool_result", "result"])
+		self.assertEqual(got[0], {"type": "tool_use", "id": "c1", "name": "mcp__fake__echo", "input": {"text": "hi"}})
+		self.assertEqual(got[1]["content"], "echo: hi")
+		self.assertTrue(got[1]["ok"])
+		self.assertEqual(got[1]["images"], 0)
+		self.assertIsInstance(got[1]["ms"], int)
+		self.assertEqual(got[2], {"type": "result", "ok": True, "answer": "said hi", "stop_reason": "done", "steps": 2})
+		self.assertEqual(seen[0]["tool_choice"], "required")
+		self.assertEqual([t["name"] for t in seen[0]["tools"]], ["done", "mcp__fake__echo"])
+
+	def test_failed_run_reports_its_error(self):
+		run, got, _, _ = self.run_loop([[("mcp__fake__echo", "{}")]] * 2, max_steps=2)
+		self.assertEqual(got[-1]["stop_reason"], "max_steps")
+		self.assertFalse(got[-1]["ok"])
+
+	def test_tool_result_content_is_capped(self):
+		long = Tool("mcp__fake__long", "", {"type": "object"}, lambda: ToolResult(True, "x" * 5000))
+		got = []
+		turns = iter([[("mcp__fake__long", "{}")], [("done", '{"answer": "ok"}')]])
+		with patch.object(loop, "generate", side_effect=lambda **_: ModelTurn(
+				None, [ToolCall("c", n, a) for n, a in next(turns)], None, "completed")), redirect_stderr(io.StringIO()):
+			loop.agent_loop("x", None, verbose=False, extra_tools=[long], builtins=False, on_event=got.append)
+		self.assertEqual(len(got[1]["content"]), 2000)
+
+	def test_streamed_done_arguments_decode_to_the_answer(self):
+		pieces = ['{"ans', 'wer": "Thr', 'ash says \\"bar', 'bering\\" is \\u00e9', 'lite\\n', 'ok"}']
+		deltas = []
+		feed = loop.AnswerStream(deltas.append)
+		feed("done", "function_call")
+		for p in pieces:
+			feed(p, "function_args")
+		self.assertEqual("".join(d["delta"] for d in deltas), 'Thrash says "barbering" is élite\nok')
+		other = []
+		feed = loop.AnswerStream(other.append)
+		feed("mcp__fake__echo", "function_call")
+		feed('{"answer": "not this"}', "function_args")
+		self.assertEqual(other, [])
+
+
+# ---------------------------------------------------------------------------
+# The command line
+# ---------------------------------------------------------------------------
+
+class CliTests(unittest.TestCase):
+	def setUp(self):
+		self.tmp = tempfile.TemporaryDirectory()
+		self.addCleanup(self.tmp.cleanup)
+		self.config = os.path.join(self.tmp.name, "mcp.json")
+		with open(self.config, "w") as f:
+			json.dump({"mcpServers": {"fake": {"command": sys.executable, "args": [FAKE],
+			                                   "env": {"FAKE_MCP_PNG": png()}}}}, f)
+
+	def path(self, name):
+		return os.path.join(self.tmp.name, name)
+
+	def test_stream_json_events_end_to_end(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo barbering", "--output-format", "stream-json",
+			                "--mcp-config", self.config], stub.url)
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		got = events(proc.stdout)
+		types = [e["type"] for e in got]
+		self.assertEqual(types[0], "init")
+		self.assertEqual(types[-1], "result")
+		self.assertEqual(got[0]["provider"], "qwen")
+		self.assertEqual(got[0]["model"], "qwen3.5-9b")
+		self.assertIn("mcp__fake__echo", got[0]["tools"])
+		self.assertTrue(got[0]["session"])
+		self.assertTrue(set(BUILTIN_TOOLS).isdisjoint(got[0]["tools"]))
+		use = next(e for e in got if e["type"] == "tool_use")
+		self.assertEqual((use["name"], use["input"]), ("mcp__fake__echo", {"text": "barbering"}))
+		result = next(e for e in got if e["type"] == "tool_result")
+		self.assertEqual((result["id"], result["ok"], result["content"]), (use["id"], True, "echo: barbering"))
+		end = got[-1]
+		self.assertEqual(end["answer"], 'The tool said "echo: barbering".')
+		self.assertEqual("".join(e["delta"] for e in got if e["type"] == "text"), end["answer"])
+		self.assertEqual((end["ok"], end["stop_reason"], end["steps"]), (True, "done", 2))
+		self.assertEqual(end["usage"]["input_tokens"], 200)
+		self.assertIsInstance(end["ms"], int)
+		# Every request: tool_choice required, and nothing but MCP tools and done.
+		for request in Model.requests:
+			self.assertEqual(request["tool_choice"], "required")
+			names = {t["function"]["name"] for t in request["tools"]}
+			self.assertTrue(set(BUILTIN_TOOLS).isdisjoint(names))
+		# stdout is only events; the server's chatter went to stderr.
+		self.assertIn("fake mcp starting", proc.stderr)
+
+	def test_json_output_is_one_object(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config], stub.url)
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		result = json.loads(proc.stdout)
+		self.assertEqual(result["answer"], 'The tool said "echo: hi".')
+		for key in ("ok", "stop_reason", "steps", "usage", "calls", "ms"):
+			self.assertIn(key, result)
+
+	def test_history_round_trip(self):
+		first, second = self.path("h1.json"), self.path("h2.json")
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo one", "--mcp-config", self.config, "--history-out", first], stub.url)
+			self.assertEqual(proc.returncode, 0, proc.stderr)
+			proc = run_cli(["-p", "use echo two", "--mcp-config", self.config,
+			                "--history-in", first, "--history-out", second], stub.url)
+			self.assertEqual(proc.returncode, 0, proc.stderr)
+			last = Model.requests[-1]["messages"]
+		self.assertTrue(any("use echo one" in str(m["content"]) for m in last if m["role"] == "user"))
+		self.assertTrue(any(m["role"] == "assistant" and m.get("content") == 'The tool said "echo: one".' for m in last))
+		with open(second) as f:
+			history = json.load(f)
+		prompts = [m["content"] for m in history if m.get("role") == "user"]
+		self.assertEqual(prompts, ["use echo one", "use echo two"])
+		self.assertEqual(history[-1]["content"], 'The tool said "echo: two".')
+
+	def test_allowed_tools_filter_with_globs(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json",
+			                "--allowed-tools", "mcp__fake__fail, mcp__fake__pic*"], stub.url)
+			sent = {t["function"]["name"] for t in Model.requests[0]["tools"]}
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		self.assertEqual(sent, {"done", "mcp__fake__fail", "mcp__fake__picture"})
+		self.assertEqual(set(events(proc.stdout)[0]["tools"]), sent)
+		# echo was not offered, so the stub could not call it.
+		self.assertFalse(any(e["type"] == "tool_use" for e in events(proc.stdout)))
+
+	def test_builtin_tools_are_refused(self):
+		for allowed in ["fs_read", "mcp__fake__echo,shell_run", "web_*", "image_view"]:
+			with Stub() as stub:
+				proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--allowed-tools", allowed], stub.url)
+				self.assertEqual(Model.requests, [])
+			self.assertEqual(proc.returncode, 2, allowed)
+			self.assertIn("MCP", proc.stderr)
+			self.assertEqual(proc.stdout, "")
+
+	def test_image_results_reach_the_model(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use picture", "--mcp-config", self.config, "--output-format", "stream-json"], stub.url)
+			second = Model.requests[1]["messages"]
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		result = next(e for e in events(proc.stdout) if e["type"] == "tool_result")
+		self.assertEqual(result["images"], 1)
+		parts = [p for m in second if m["role"] == "user" and isinstance(m["content"], list) for p in m["content"]]
+		self.assertEqual(sum(p["type"] == "image_url" for p in parts), 1)
+
+	def test_system_prompt_file_and_append(self):
+		prompt = self.path("system.txt")
+		with open(prompt, "w") as f:
+			f.write("You are Ivon, an editing assistant.")
+		with Stub() as stub:
+			proc = run_cli(["-p", "hello", "--system-prompt-file", prompt, "--append-system-prompt", "Be brief.",
+			                "--max-steps", "3", "--max-output-tokens", "500", "--thinking", "off"], stub.url)
+			request = Model.requests[0]
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		system = request["messages"][0]["content"]
+		self.assertTrue(system.startswith("You are Ivon, an editing assistant."))
+		self.assertIn("Be brief.", system)
+		self.assertNotIn("Mimo", system)
+		self.assertEqual(request["max_tokens"], 500)
+		self.assertEqual(request["chat_template_kwargs"], {"enable_thinking": False})
+
+	def test_a_server_that_will_not_start_fails_the_run(self):
+		bad = self.path("bad.json")
+		with open(bad, "w") as f:
+			json.dump({"mcpServers": {"gone": {"command": "/no/such/server"}}}, f)
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", bad, "--output-format", "stream-json"], stub.url)
+		self.assertEqual(proc.returncode, 1)
+		end = events(proc.stdout)[-1]
+		self.assertEqual((end["type"], end["ok"], end["stop_reason"]), ("result", False, "error"))
+		self.assertIn("gone", end["error"])
+
+	def test_usage_errors_exit_2(self):
+		proc = run_cli(["-p", "x", "--output-format", "yaml"], "http://127.0.0.1:9/v1")
+		self.assertEqual(proc.returncode, 2)
+
+
+class MainTests(unittest.TestCase):
+	def test_headless_never_builds_a_container_runtime(self):
+		with Stub() as stub, patch.dict(os.environ, {"PROVIDER": "qwen", "QWEN_BASE_URL": stub.url, "FALLBACK": "none"}), \
+		     patch.object(main_module, "DockerRuntime", side_effect=AssertionError("container runtime in -p mode")), \
+		     redirect_stderr(io.StringIO()), patch("sys.stdout", new_callable=io.StringIO) as out:
+			code = main_module.main(["-p", "hello"])
+		self.assertEqual(code, 0)
+		self.assertTrue(json.loads(out.getvalue())["ok"])
+
+	def test_without_p_the_container_path_is_unchanged(self):
+		runtime = unittest.mock.MagicMock()
+		run = loop.AgentRun([], "done", 1)
+		with patch.object(main_module, "DockerRuntime", return_value=runtime), \
+		     patch.object(main_module, "agent_loop", return_value=run) as agent, \
+		     patch("sys.stdout", new_callable=io.StringIO):
+			main_module.main(["list", "the", "files"])
+		runtime.setup.assert_called_once()
+		runtime.teardown.assert_called_once()
+		agent.assert_called_once_with(prompt="list the files", runtime=runtime)
+
+
+# ---------------------------------------------------------------------------
+# The boundary
+# ---------------------------------------------------------------------------
+
+class BoundaryTests(unittest.TestCase):
+	"""./test.sh lint, with the one new exception named: mcp.py reaches the host, in -p mode only."""
+	PATTERN = re.compile(r"^[ \t]*(import|from)[ \t]+(subprocess|shutil|os\.path)|(^|[^._a-zA-Z0-9])open\(|Path\("
+	                     r"|os\.(walk|remove|mkdir|makedirs|system|popen)\(", re.M)
+	ALLOWED = {"runtime.py": "the container's only way to the world",
+	           "mcp.py": "headless mode on the host: spawns MCP servers, reads the caller's files"}
+
+	def test_only_runtime_and_mcp_reach_the_world(self):
+		for path in sorted((ROOT / "agent_loop").glob("*.py")):
+			if path.name in self.ALLOWED:
+				continue
+			hits = self.PATTERN.findall(path.read_text())
+			self.assertEqual(hits, [], f"{path.name} reaches the world directly")
+
+	def test_the_container_path_cannot_reach_mcp(self):
+		for name in ("loop.py", "tools.py", "runtime.py", "providers.py", "web.py", "images.py", "context.py"):
+			source = (ROOT / "agent_loop" / name).read_text()
+			self.assertNotRegex(source, r"from \.mcp import|from \. import .*\bmcp\b|import agent_loop\.mcp", name)
+
+
+# ---------------------------------------------------------------------------
+# Live: the real self-hosted Qwen, AGENT_LOOP_LIVE=1
+# ---------------------------------------------------------------------------
+
+@unittest.skipUnless(os.environ.get("AGENT_LOOP_LIVE") == "1", "set AGENT_LOOP_LIVE=1 to call the real Qwen")
+class LiveQwenTests(unittest.TestCase):
+	URL = os.environ.get("QWEN_BASE_URL", "http://lemontree:9000/v1")
+
+	def test_qwen_calls_mcp_tools_end_to_end(self):
+		with tempfile.TemporaryDirectory() as tmp:
+			config = os.path.join(tmp, "mcp.json")
+			with open(config, "w") as f:
+				json.dump({"mcpServers": {"fake": {"command": sys.executable, "args": [FAKE]}}}, f)
+			started = time.monotonic()
+			proc = run_cli(["-p", "Use the echo tool to echo the word 'barbershop', then tell me exactly what it returned.",
+			                "--output-format", "stream-json", "--mcp-config", config,
+			                "--allowed-tools", "mcp__fake__echo,mcp__fake__fail", "--max-steps", "6", "--thinking", "off"],
+			               self.URL, timeout=300)
+		got = events(proc.stdout)
+		print(f"\nlive qwen: {time.monotonic() - started:.1f}s", *[json.dumps(e)[:300] for e in got], sep="\n  ",
+		      file=sys.stderr)
+		self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+		uses = [e for e in got if e["type"] == "tool_use"]
+		self.assertTrue(uses, "Qwen never called a tool")
+		self.assertEqual(uses[0]["name"], "mcp__fake__echo")
+		self.assertIn("barbershop", json.dumps(uses[0]["input"]).lower())
+		self.assertIn("barbershop", got[-1]["answer"].lower())
+
+
+if __name__ == "__main__":
+	unittest.main()
