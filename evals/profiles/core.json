@@ -1,0 +1,21 @@
+{
+  "suites": [
+    "mmmu-pro",
+    "mathvista",
+    "video-mme-v2",
+    "lvbench",
+    "gaia",
+    "terminal-bench-2",
+    "swe-bench-verified",
+    "bigcodebench-hard",
+    "humaneval",
+    "mbpp"
+  ],
+  "models": [
+    "qwen35",
+    "qwen4",
+    "frontier-openai"
+  ],
+  "limit": 5,
+  "concurrency": 1
+}

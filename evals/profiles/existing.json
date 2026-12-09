@@ -1,0 +1,15 @@
+{
+  "suites": [
+    "humaneval",
+    "mbpp",
+    "webqa",
+    "agent-smoke",
+    "terminal-bench-2"
+  ],
+  "models": [
+    "qwen35",
+    "qwen4"
+  ],
+  "limit": 0,
+  "concurrency": 1
+}

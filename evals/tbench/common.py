@@ -23,13 +23,15 @@ PYTHON_VERSION = "3.12"
 # read files, build, run, read the failure, fix, repeat - so it gets more.
 DEFAULT_MAX_STEPS = 200
 
-# Everything run.sh forwards from the caller's shell, minus the QWEN_* knobs that are
-# only meaningful against the self-hosted box. Only these reach the container.
+# Provider and search settings needed by the selected tool set. Only these reach
+# the task container; unrelated host credentials never cross this boundary.
 AGENT_ENV_KEYS = (
 	"PROVIDER", "FALLBACK", "MODEL", "REASONING_EFFORT", "MAX_OUTPUT_TOKENS", "CONTEXT_WINDOW_TOKENS",
 	"OPENAI_API_KEY", "OPENAI_MODEL", "ANTHROPIC_API_KEY",
 	"FIREWORKS_API_KEY", "TOGETHER_API_KEY",
 	"QWEN_BASE_URL", "QWEN_MODEL", "QWEN_API_KEY", "QWEN_THINKING", "QWEN_TEMPERATURE", "QWEN_SEED",
+	"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL",
+	"WEB_SEARCH_PROVIDER", "PARALLEL_SEARCH_MODE", "BRAVE_SEARCH_API_KEY", "PARALLEL_SEARCH_API_KEY",
 )
 
 # Providers whose model is read from a variable of their own (see providers.default_model).
@@ -118,4 +120,4 @@ def context_from_result(result: Mapping) -> dict:
 
 def host_sources(extra_env: Mapping[str, str], dotenv_path: str) -> list[Mapping[str, str]]:
 	"""Precedence for the host side: Harbor's --ae, then the shell, then the repo's .env."""
-	return [dict(extra_env), os.environ, read_dotenv(dotenv_path)]
+	return [dict(extra_env), os.environ, read_dotenv(os.getenv("AGENT_ENV_FILE", dotenv_path))]

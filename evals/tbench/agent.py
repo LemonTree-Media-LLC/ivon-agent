@@ -77,9 +77,10 @@ class AgentLoop(BaseInstalledAgent):
 	"""
 
 	def __init__(self, logs_dir: Path, *args, max_steps: int | str = DEFAULT_MAX_STEPS,
-	             version: str | None = None, **kwargs):
+	             version: str | None = None, tools: str = "", **kwargs):
 		super().__init__(logs_dir, *args, version=version or _checkout_version(), **kwargs)
 		self.max_steps = int(max_steps)
+		self.tools = tools
 
 	@staticmethod
 	def name() -> str:
@@ -132,6 +133,7 @@ class AgentLoop(BaseInstalledAgent):
 			command=(
 				f'{REMOTE_PYTHON} {REMOTE_ENTRY} --root "$PWD" '
 				f"--instruction {logs}/{INSTRUCTION_FILE} --max-steps {self.max_steps} "
+				+ (f"--tools {shlex.quote(self.tools)} " if self.tools else "") +
 				f"--transcript {logs}/{TRANSCRIPT_FILE} "
 				f"> {logs}/{RESULT_FILE} 2> {logs}/{TRACE_FILE}"
 			),

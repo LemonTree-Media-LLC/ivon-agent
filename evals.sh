@@ -21,6 +21,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Unified collection; the original --dataset interface remains available below.
+case "${1:-}" in
+	list|doctor|baselines|setup|fetch|preflight|plan|run|matrix|compare)
+		exec python3 -m evals.suite "$@" ;;
+esac
+
 # Pull --shards N out of the arguments; everything else goes through untouched.
 SHARDS=1
 args=()

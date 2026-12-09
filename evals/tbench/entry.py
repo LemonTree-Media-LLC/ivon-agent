@@ -67,6 +67,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 	p.add_argument("--root", required=True, help="the task's working directory; the runtime root")
 	p.add_argument("--instruction", required=True, help="file holding the task instruction")
 	p.add_argument("--max-steps", type=int, default=200)
+	p.add_argument("--tools", default="", help="explicit comma-separated built-in tool set; defaults to terminal tools")
 	p.add_argument("--transcript", default="", help="where to write the full message list (optional)")
 	return p.parse_args(argv)
 
@@ -93,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
 			prompt=instruction,
 			runtime=runtime,
 			max_steps=args.max_steps,
-			tools=TOOLS,
+			tools=args.tools.split(",") if args.tools else TOOLS,
 			system_prompt=SYSTEM_PROMPT.format(root=root),
 		)
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
@@ -123,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
 		"root": root,
 		"model": model,
 		"provider": os.getenv("PROVIDER"),
-		"tools": TOOLS + ["done"],
+		"tools": (args.tools.split(",") if args.tools else TOOLS) + ["done"],
 		"tool_calls": run.tool_histogram(),
 		"usage": asdict(TRACKER.total),
 		"calls": TRACKER.calls,

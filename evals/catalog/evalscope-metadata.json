@@ -1,0 +1,347 @@
+{
+  "source_revision": "7214e2713595caed0a7b2461da24c3ecce29e781",
+  "as_of": "2026-12-09",
+  "note": "Upstream defaults, overridden by suites.json. Counts describe default configurations, not every configured split.",
+  "benchmarks": [
+    {
+      "pretty_name": "MMMU-PRO",
+      "dataset_id": "AI-ModelScope/MMMU_Pro",
+      "eval_split": "test",
+      "subset_list": [
+        "Accounting",
+        "Agriculture",
+        "Architecture_and_Engineering",
+        "Art",
+        "Art_Theory",
+        "Basic_Medical_Science",
+        "Biology",
+        "Chemistry",
+        "Clinical_Medicine",
+        "Computer_Science",
+        "Design",
+        "Diagnostics_and_Laboratory_Medicine",
+        "Economics",
+        "Electronics",
+        "Energy_and_Power",
+        "Finance",
+        "Geography",
+        "History",
+        "Literature",
+        "Manage",
+        "Marketing",
+        "Materials",
+        "Math",
+        "Mechanical_Engineering",
+        "Music",
+        "Pharmacy",
+        "Physics",
+        "Psychology",
+        "Public_Health",
+        "Sociology"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "dataset_format": {
+          "type": "str",
+          "description": "Dataset format variant. Choices: ['standard (4 options)', 'standard (10 options)', 'vision'].",
+          "value": "standard (4 options)",
+          "choices": [
+            "standard (4 options)",
+            "standard (10 options)",
+            "vision"
+          ]
+        }
+      },
+      "aggregation": "mean",
+      "upstream_default_sample_count": 1730
+    },
+    {
+      "pretty_name": "MathVista",
+      "dataset_id": "evalscope/MathVista",
+      "eval_split": "testmini",
+      "subset_list": [
+        "default"
+      ],
+      "metrics": [
+        {
+          "accuracy": {
+            "numeric": true
+          }
+        }
+      ],
+      "extra_params": {},
+      "aggregation": "mean",
+      "upstream_default_sample_count": 1000
+    },
+    {
+      "pretty_name": "RealWorldQA",
+      "dataset_id": "lmms-lab/RealWorldQA",
+      "eval_split": "test",
+      "subset_list": [
+        "default"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {},
+      "aggregation": "mean",
+      "upstream_default_sample_count": 765
+    },
+    {
+      "pretty_name": "OCRBench-v2",
+      "dataset_id": "evalscope/OCRBench_v2",
+      "eval_split": "test",
+      "subset_list": [
+        "APP agent en",
+        "ASCII art classification en",
+        "key information extraction cn",
+        "key information extraction en",
+        "key information mapping en",
+        "VQA with position en",
+        "chart parsing en",
+        "cognition VQA cn",
+        "cognition VQA en",
+        "diagram QA en",
+        "document classification en",
+        "document parsing cn",
+        "document parsing en",
+        "formula recognition cn",
+        "formula recognition en",
+        "handwritten answer extraction cn",
+        "math QA en",
+        "full-page OCR cn",
+        "full-page OCR en",
+        "reasoning VQA en",
+        "reasoning VQA cn",
+        "fine-grained text recognition en",
+        "science QA en",
+        "table parsing cn",
+        "table parsing en",
+        "text counting en",
+        "text grounding en",
+        "text recognition en",
+        "text spotting en",
+        "text translation cn"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {},
+      "aggregation": "mean",
+      "upstream_default_sample_count": 10000
+    },
+    {
+      "pretty_name": "CharXiv",
+      "dataset_id": "princeton-nlp/CharXiv",
+      "eval_split": "validation",
+      "subset_list": [
+        "descriptive",
+        "reasoning"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {},
+      "aggregation": "mean",
+      "upstream_default_sample_count": 0
+    },
+    {
+      "pretty_name": "LVBench",
+      "dataset_id": "evalscope/LVBench",
+      "eval_split": "test",
+      "subset_list": [
+        "default"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "video_dir": {
+          "type": "str",
+          "description": "Directory containing the full videos named <YouTube ID>.mp4.",
+          "value": ""
+        }
+      },
+      "aggregation": "mean",
+      "primary_metric": {
+        "name": "accuracy",
+        "aggregation": "mean",
+        "dimensions": {
+          "question_type": "all"
+        }
+      },
+      "upstream_default_sample_count": 1549
+    },
+    {
+      "pretty_name": "Video-MME-v2",
+      "dataset_id": "MME-Benchmarks/Video-MME-v2",
+      "eval_split": "test",
+      "subset_list": [
+        "all"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "video_source": {
+          "type": "str",
+          "description": "Use public URL fields for lightweight tests or official archived MP4 files.",
+          "value": "url",
+          "choices": [
+            "url",
+            "archive"
+          ]
+        },
+        "use_subtitles": {
+          "type": "bool",
+          "description": "Include Video-MME-v2 subtitle text in the prompt.",
+          "value": false
+        },
+        "subtitle_word_limit": {
+          "type": "int",
+          "description": "Maximum number of subtitle words included per sample when subtitles are enabled.",
+          "value": 512
+        }
+      },
+      "aggregation": "mean",
+      "upstream_default_sample_count": 3200
+    },
+    {
+      "pretty_name": "TVBench",
+      "dataset_id": "evalscope/TVBench",
+      "eval_split": "train",
+      "subset_list": [
+        "action_count"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "video_dir": {
+          "type": "str",
+          "description": "Optional local directory containing TVBench video files. It may be organized flat or by subset.",
+          "value": ""
+        }
+      },
+      "aggregation": "mean",
+      "upstream_default_sample_count": 536
+    },
+    {
+      "pretty_name": "Live-Code-Bench",
+      "dataset_id": "evalscope/livecodebench_code_generation_lite_parquet",
+      "eval_split": "test",
+      "subset_list": [
+        "release_latest",
+        "release_v1",
+        "release_v2",
+        "release_v3",
+        "release_v4",
+        "release_v5",
+        "release_v6",
+        "v1",
+        "v1_v2",
+        "v1_v3",
+        "v1_v4",
+        "v1_v5",
+        "v1_v6",
+        "v2",
+        "v2_v3",
+        "v2_v4",
+        "v2_v5",
+        "v2_v6",
+        "v3",
+        "v3_v4",
+        "v3_v5",
+        "v3_v6",
+        "v4",
+        "v4_v5",
+        "v4_v6",
+        "v5",
+        "v5_v6",
+        "v6"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "start_date": {
+          "type": "str | null",
+          "description": "Filter problems starting from this date (YYYY-MM-DD). Null keeps all.",
+          "value": null
+        },
+        "end_date": {
+          "type": "str | null",
+          "description": "Filter problems up to this date (YYYY-MM-DD). Null keeps all.",
+          "value": null
+        },
+        "debug": {
+          "type": "bool",
+          "description": "Enable verbose debug logging and bypass certain safety checks.",
+          "value": false
+        }
+      },
+      "aggregation": "mean_and_pass_at_k",
+      "primary_metric": {
+        "name": "accuracy",
+        "aggregation": "pass_at_k",
+        "dimensions": {
+          "k": 1
+        }
+      },
+      "upstream_default_sample_count": 1055
+    },
+    {
+      "pretty_name": "BFCL-v4",
+      "dataset_id": "https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard",
+      "eval_split": "train",
+      "subset_list": [
+        "simple_python",
+        "simple_java",
+        "simple_javascript",
+        "multiple",
+        "parallel",
+        "parallel_multiple",
+        "irrelevance",
+        "live_simple",
+        "live_multiple",
+        "live_parallel",
+        "live_parallel_multiple",
+        "live_irrelevance",
+        "live_relevance",
+        "multi_turn_base",
+        "multi_turn_miss_func",
+        "multi_turn_miss_param",
+        "multi_turn_long_context",
+        "memory_kv",
+        "memory_vector",
+        "memory_rec_sum",
+        "web_search_base",
+        "web_search_no_snippet"
+      ],
+      "metrics": [
+        "accuracy"
+      ],
+      "extra_params": {
+        "underscore_to_dot": {
+          "type": "bool",
+          "description": "Convert underscores to dots in function names for evaluation.",
+          "value": true
+        },
+        "is_fc_model": {
+          "type": "bool",
+          "description": "Indicates the evaluated model natively supports function calling.",
+          "value": true
+        },
+        "SERPAPI_API_KEY": {
+          "type": "str | null",
+          "description": "SerpAPI key for web search. If unset, BFCL reads the SERPAPI_API_KEY environment variable.",
+          "value": null
+        }
+      },
+      "aggregation": "mean",
+      "upstream_default_sample_count": 5106
+    }
+  ]
+}

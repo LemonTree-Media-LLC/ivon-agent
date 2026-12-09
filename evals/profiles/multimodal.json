@@ -1,0 +1,16 @@
+{
+  "suites": [
+    "mmmu-pro",
+    "mathvista",
+    "realworldqa",
+    "video-mme-v2",
+    "lvbench"
+  ],
+  "models": [
+    "qwen4",
+    "frontier-openai",
+    "frontier-google"
+  ],
+  "limit": 5,
+  "concurrency": 1
+}

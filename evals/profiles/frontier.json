@@ -1,0 +1,29 @@
+{
+  "suites": [
+    "humaneval",
+    "mbpp",
+    "webqa",
+    "agent-smoke",
+    "terminal-bench-2",
+    "swe-bench-verified",
+    "swe-bench-pro",
+    "bigcodebench-hard",
+    "gaia",
+    "mmmu-pro",
+    "mathvista",
+    "ocrbench-v2",
+    "realworldqa",
+    "charxiv",
+    "video-mme-v2",
+    "lvbench",
+    "tvbench",
+    "livecodebench",
+    "bfcl-v4"
+  ],
+  "models": [
+    "qwen4",
+    "frontier-openai"
+  ],
+  "limit": 5,
+  "concurrency": 1
+}

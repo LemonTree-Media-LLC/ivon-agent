@@ -73,6 +73,11 @@ def test_agent_env(results: list[bool]) -> None:
 	results.append(check("agent_env: Qwen sampling settings survive", qwen["QWEN_THINKING"] == "1" and qwen["QWEN_SEED"] == "0"))
 	claude = common.agent_env("anthropic/claude-haiku-5-5", [{"ANTHROPIC_API_KEY": "fixture"}])
 	results.append(check("agent_env: managed shell credentials include Anthropic", claude["ANTHROPIC_API_KEY"] == "fixture"))
+	search = common.agent_env("qwen/qwen4", [{"BRAVE_SEARCH_API_KEY": "search-fixture", "WEB_SEARCH_PROVIDER": "brave"}])
+	results.append(check("agent_env: GAIA search credentials reach its tools", search["BRAVE_SEARCH_API_KEY"] == "search-fixture" and search["WEB_SEARCH_PROVIDER"] == "brave"))
+	with mock.patch.dict(os.environ, {"AGENT_ENV_FILE": "/dev/null"}), mock.patch.object(common, "read_dotenv", return_value={}) as read:
+		common.host_sources({}, "/repo/.env")
+		results.append(check("host_sources: benchmark disables legacy dotenv", read.call_args.args == ("/dev/null",)))
 	env = common.agent_env(None, [{}, {}, dotenv])
 	results.append(check("agent_env: without --model the sources decide", env.get("MODEL") == "glm-5.3-flash"
 	                     and "PROVIDER" not in env))
@@ -151,6 +156,8 @@ def test_entry(results: list[bool]) -> None:
 			msgs = json.load(f)
 		results.append(check("entry: transcript is the message list", len(msgs) == 3 and msgs[1]["content"] == "Create hello.txt"))
 		os.unlink(transcript)
+		code, custom = run_entry(root, "Find visual evidence", ["--tools", "image_view,web_search,web_fetch"])
+		results.append(check("entry: explicit GAIA tools reach the loop and report", fake_loop.seen["tools"] == ["image_view", "web_search", "web_fetch"] and custom["tools"] == ["image_view", "web_search", "web_fetch", "done"]))
 	finally:
 		shutil.rmtree(root, ignore_errors=True)
 

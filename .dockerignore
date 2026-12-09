@@ -3,3 +3,7 @@
 .env
 __pycache__
 *.pyc
+evals/runs
+evals/data/cache
+evals/data/harbor
+evals/upstream

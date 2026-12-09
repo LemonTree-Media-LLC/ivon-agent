@@ -1,0 +1,106 @@
+# Agent-loop benchmark collection
+
+Start here for **image understanding, video understanding, agent capability, terminal work, and coding**. The catalog keeps existing regressions, runnable upstream benchmarks, and research references in one place. A reference entry is deliberately not marked runnable. No Qwen 4 quality score has been measured by this collection yet: production still advertised only Qwen 3.5 on December 9, 2026.
+
+See the [coverage matrix](reports/coverage-2026-12-09.md) and [validation report](reports/readiness-2026-12-09.md).
+
+## Run from the repository root
+
+```bash
+./evals.sh list                         # suites, area, engine, and what is measured
+./evals.sh list image
+./evals.sh doctor                       # local tools and credential presence; no secrets
+./evals.sh setup                        # pinned Harbor + separate CPU evaluator image
+./evals.sh plan humaneval --model qwen4 --limit 0
+./evals.sh matrix core --dry-run
+
+# Server: inject credentials at execution time. No keys in commands or tracked files.
+doppler run -p workspace -c dev -- ./evals.sh preflight --model qwen4
+doppler run -p workspace -c dev -- ./evals.sh run humaneval --model qwen4 --limit 0
+doppler run -p workspace -c dev -- ./evals.sh run terminal-bench-2 --model qwen4 --limit 5
+doppler run -p workspace -c dev -- ./evals.sh run mmmu-pro --model qwen4 --limit 5
+
+# Repeat the identical suite/subset with --model qwen35 or a frontier profile.
+./evals.sh compare evals/runs/humaneval/qwen35/RUN evals/runs/humaneval/qwen4/RUN
+./evals.sh baselines terminal-bench-4
+```
+
+`run` defaults to a **five-sample smoke run**, not a full published score. `--limit 0` requests the full configured split. EvalScope applies limits per subset; the actual sample count is in its report. `--concurrency 1` is the shared-production default, capped at two. Qwen profiles set **both `MODEL` and `QWEN_MODEL`**, disable provider fallback, and send the literal `model: qwen4` or `model: qwen3.5-9b`. Preflight checks the catalog and response model identity. It refuses Qwen runs during the existing GPU qualification job, and never starts/stops model services.
+
+The older `./evals.sh --dataset humaneval ...` interface is unchanged. HumanEval and MBPP retain 60-step defaults; Harbor tasks default to 200. `--max-steps` overrides explicitly. The internal agent regression always runs all eight cases. WebQA retains its own 8-turn, 60-second, 2048-token, thinking-off protocol. The `existing` matrix contains HumanEval, MBPP, WebQA, the eight agent regressions, and Terminal-Bench 2.0:
+
+```bash
+doppler run -p workspace -c dev -- ./evals.sh matrix existing --limit 0
+```
+
+## Organization
+
+| Path | Purpose |
+|---|---|
+| `catalog/suites.json` | Versions, immutable Harbor dataset digests, official sources, metrics, scope, setup notes |
+| `catalog/models.json` | Explicit Qwen routes and frontier provider profiles; credential variable names only |
+| `profiles/` | Existing-suite, broad smoke, frontier, and multimodal comparison matrices |
+| `baselines/historical.json` | Checksummed index of previous local scores in `results/` |
+| `baselines/published.json` | Dated, sourced frontier scores with protocol caveats |
+| `adapters/` | Pinned upstream evaluator in a separate CPU container |
+| `tbench/` | Agent-loop's Harbor integration, used for terminal, repository coding, and GAIA |
+| `data/` | Existing vendored datasets; ignored downloaded datasets under `cache/` and `harbor/` |
+| `runs/SUITE/MODEL/TIMESTAMP/` | Manifest, exact recipe/commit, preflight evidence, stdout, trace, structured summary, upstream reports |
+| `reports/` | Curated validation and comparison reports suitable for review |
+
+## Coverage and what the score means
+
+| Area | Agent-loop / runnable endpoint suites | Additional collected references |
+|---|---|---|
+| Image | MMMU-Pro (10 options), MathVista, OCRBench v2, RealWorldQA, CharXiv | Chartography |
+| Video | Video-MME v2, LVBench, TVBench action counting | Original Video-MME |
+| Agent | GAIA through agent-loop; BFCL v4 endpoint capability; internal WebQA and agent regressions | BrowseComp, tau2, tau3, OSWorld 2.1, Agents' Last Exam, AutomationBench |
+| Terminal | Terminal-Bench 2.0 and 4.1.0 through agent-loop | Version-specific official leaderboard |
+| Coding | HumanEval, MBPP, SWE-bench Verified, SWE-bench Pro public Harbor conversion, BigCodeBench Hard through agent-loop; LiveCodeBench v6 endpoint capability | FrontierCode 2.0 |
+
+**Endpoint suites measure the model using the upstream harness.** They do not execute agent-loop's tool-selection scaffold. Harbor and native suites execute agent-loop itself. GAIA enables image, web, filesystem, and shell tools; web search credentials must be supplied. Desktop interaction, tau simulators, and proprietary work environments need dedicated adapters/resources. Their references remain visible without representing those integrations as completed.
+
+Terminal-Bench **4.1.0 includes GPU tasks**. The launcher requires `--harbor-environment` selecting separately provisioned capacity. It does not lend the production inference GPU to task containers. A CPU subset is a different benchmark scope; never present its score as the full 66-task result. Terminal-Bench 2.0 is the 89-task historical rerun and is pinned separately.
+
+## Compare against frontier models
+
+Every catalog entry names OpenAI and Anthropic comparison targets and an official comparison source. The OpenAI profiles default to account-verified `gpt-6.2-sol` and `gpt-6.2-astra`; Google endpoint runs default to account-verified `gemini-4-neon`. Optional environment selectors override them. Anthropic requires its API key and an exact model ID:
+
+```bash
+# Configure these non-secret selectors in the environment or Doppler.
+export BENCH_OPENAI_MODEL=gpt-6.2-sol
+export BENCH_ANTHROPIC_MODEL=YOUR_EXACT_ANTHROPIC_API_MODEL_ID
+
+doppler run -p workspace -c dev -- ./evals.sh run humaneval --model frontier-openai --limit 5
+doppler run -p workspace -c dev -- ./evals.sh run humaneval --model frontier-anthropic --limit 5
+```
+
+Current published references include **GPT-6.2 Sol, Claude Opus 5.5, and Gemini 4 Neon**. OpenAI and Google IDs were checked against the connected accounts on December 9. Anthropic credentials are currently absent, so its results here remain published references. An optional `frontier-google` profile accepts `BENCH_GOOGLE_MODEL` plus `GEMINI_API_KEY` for endpoint suites; agent-loop does not yet have a native Google provider. `core` and `frontier` use the available OpenAI comparison profile; `multimodal` adds Google. Each matrix preflights all selected models before launching tasks. Full frontier suites can incur substantial API/compute costs; use the five-sample default to establish a valid protocol first.
+
+Published scores and local runs are distinct. The report records split/version, harness, reasoning budget, frame/subtitle settings, judge, quantization where known, and retrieval date. Sources are benchmark owners and model-provider reports. A missing measured frontier score is **missing**, never zero or an estimated result. For suites without numeric records here, use their official leaderboard and run the frontier profiles on the same local subset.
+
+`compare` prints both local summaries plus available published context. It emits a paired numeric delta only after verifying clean identical code, protocol, completion, and task membership. EvalScope aggregate reports can be displayed, but are not labeled matched until per-sample identity is established. Use the upstream report for its per-category and non-linear metrics. Do not combine raw accuracy and Video-MME v2's grouped score.
+
+## Data and preparation
+
+`./evals.sh fetch terminal-bench-2` downloads official task definitions to `evals/data/harbor/` in resumable four-task batches. Each complete export includes a manifest of upstream task hashes. Harbor also maintains a content-addressed cache. Native HumanEval, MBPP, and WebQA data are already vendored. Endpoint datasets download to `evals/data/cache/` on first execution. Large video files are not committed to Git.
+
+For **LVBench**, obtain full videos using the [official instructions](https://github.com/zai-org/LVBench#download) and place `<YouTube ID>.mp4` files in `evals/data/cache/datasets/lvbench/videos/`. The adapter retains the full timeline and sends a 1 FPS hint. Respect its noncommercial research license and source-media rights. For **Video-MME v2**, the configured archive track uses official archived media with subtitles disabled; the public-URL smoke track is a different configuration. Preserve source membership and archive hashes for a formal score. No silent frame trimming or subtitle addition is permitted to make a model fit.
+
+CharXiv uses the same explicit GPT-6.2 Astra judge for all candidate models and requires `OPENAI_API_KEY`. `BENCH_JUDGE_MODEL` overrides its exact ID. The judge is recorded in each recipe; these scores are not directly equivalent to the original published judge protocol and can have judge-model bias.
+
+Full BFCL v4 needs `SERPAPI_API_KEY` for its two web-search categories; the runner checks it before inference and passes it by environment name. TVBench currently selects the 536-question `action_count` subset; it is not the full ten-subset benchmark. `catalog/evalscope-metadata.json` records the pinned evaluator’s default splits, subsets, metrics, and options; `suites.json` records our explicit overrides.
+
+LiveCodeBench is pinned to `release_v6`, not `latest`. Its data overlaps earlier model training periods; it is a reproducible historical slice, not proof of post-training generalization. SWE-bench Pro's 731-task Harbor conversion is not automatically the current V2 leaderboard split. Keep those distinctions when interpreting published scores.
+
+## Validate without inference
+
+```bash
+python3 -m unittest discover -s tests -p test_benchmark_suite.py -v
+./evals.sh run humaneval --canonical --limit 0
+./evals.sh run mbpp --canonical --limit 0
+./evals.sh run webqa --canonical --limit 0
+./evals.sh run terminal-bench-2 --canonical --limit 1
+```
+
+A canonical run checks the grader, not Qwen. Frameworks are pinned in the catalog and evaluator Dockerfile. Raw failures, ungraded tasks, missing media, setup errors, and wrong-model responses remain visible and must be resolved before reporting quality comparisons.

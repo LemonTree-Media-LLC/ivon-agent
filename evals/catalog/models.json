@@ -1,0 +1,67 @@
+{
+  "qwen4": {
+    "provider": "qwen",
+    "model": "qwen4",
+    "base_url_env": "QWEN_BASE_URL",
+    "default_base_url": "https://api.lemontree.media/v1",
+    "key_env": "QWEN_API_KEY",
+    "key_fallback": "LEMON_API_KEY",
+    "native_pattern": "qwen4-35b-a3b",
+    "eval_type": "openai_api"
+  },
+  "qwen35": {
+    "provider": "qwen",
+    "model": "qwen3.5-9b",
+    "base_url_env": "QWEN_BASE_URL",
+    "default_base_url": "https://api.lemontree.media/v1",
+    "key_env": "QWEN_API_KEY",
+    "key_fallback": "LEMON_API_KEY",
+    "native_pattern": "qwen3.5-9b",
+    "eval_type": "openai_api"
+  },
+  "frontier-openai": {
+    "provider": "openai",
+    "model_env": "BENCH_OPENAI_MODEL",
+    "display": "GPT-6.2 Sol / Astra (use exact account-accessible API ID)",
+    "base_url_env": "OPENAI_BASE_URL",
+    "default_base_url": "https://api.openai.com/v1",
+    "key_env": "OPENAI_API_KEY",
+    "eval_type": "openai_responses_api",
+    "model": "gpt-6.2-sol",
+    "verified_models_api": "2026-12-09"
+  },
+  "frontier-anthropic": {
+    "provider": "anthropic",
+    "model_env": "BENCH_ANTHROPIC_MODEL",
+    "display": "Claude Opus 5.5 (use exact account-accessible API ID)",
+    "base_url_env": "ANTHROPIC_BASE_URL",
+    "default_base_url": "https://api.anthropic.com",
+    "key_env": "ANTHROPIC_API_KEY",
+    "eval_type": "anthropic_api"
+  },
+  "frontier-google": {
+    "provider": "google",
+    "model_env": "BENCH_GOOGLE_MODEL",
+    "display": "Gemini 4 Neon / Carbon (use exact account-accessible API ID)",
+    "base_url_env": "GOOGLE_BASE_URL",
+    "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "key_env": "GEMINI_API_KEY",
+    "eval_type": "openai_api",
+    "supported_engines": [
+      "evalscope"
+    ],
+    "model": "gemini-4-neon",
+    "verified_models_api": "2026-12-09"
+  },
+  "frontier-openai-astra": {
+    "provider": "openai",
+    "model_env": "BENCH_OPENAI_ASTRA_MODEL",
+    "display": "GPT-6.2 Astra",
+    "base_url_env": "OPENAI_BASE_URL",
+    "default_base_url": "https://api.openai.com/v1",
+    "key_env": "OPENAI_API_KEY",
+    "eval_type": "openai_responses_api",
+    "model": "gpt-6.2-astra",
+    "verified_models_api": "2026-12-09"
+  }
+}

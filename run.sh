@@ -39,7 +39,7 @@ if [ -f "${AGENT_ENV_FILE:-.env}" ]; then opts+=(--env-file "${AGENT_ENV_FILE:-.
 # Anything set in the caller's shell wins over .env, so a provider A/B is a prefix on the
 # command rather than an edit to a secrets file:  PROVIDER=qwen ./evals.sh --dataset ...
 for v in PROVIDER FALLBACK MODEL REASONING_EFFORT MAX_OUTPUT_TOKENS CONTEXT_WINDOW_TOKENS \
-	OPENAI_MODEL QWEN_MODEL QWEN_BASE_URL QWEN_THINKING QWEN_TEMPERATURE QWEN_SEED \
+	OPENAI_MODEL OPENAI_BASE_URL ANTHROPIC_BASE_URL QWEN_MODEL QWEN_BASE_URL QWEN_THINKING QWEN_TEMPERATURE QWEN_SEED \
 	WEB_SEARCH_PROVIDER PARALLEL_SEARCH_MODE; do
 	if [ -n "${!v:-}" ]; then opts+=(-e "$v=${!v}"); fi
 done

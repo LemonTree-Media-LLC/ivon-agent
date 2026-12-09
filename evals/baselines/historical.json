@@ -1,0 +1,68 @@
+[
+  {
+    "path": "results/humaneval.json",
+    "sha256": "53e4c21ffbd3bde27ce2fc7e0612358fce25d67d991d6400f9ad73af05506e15",
+    "dataset": "humaneval",
+    "model": "qwen3.5-9b (thinking off)",
+    "n": 164,
+    "passed": 133,
+    "pass_at_1": 0.811,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  },
+  {
+    "path": "results/humaneval_A.json",
+    "sha256": "57be101958f66d8d519f63b4ee06f890fc57f836ca9d29cc150c6ef50894041a",
+    "dataset": "humaneval",
+    "model": "qwen3.5-9b",
+    "n": 164,
+    "passed": 153,
+    "pass_at_1": 0.9329,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  },
+  {
+    "path": "results/humaneval_openai.json",
+    "sha256": "eef12fe41f6cd13248f632a6442cf9709716daba3b6f0d74ace573743b8bd409",
+    "dataset": "humaneval",
+    "model": "gpt-5.4-nano",
+    "n": 164,
+    "passed": 153,
+    "pass_at_1": 0.9329,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  },
+  {
+    "path": "results/humaneval_qwen_nothink.json",
+    "sha256": "c273f7d97ea70b339f551d116342580e696909b6e17c77025cd2ed60757065a0",
+    "dataset": "humaneval",
+    "model": "qwen3.5-9b",
+    "n": 164,
+    "passed": 140,
+    "pass_at_1": 0.8537,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  },
+  {
+    "path": "results/mbpp.json",
+    "sha256": "9bc637e613cb286f2fc408964973b398ff4945ac0806b559b64b5e66687476ac",
+    "dataset": "mbpp",
+    "model": "qwen3.5-9b (thinking off)",
+    "n": 500,
+    "passed": 420,
+    "pass_at_1": 0.84,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  },
+  {
+    "path": "results/webqa_qwen.json",
+    "sha256": "9c1ffb52a78b4fe547c694d8c3c7dbe1cbf2adf014af5229c0cf32d75f546097",
+    "dataset": "webqa-smoke-v1",
+    "model": "qwen3.5-9b",
+    "n": null,
+    "passed": null,
+    "pass_at_1": null,
+    "duration_s": null,
+    "comparison": "historical; not matched unless configuration and task IDs agree"
+  }
+]

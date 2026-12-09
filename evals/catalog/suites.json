@@ -1,0 +1,556 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-09",
+  "frameworks": {
+    "harbor": "0.28.0",
+    "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+  },
+  "suites": [
+    {
+      "id": "humaneval",
+      "area": "coding",
+      "engine": "native",
+      "version": "164-vendored",
+      "source": "https://github.com/openai/human-eval",
+      "leaderboard": "https://evalplus.github.io/leaderboard.html",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "pass@1",
+      "scope": "agent-loop",
+      "dataset": "humaneval",
+      "notes": "Original HumanEval; EvalPlus leaderboard uses extra tests and is contextual only."
+    },
+    {
+      "id": "mbpp",
+      "area": "coding",
+      "engine": "native",
+      "version": "test-11-510-vendored",
+      "source": "https://github.com/google-research/google-research/tree/master/mbpp",
+      "leaderboard": "https://evalplus.github.io/leaderboard.html",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "pass@1",
+      "scope": "agent-loop",
+      "dataset": "mbpp",
+      "notes": "Original MBPP test split; MBPP+ leaderboard scores are context only."
+    },
+    {
+      "id": "webqa",
+      "area": "agent",
+      "engine": "native",
+      "version": "webqa-5-vendored",
+      "source": "local:evals/data/webqa.jsonl",
+      "leaderboard": "local:evals/results/webqa_qwen.json",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "evidence_supported_accuracy",
+      "scope": "agent-loop",
+      "notes": "Internal regression. Frontier comparison requires a matched live run; no public score."
+    },
+    {
+      "id": "agent-smoke",
+      "area": "agent",
+      "engine": "native",
+      "version": "8-cases",
+      "source": "local:tests/test_agent.py",
+      "leaderboard": "local:tests/test_agent.py",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "regression_checks",
+      "scope": "agent-loop",
+      "notes": "Internal functional regression; not a public leaderboard."
+    },
+    {
+      "id": "terminal-bench-2",
+      "area": "terminal",
+      "engine": "harbor",
+      "version": "2.0",
+      "source": "https://www.tbench.ai/",
+      "leaderboard": "https://www.tbench.ai/?version=2.0",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "terminal-bench/terminal-bench-2@sha256:c6fc2e2382c1dbae99b2d5ecd2f4f4a60c3c01e0d84642d69b4afd92e99d078b",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold."
+    },
+    {
+      "id": "terminal-bench-4",
+      "area": "terminal",
+      "engine": "harbor",
+      "version": "4.1.0",
+      "source": "https://www.tbench.ai/run",
+      "leaderboard": "https://www.tbench.ai/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "terminal-bench/terminal-bench@sha256:5881c1b1c74a96f07baef00a7c869e09802704bc0dc912c870e7acccc11440da",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold.",
+      "requires_gpu_tasks": true
+    },
+    {
+      "id": "swe-bench-verified",
+      "area": "coding",
+      "engine": "harbor",
+      "version": "500-verified",
+      "source": "https://github.com/SWE-bench/SWE-bench",
+      "leaderboard": "https://www.swebench.com/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "swe-bench/swe-bench-verified@sha256:b934b0cc3dc800fe945eaf9f1623329db97ee3133c706d20644524c7759fb341",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold."
+    },
+    {
+      "id": "swe-bench-pro",
+      "area": "coding",
+      "engine": "harbor",
+      "version": "731-public-harbor",
+      "source": "https://github.com/scaleapi/SWE-bench_Pro-os",
+      "leaderboard": "https://labs.scale.com/leaderboard/swe_bench_pro_public",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "scale-ai/swe-bench-pro@sha256:88411d32ff27e53a4c1a7e29f0c2aeba180c8e5d60f221cab5ed56325f33549d",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold."
+    },
+    {
+      "id": "bigcodebench-hard",
+      "area": "coding",
+      "engine": "harbor",
+      "version": "145-complete",
+      "source": "https://github.com/bigcode-project/bigcodebench",
+      "leaderboard": "https://bigcode-bench.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "bigcode/bigcodebench-hard-complete@sha256:4c881f46251c98f6af182ec8eedbacc2c144db0761fcbbd789a60d7e69c30f69",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold."
+    },
+    {
+      "id": "gaia",
+      "area": "agent",
+      "engine": "harbor",
+      "version": "165-validation",
+      "source": "https://huggingface.co/datasets/gaia-benchmark/GAIA",
+      "leaderboard": "https://huggingface.co/spaces/gaia-benchmark/leaderboard",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "task_reward",
+      "scope": "agent-loop",
+      "dataset": "gaia/gaia@sha256:bbc356f476e0b70ba77da11a9be7d6345918d1e4a2daade0d6dfb82ee6f7b761",
+      "notes": "Harbor conversion: record its digest and task membership; published scores may use a different scaffold."
+    },
+    {
+      "id": "mmmu-pro",
+      "area": "image",
+      "engine": "evalscope",
+      "version": "standard-10-test",
+      "source": "https://huggingface.co/datasets/MMMU/MMMU_Pro",
+      "leaderboard": "https://mmmu-benchmark.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "mmmu_pro",
+      "dataset_args": {
+        "extra_params": {
+          "dataset_format": "standard (10 options)"
+        }
+      },
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "mathvista",
+      "area": "image",
+      "engine": "evalscope",
+      "version": "testmini",
+      "source": "https://mathvista.github.io/",
+      "leaderboard": "https://mathvista.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "math_vista",
+      "dataset_args": {},
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "ocrbench-v2",
+      "area": "image",
+      "engine": "evalscope",
+      "version": "v2",
+      "source": "https://github.com/Yuliang-Liu/MultimodalOCR",
+      "leaderboard": "https://github.com/Yuliang-Liu/MultimodalOCR",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "ocr_bench_v2",
+      "dataset_args": {},
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "realworldqa",
+      "area": "image",
+      "engine": "evalscope",
+      "version": "test",
+      "source": "https://huggingface.co/datasets/xai-org/RealworldQA",
+      "leaderboard": "https://huggingface.co/datasets/xai-org/RealworldQA",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "real_world_qa",
+      "dataset_args": {},
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "charxiv",
+      "area": "image",
+      "engine": "evalscope",
+      "version": "validation",
+      "source": "https://charxiv.github.io/",
+      "leaderboard": "https://charxiv.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "charxiv",
+      "dataset_args": {},
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold. Uses a fixed GPT-6.2 Astra LLM judge for all candidates (OPENAI_API_KEY); BENCH_JUDGE_MODEL overrides its exact ID. This judge differs from the original published protocol."
+    },
+    {
+      "id": "video-mme-v2",
+      "area": "video",
+      "engine": "evalscope",
+      "version": "v2-visual-only",
+      "source": "https://github.com/MME-Benchmarks/Video-MME-v2",
+      "leaderboard": "https://video-mme-v2.netlify.app/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "videomme_v2",
+      "dataset_args": {
+        "subset_list": [
+          "all"
+        ],
+        "extra_params": {
+          "video_source": "archive",
+          "use_subtitles": false
+        }
+      },
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "lvbench",
+      "area": "video",
+      "engine": "evalscope",
+      "version": "vision-only",
+      "source": "https://github.com/zai-org/LVBench",
+      "leaderboard": "https://lvbench.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "lvbench",
+      "dataset_args": {
+        "extra_params": {
+          "video_dir": "/cache/datasets/lvbench/videos"
+        }
+      },
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "tvbench",
+      "area": "video",
+      "engine": "evalscope",
+      "version": "action_count-536-train",
+      "source": "https://huggingface.co/datasets/FunAILab/TVBench",
+      "leaderboard": "https://huggingface.co/datasets/FunAILab/TVBench",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "tvbench",
+      "dataset_args": {
+        "subset_list": [
+          "action_count"
+        ]
+      },
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold. Uses the 536-question action_count subset; not the full ten-subset benchmark."
+    },
+    {
+      "id": "livecodebench",
+      "area": "coding",
+      "engine": "evalscope",
+      "version": "release_v6",
+      "source": "https://github.com/LiveCodeBench/LiveCodeBench",
+      "leaderboard": "https://livecodebench.github.io/leaderboard.html",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "live_code_bench",
+      "dataset_args": {
+        "subset_list": [
+          "release_v6"
+        ]
+      },
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold."
+    },
+    {
+      "id": "bfcl-v4",
+      "area": "agent",
+      "engine": "evalscope",
+      "version": "v4",
+      "source": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+      "leaderboard": "https://gorilla.cs.berkeley.edu/leaderboard.html",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "upstream_metrics",
+      "scope": "model-endpoint",
+      "dataset": "bfcl_v4",
+      "dataset_args": {},
+      "notes": "Official EvalScope evaluation; measures the selected model endpoint, not the agent-loop scaffold. Full categories include web search and require SERPAPI_API_KEY."
+    },
+    {
+      "id": "chartography",
+      "area": "image",
+      "engine": "reference",
+      "version": "100-tasks",
+      "source": "https://github.com/surge-ai/chartography",
+      "leaderboard": "https://github.com/surge-ai/chartography",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Inspect runner with Gemini judge; official no-tools track. Use upstream instructions until the judge configuration is provisioned."
+    },
+    {
+      "id": "video-mme",
+      "area": "video",
+      "engine": "reference",
+      "version": "v1",
+      "source": "https://github.com/MME-Benchmarks/Video-MME",
+      "leaderboard": "https://github.com/MME-Benchmarks/Video-MME",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Original 2700-question benchmark; separate from v2 grouped scoring. Official VLMEvalKit workflow."
+    },
+    {
+      "id": "browsecomp",
+      "area": "agent",
+      "engine": "reference",
+      "version": "original",
+      "source": "https://github.com/openai/simple-evals",
+      "leaderboard": "https://github.com/openai/simple-evals",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Requires a web agent and a judge; a bare model call is not BrowseComp agent performance."
+    },
+    {
+      "id": "tau2",
+      "area": "agent",
+      "engine": "reference",
+      "version": "1.0.1",
+      "source": "https://github.com/sierra-research/tau2-bench",
+      "leaderboard": "https://github.com/sierra-research/tau2-bench",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Requires user-simulator model, domain tools and stateful scoring. Official harness integration pending."
+    },
+    {
+      "id": "tau3",
+      "area": "agent",
+      "engine": "reference",
+      "version": "1.0.1",
+      "source": "https://github.com/sierra-research/tau2-bench",
+      "leaderboard": "https://github.com/sierra-research/tau2-bench",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Requires user-simulator model and domain environment. Official harness integration pending."
+    },
+    {
+      "id": "osworld",
+      "area": "agent",
+      "engine": "reference",
+      "version": "2.1",
+      "source": "https://os-world.github.io/",
+      "leaderboard": "https://os-world.github.io/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Requires desktop VM and computer-use tool adapter. No desktop benchmark is claimed from terminal-only tools."
+    },
+    {
+      "id": "frontiercode",
+      "area": "coding",
+      "engine": "reference",
+      "version": "2.0",
+      "source": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "leaderboard": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Published frontier comparison; local task access and official evaluator not yet verified."
+    },
+    {
+      "id": "agents-last-exam",
+      "area": "agent",
+      "engine": "reference",
+      "version": "1.1",
+      "source": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "leaderboard": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Published 122-task comparison; local task access and official environment not yet verified."
+    },
+    {
+      "id": "automationbench",
+      "area": "agent",
+      "engine": "reference",
+      "version": "provider-Nov2026",
+      "source": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "leaderboard": "https://deepmind.google/models/evals-methodology/gemini-4-neon/",
+      "comparison_models": [
+        "qwen4",
+        "qwen35",
+        "frontier-openai",
+        "frontier-anthropic"
+      ],
+      "metric": "published",
+      "scope": "published-reference",
+      "notes": "Published comparison; provider harness differs from the EvalScope implementation."
+    }
+  ]
+}
