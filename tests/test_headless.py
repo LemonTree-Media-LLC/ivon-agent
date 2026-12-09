@@ -155,9 +155,14 @@ class RegistryTests(unittest.TestCase):
 
 	def test_builtin_names_are_the_ones_the_container_registry_builds(self):
 		class Rt:  # build_registry only binds the runtime; nothing is called
-			pass
+			credentials = None
+			_control_socket = "/private/control.sock"
+			mount_volume = staticmethod(lambda **kwargs: None)
 		names = {t["name"] for t in build_registry(Rt()).schema()} - {"done"}
 		self.assertEqual(names, set(BUILTIN_TOOLS))
+		runtime = Rt()
+		runtime._control_socket = None
+		self.assertNotIn("mount_volume", {t["name"] for t in build_registry(runtime).schema()})
 
 
 class LoopEventTests(unittest.TestCase):
@@ -388,6 +393,7 @@ class MainTests(unittest.TestCase):
 
 	def test_without_p_the_container_path_is_unchanged(self):
 		runtime = unittest.mock.MagicMock()
+		runtime.conversation = {}
 		run = loop.AgentRun([], "done", 1)
 		with patch.object(main_module, "DockerRuntime", return_value=runtime), \
 		     patch.object(main_module, "agent_loop", return_value=run) as agent, \
@@ -395,7 +401,8 @@ class MainTests(unittest.TestCase):
 			main_module.main(["list", "the", "files"])
 		runtime.setup.assert_called_once()
 		runtime.teardown.assert_called_once()
-		agent.assert_called_once_with(prompt="list the files", runtime=runtime)
+		agent.assert_called_once_with(prompt="list the files", runtime=runtime, history=None, verbose=True)
+		self.assertFalse(runtime.in_turn)
 
 
 # ---------------------------------------------------------------------------

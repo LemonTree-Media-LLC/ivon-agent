@@ -86,7 +86,7 @@ class Credentials(unittest.TestCase):
 
     def test_anthropic_requests_rotate_user_keys_without_environment_fallback(self):
         import anthropic
-        import httpx as anthropic_httpx
+        from agent_loop.credentials import httpx as anthropic_httpx
         from agent_loop.providers import make_provider, close_provider
         seen = []
         keys = iter(["managed-one", "managed-two"])
