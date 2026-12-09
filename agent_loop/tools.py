@@ -449,7 +449,7 @@ def done(answer: str) -> ToolResult:
 
 # What builtins=False leaves out. Headless mode refuses any of these by name (docs/EMBED.md).
 BUILTIN_TOOLS = ("image_view", "fs_list", "fs_read", "fs_search", "fs_write", "fs_patch",
-                 "shell_run", "web_search", "web_fetch")
+                 "shell_run", "web_search", "web_fetch", "mount_volume")
 
 
 def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = None,
@@ -496,8 +496,17 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 		if runtime is None:
 			raise ValueError("the built-in tools need a runtime; pass builtins=False for MCP-only")
 		# image_view, done, then the rest: the order the schema has always had.
-		image, *rest = _builtin_tools(runtime, web or WebClient())
+		image, *rest = _builtin_tools(runtime, web or WebClient(
+			credential=runtime.credentials.credential if runtime.credentials else None))
 		tools = [image, done_tool, *rest, *extra]
+		if runtime._control_socket:
+			tools.append(Tool(
+				name="mount_volume",
+				description="Mount a host folder into this session. Read-only by default; request writable access only when the user asks for it. The session restarts after this tool turn and returns at the mounted path.",
+				input_schema={"type": "object", "properties": {
+					"host_path": {"type": "string"}, "read_only": {"type": "boolean", "default": True}}, "required": ["host_path"]},
+				execute=runtime.mount_volume,
+			))
 	if allow is not None:
 		keep = set(allow) | {DONE_TOOL}
 		unknown = keep - {t.name for t in tools}
