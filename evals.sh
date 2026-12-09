@@ -42,7 +42,8 @@ fi
 
 # Build the image once up front. Otherwise N containers race on `docker build` at
 # start-up, and the log of the run is buried under N copies of the build output.
-AGENT_TARGET=test docker build -q --target test -t agent-loop:test . >/dev/null
+export AGENT_IMAGE=${AGENT_IMAGE:-agent-loop:test}
+AGENT_TARGET=test docker build -q --target test -t "$AGENT_IMAGE" . >/dev/null
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 pids=()

@@ -18,7 +18,7 @@ if [ "${AGENT_SESSION:-0}" = 1 ]; then
 fi
 
 TARGET=${AGENT_TARGET:-dev}          # dev | test: the Dockerfile stage
-IMAGE=agent-loop:$TARGET
+IMAGE=${AGENT_IMAGE:-agent-loop:$TARGET}
 
 # Always build. With the cache warm this is well under a second, and it is the only
 # way a code change is guaranteed to be what runs -- an "if missing" check silently
@@ -40,12 +40,12 @@ if [ -f "${AGENT_ENV_FILE:-.env}" ]; then opts+=(--env-file "${AGENT_ENV_FILE:-.
 # command rather than an edit to a secrets file:  PROVIDER=qwen ./evals.sh --dataset ...
 for v in PROVIDER FALLBACK MODEL REASONING_EFFORT MAX_OUTPUT_TOKENS CONTEXT_WINDOW_TOKENS \
 	OPENAI_MODEL QWEN_MODEL QWEN_BASE_URL QWEN_THINKING QWEN_TEMPERATURE QWEN_SEED \
-	WEB_SEARCH_PROVIDER BRAVE_SEARCH_API_KEY PARALLEL_SEARCH_API_KEY PARALLEL_SEARCH_MODE; do
+	WEB_SEARCH_PROVIDER PARALLEL_SEARCH_MODE; do
 	if [ -n "${!v:-}" ]; then opts+=(-e "$v=${!v}"); fi
 done
 # Keys come from the caller's environment (doppler run -p workspace -c dev_mac -- ./run.sh ...).
 # `-e NAME` without a value: docker reads it from this process, so a key never sits in argv.
-for v in OPENAI_API_KEY ANTHROPIC_API_KEY FIREWORKS_API_KEY TOGETHER_API_KEY QWEN_API_KEY; do
+for v in OPENAI_API_KEY ANTHROPIC_API_KEY FIREWORKS_API_KEY TOGETHER_API_KEY QWEN_API_KEY BRAVE_SEARCH_API_KEY PARALLEL_SEARCH_API_KEY; do
 	if [ -n "${!v:-}" ]; then opts+=(-e "$v"); fi
 done
 if [ -n "${AGENT_ENTRYPOINT:-}" ]; then opts+=(--entrypoint "$AGENT_ENTRYPOINT"); fi
