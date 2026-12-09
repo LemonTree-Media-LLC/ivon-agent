@@ -104,3 +104,20 @@ python3 -m unittest discover -s tests -p test_benchmark_suite.py -v
 ```
 
 A canonical run checks the grader, not Qwen. Frameworks are pinned in the catalog and evaluator Dockerfile. Raw failures, ungraded tasks, missing media, setup errors, and wrong-model responses remain visible and must be resolved before reporting quality comparisons.
+
+## Full serial campaigns
+
+`python3 -m evals.campaign --checkout PATH --output PATH --model qwen35` runs all configured full splits serially and records every reference/setup blocker. Use a clean detached checkout at a recorded commit so later main-branch changes cannot change the experiment. `--plan` creates the reviewable queue without inference. The controller resumes completed work, retains failed runs, and reports ungraded trials explicitly. Use `--retry-failed` only after resolving the cause. Verified external prerequisites can be recorded with `--block SUITE=REASON` and cleared with `--clear-block SUITE`.
+
+The December 9 Qwen 3.5 campaign uses the user service `agent-loop-qwen35-full-20261209` and stores its live report at `evals/runs/campaigns/qwen35-full-20261209/campaign.md` (JSON alongside). Its code is pinned at `a2975d3`; its model requests explicitly select `qwen3.5-9b`. The controller adopts the already-running full HumanEval run, then starts the remaining suites without concurrent benchmark inference.
+
+```bash
+systemctl --user status agent-loop-qwen35-full-20261209
+journalctl --user -u agent-loop-qwen35-full-20261209 -n 30 --no-pager
+cat evals/runs/campaigns/qwen35-full-20261209/campaign.md
+systemctl --user stop agent-loop-qwen35-full-20261209
+```
+
+Only benchmark subprocesses/containers are stopped by cancellation or resource guards. The controller never changes serving units. It keeps a 20 GiB free-space reserve and stops its work if the existing GPU qualification unit activates. These are guardrails for a shared production host, not a reservation of all its available capacity. Full repository/terminal suites can take days at concurrency one.
+
+The service command and secret-free launch manifest are saved in the campaign directory. Credentials are injected with `doppler run --no-fallback -p workspace -c dev`; no key values enter the launch manifest. After the service has stopped, the same command resumes the queue. The initial media prerequisites remain explicit: Video-MME v2's official compressed archives total 97.84 GiB before extraction, LVBench needs full local videos, BFCL needs its search key, and Terminal-Bench 4.1 needs separate task GPUs.
