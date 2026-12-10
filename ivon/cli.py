@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", choices=["openai", "anthropic", "qwen", "fireworks", "together"])
     parser.add_argument("--model", help="model ID or catalog alias")
     parser.add_argument("--qwen-base-url", help="self-hosted Qwen API URL reachable from Docker")
-    parser.add_argument("--version", action="version", version="%(prog)s " + version("ivon"))
+    parser.add_argument("--version", action="version", version="%(prog)s " + version("ivon-agent"))
     args = parser.parse_args(argv)
     defaults_file = config_dir() / "settings.json"
     try:
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.resume:
                 command += ["--resume", args.resume]
             command += ["--"]
-        command += ["--ivon", "--ivon-version", version("ivon"), "--max-steps", str(args.max_steps)]
+        command += ["--ivon", "--ivon-version", version("ivon-agent"), "--max-steps", str(args.max_steps)]
         if args.nudge_steps is not None:
             command += ["--nudge-steps", str(args.nudge_steps)]
         if headless:
