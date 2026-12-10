@@ -57,7 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         from agent_loop.embed import cli
         return cli(argv[1:])
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
-    parser.add_argument("command", choices=["trust", "config"], nargs="?", help="revisit folder trust or configure model defaults")
+    parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
+                        help="revisit folder trust, configure model defaults, or sign in to or out of your Ivon account")
     parser.add_argument("-p", "--print", dest="prompt", nargs="?", const="", metavar="PROMPT",
                         help="run once, or read the prompt from stdin")
     parser.add_argument("--resume", metavar="ID", help="resume a saved session for this trusted folder")
@@ -66,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nudge-steps", type=int)
     parser.add_argument("--provider", choices=["openai", "anthropic", "qwen", "fireworks", "together"])
     parser.add_argument("--model", help="model ID or catalog alias")
+    parser.add_argument("--effort", choices=["off", "on", "low", "medium", "high", "xhigh", "max"],
+                        help="reasoning level for this run; the model decides which levels it takes")
     parser.add_argument("--qwen-base-url", help="self-hosted Qwen API URL reachable from this machine")
     parser.add_argument("--version", action="version", version="%(prog)s " + version("ivon-agent"))
     args = parser.parse_args(argv)
@@ -84,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "config":
             if args.prompt is not None or args.resume:
                 parser.error("run 'ivon config' separately")
+            if args.effort:
+                parser.error("--effort applies to one run; /model in the terminal saves a default")
             if overrides:
                 if "PROVIDER" in overrides and defaults.get("PROVIDER") != overrides["PROVIDER"]:
                     defaults.pop("MODEL", None)
@@ -98,8 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_steps < 1 or (args.nudge_steps is not None and not 0 < args.nudge_steps < args.max_steps):
         parser.error("--max-steps must be positive and --nudge-steps must be positive and below --max-steps")
     if args.command and (headless or args.resume):
-        parser.error("run 'ivon trust' separately")
-    if not headless and not (terminal and sys.stdout.isatty()):
+        parser.error(f"run 'ivon {args.command}' separately")
+    if not headless and args.command not in ("login", "logout") and not (terminal and sys.stdout.isatty()):
         parser.error("interactive mode requires a terminal; use ivon -p for scripts")
     if headless and not args.prompt:
         if sys.stdin.isatty():
@@ -108,6 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     if headless and not args.prompt.strip():
         parser.error("empty prompt")
     try:
+        from agent_loop import ivon_account
+        if args.command in ("login", "logout"):
+            if args.command == "logout":
+                print("Signed out." if ivon_account.forget() else "Not signed in.")
+            else:
+                ivon_account.sign_in()
+            return 0
         folder = Path.cwd().resolve()
         trusted = choose_workspace(folder, ask=terminal and not headless, reconsider=bool(args.command))
         if args.command:
@@ -129,6 +141,14 @@ def main(argv: list[str] | None = None) -> int:
         for key, value in defaults.items():
             os.environ.setdefault(key, value)
         os.environ.update(overrides)
+        if ivon_account.required():
+            # Ivon's model service runs as the signed-in account. A Qwen server named by the user needs none.
+            account = ivon_account.load()
+            if account is None:
+                if headless:
+                    raise ValueError("not signed in; run ivon login")
+                account = ivon_account.sign_in()
+            ivon_account.connect(account)
         from .native import run
         return run(folder, args)
     except (OSError, ValueError) as error:

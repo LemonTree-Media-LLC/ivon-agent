@@ -68,7 +68,22 @@ def project_tools(folder, scratch, sandbox_home, private_roots):
     rules.update({str(p.resolve()): "deny" for p in private_roots})
     profile.extend(f"{json.dumps(path)} = {json.dumps(mode)}" for path, mode in rules.items())
     write_config(sandbox_home / "config.toml", "\n".join(profile) + "\n")
-    command = ["sandbox", "-C", str(folder), "-P", "ivon", "--", sys.executable, "-I", "-m", "ivon.worker", str(scratch)]
+    # Start the resolved interpreter. A uv or venv launcher reaches it through symlinks
+    # outside the readable roots, which the sandbox refuses to follow. The worker then
+    # loads the two packages from their own folders, because an editable install keeps
+    # them under a checkout whose root stays unreadable.
+    import site
+    packages = [str(Path(__file__).resolve().parent), str(Path(agent_loop.__file__).resolve().parent)]
+    bootstrap = ("import importlib.util as u, site, sys\n"
+                 "for folder in sys.argv[4:]: site.addsitedir(folder)\n"
+                 "for name, folder in zip(('ivon', 'agent_loop'), sys.argv[2:4]):\n"
+                 "    spec = u.spec_from_file_location(name, folder + '/__init__.py', submodule_search_locations=[folder])\n"
+                 "    sys.modules[name] = module = u.module_from_spec(spec)\n"
+                 "    spec.loader.exec_module(module)\n"
+                 "from ivon.worker import serve\n"
+                 "serve(sys.argv[1])")
+    command = ["sandbox", "-C", str(folder), "-P", "ivon", "--", os.path.realpath(sys.executable), "-I", "-c", bootstrap,
+               str(scratch), *packages, *site.getsitepackages()]
     server = StdioServer("ivon", str(bundled_codex_path()), command, cwd=folder, timeout=360)
     server.env = {key: value for key, value in os.environ.items() if key in {
         "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "SystemRoot", "SYSTEMROOT",

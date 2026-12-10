@@ -197,7 +197,8 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=(), rejected_image_formats=("*",)),
 		# The newer Flash tier (Together's pricing page, 2026-12-07). Vision verified 2026-12-07: a JPEG data URL is described
 		# correctly (200, 0.6 s); its maximum images per request is not published.
-		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, _TOGGLEABLE, _M, vision=True, image_batch=8),
+		# Its ladder has no "medium": the API takes none, low, high, xhigh or max (probed 2026-12-10).
+		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, ("none", "low", "high", "xhigh", "max"), _M, vision=True, image_batch=8),
 		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.40, 0.26, 4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  _M, 32_768, vision=True, image_batch=8,
@@ -206,7 +207,8 @@ CATALOG: dict[str, dict[str, Model]] = {
 		                         image_formats=_RASTER_IMAGES, rejected_image_formats=("heif", "heic", "avif", "pdf")),
 		# No cached-input rate is published for either Qwen; billed here at the full input
 		# rate, which over-states the cost rather than under-stating it.
-		"qwen-3.7-plus":    Model("Qwen/Qwen3.7-Plus",                  0.32, 0.32, 1.28, _TOGGLEABLE, 1_000_000, vision=True, image_batch=8, streaming_only=True,
+		# "max" is a 400 here, unlike on Fireworks (probed 2026-12-10).
+		"qwen-3.7-plus":    Model("Qwen/Qwen3.7-Plus",                  0.32, 0.32, 1.28, ("none", "low", "medium", "high"), 1_000_000, vision=True, image_batch=8, streaming_only=True,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 		"qwen-3.8-max":     Model("Qwen/Qwen3.8-2.4T-A95B",             2.00, 0.25, 6.00, ("low", "medium", "xhigh"), _M, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
@@ -215,6 +217,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 	"qwen": {
 		"qwen3.5-9b": Model(QWEN_MODEL, 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, max_images=4, vision=True, image_batch=4,
 		                         image_formats=_RASTER_IMAGES + ("avif",), rejected_image_formats=("heif", "heic", "pdf")),
+		# Served beside 3.5 by the same endpoint (GET /models, 2026-12-10: 32,768 context, text and image input).
+		# Its image limit and formats are not verified, so only the conservative batch applies.
+		"qwen4": Model("qwen4", 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, vision=True, image_batch=4),
 	},
 	# Claude through the Messages API (the official SDK, not an OpenAI-compatible shim).
 	# $0.10 in / $0.50 out up to 100K prompt tokens ($0.50 / $2.50 above that, which these

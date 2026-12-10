@@ -8,19 +8,21 @@ Install the standalone command from the public release wheel. The same wheel URL
 uv tool install https://github.com/LemonTree-Media-LLC/ivon-agent/releases/download/ivon-v0.2.0/ivon_agent-0.2.0-py3-none-any.whl
 ```
 
-From a checkout, run `uv build` and install the wheel in `dist/`. Configure a model provider, then run Ivon in the directory you want to work in.
+From a checkout, run `uv build` and install the wheel in `dist/`. Then run Ivon in the directory you want to work in. The first launch opens your browser to sign in to your Ivon account with Google; no key or environment variable is needed.
 
 ```sh
-export PROVIDER=openai
-# Supply OPENAI_API_KEY through your environment or secret manager.
 ivon
 ```
 
-Use `ivon config --provider openai --model MODEL_ID` to save model defaults for future launches. For a self-hosted model use `ivon config --provider qwen --model MODEL_ID --qwen-base-url URL`. Environment variables and per-invocation flags override these defaults.
+For now Ivon runs one model, Qwen 4, through Ivon's model service. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` signs out, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Scripts using `ivon -p` need a sign-in made beforehand. Naming any other provider or model is an error.
+
+To use your own server that serves `qwen4` instead, set `QWEN_BASE_URL` or save it with `ivon config --provider qwen --qwen-base-url URL`; no account is needed then.
 
 The first interactive launch asks whether to trust the current folder. Trust opens a persistent native session with project access. Declining exits. Ivon can run shell commands and edit files in its workspace without per-action approvals. Decisions are remembered per folder. Use `ivon trust` to revisit one. On normal exit a trusted session prints its resume command. Use `ivon --resume SESSION_ID` from the same trusted folder.
 
-Enter sends a message or queues one while a turn is running. Alt-Enter adds a line, Up recalls previous input, and Page Up scrolls the transcript. Type `/` to filter available commands, use the arrow keys to select one, or press `?` for shortcuts. F2 or `/settings` opens the provider, model and thinking controls. Esc or Ctrl-C interrupts a running turn at a step boundary. Ctrl-D exits an idle session.
+The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. Enter sends a message, or queues it while a turn is running. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. Ctrl-D exits an idle session. Press `?` for the shortcuts.
+
+Type `/` to filter the commands. `/model` (or F2) chooses the reasoning level, on or off. Alt-, and Alt-. step it, and `/model on` or `/model off` sets it directly. The choice is kept for the session and becomes the default for later launches. `/status` shows the configuration and token usage, `/diff` shows the git diff, `/new` starts a new chat, and a line that starts with `!` runs a shell command in the project.
 
 ```sh
 ivon -p "List the tests and report what they cover"
@@ -28,7 +30,7 @@ printf 'Summarize the README' | ivon -p --output-format json
 ivon -p "Run the unit tests" --max-steps 30 --nudge-steps 18
 ```
 
-Print mode uses the same shell and file tools. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
+Print mode uses the same shell and file tools, and the same model. `--effort off` or `--effort on` sets the reasoning level for one run. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
 
 Model credentials stay in the Ivon process. The project worker receives an allowlisted environment. Project tools can read and write the trusted project and scratch files under the platform sandbox policy. The launcher keeps settings and conversation state private. A sandbox setup failure stops the run.
 
