@@ -1,6 +1,6 @@
 # Ivon
 
-Ivon is a terminal coding agent for Python 3.10+. The local CLI uses the packaged OpenAI Codex sandbox to run project tools under your operating system. Docker and a Codex account are unnecessary. On Linux the host must permit user namespaces. The native workflow has been tested on Linux. macOS and Windows require their platform sandbox and have not been verified in this release.
+Ivon is a terminal coding agent for Python 3.10+. The local CLI uses the packaged OpenAI Codex sandbox to run project tools under your operating system. Docker and a Codex account are unnecessary. On Linux the host must permit user namespaces. On macOS the helper uses Apple’s Seatbelt sandbox. The native sandbox tests exercise project access on Linux and macOS. Windows execution is unverified.
 
 Install the standalone command from the public release wheel. The same wheel URL works with `pipx install`.
 

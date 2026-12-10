@@ -29,7 +29,8 @@ class NativeIvonTests(unittest.TestCase):
     def test_packaged_sandbox_project_access(self):
         with tempfile.TemporaryDirectory(dir=os.environ["IVON_TEST_NATIVE_ROOT"]) as temp:
             root = Path(temp)
-            project, cfg, scratch = (root / name for name in ("project", "private", "scratch"))
+            project, scratch = root / "project", root / "scratch"
+            cfg = project / ".private"
             for directory in (project, cfg, scratch):
                 directory.mkdir()
             outside = root / "outside"

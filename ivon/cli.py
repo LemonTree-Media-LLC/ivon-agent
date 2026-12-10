@@ -23,6 +23,7 @@ def write_config(path: Path, value: str) -> None:
 
 
 def project_record(folder: Path) -> Path:
+    folder = folder.resolve()
     identity = folder.stat()
     key = hashlib.sha256(os.fsencode(folder) + f"/{identity.st_dev}/{identity.st_ino}".encode()).hexdigest()
     return config_dir() / "projects" / key
