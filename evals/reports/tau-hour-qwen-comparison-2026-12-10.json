@@ -1,0 +1,1203 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-12-10T06:40:15.189773+00:00",
+  "status": "interrupted",
+  "partial": false,
+  "source_revision": "ce36dd264ba292dacaf851364a2121dac45b4134",
+  "recipe_hash": "2364b424767f6604fdc35270ebf237ef389949947edb0e57a35d9a46031d3aa7",
+  "configuration_matched": true,
+  "complete_pair": false,
+  "final_attempt_started_utc": "2026-12-10T06:08:08.216235+00:00",
+  "original_window": {
+    "first_scored_start_utc": "2026-12-10T05:40:01Z",
+    "deadline_utc": "2026-12-10T06:40:01Z",
+    "restart_lane_seconds": 3000,
+    "diagnostic_attempt": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/diagnostic-attempt-20261210T053942Z"
+  },
+  "scope": "Six fixed English tau-bench v2.0.0 text-v1 tasks; one trial; custom bounded pilot.",
+  "models": {
+    "qwen35": {
+      "requested_model": "qwen3.5-9b",
+      "response_model": "qwen3.5-9b",
+      "run_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z",
+      "status": "interrupted",
+      "selected_tasks": 6,
+      "attempted_tasks": 4,
+      "completed_conversations": 0,
+      "passed": 0,
+      "bounded_end_to_end_rate": 0.0,
+      "completed_conversation_rate": null,
+      "counts": {
+        "serving_error": 1,
+        "timeout": 2,
+        "window_cutoff": 1,
+        "not_started": 2
+      },
+      "median_completed_seconds": null,
+      "duration_seconds": 1914.0808091599902,
+      "tasks": [
+        {
+          "index": 0,
+          "domain": "retail",
+          "task_id": "83",
+          "status": "error",
+          "reward": null,
+          "error": "RuntimeError: Native loop error: RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read)",
+          "bounded_end_to_end_reward": 0,
+          "started_utc": "2026-12-10T06:08:27.773452+00:00",
+          "ended_utc": "2026-12-10T06:13:37.249605+00:00",
+          "task_process_seconds": 309.476153,
+          "result_path": null,
+          "native_turns": [
+            {
+              "stop_reason": "error",
+              "steps": 0,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 0,
+          "diagnostic_class": "serving_error"
+        },
+        {
+          "index": 1,
+          "domain": "airline",
+          "task_id": "16",
+          "status": "timeout",
+          "reward": null,
+          "reason": "wall_clock_limit",
+          "started_utc": "2026-12-10T06:13:37.250678+00:00",
+          "ended_utc": "2026-12-10T06:23:27.315375+00:00",
+          "task_process_seconds": 590.064697,
+          "result_path": null,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 3,
+          "diagnostic_class": "timeout"
+        },
+        {
+          "index": 2,
+          "domain": "telecom",
+          "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "status": "timeout",
+          "reward": 0.0,
+          "termination_reason": "timeout",
+          "agent_calls": 4,
+          "agent_usage": {
+            "input_tokens": 34146,
+            "cached_input_tokens": 0,
+            "output_tokens": 748,
+            "reasoning_tokens": 0,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 0.0,
+            "db_check": null,
+            "env_assertions": null,
+            "action_checks": null,
+            "nl_assertions": null,
+            "communicate_checks": null,
+            "reward_basis": null,
+            "reward_breakdown": null,
+            "info": {
+              "note": "Simulation terminated prematurely. Termination reason: timeout"
+            }
+          },
+          "elapsed_seconds": 560.6229286949965,
+          "started_utc": "2026-12-10T06:23:27.318155+00:00",
+          "ended_utc": "2026-12-10T06:32:51.497948+00:00",
+          "task_process_seconds": 564.179793,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/task-02-task_result.json",
+          "simulator_reported_cost_usd": 0.00716,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 3,
+          "diagnostic_class": "timeout"
+        },
+        {
+          "index": 3,
+          "domain": "retail",
+          "task_id": "85",
+          "status": "error",
+          "reward": null,
+          "error": "Worker ended without a final result",
+          "started_utc": "2026-12-10T06:32:51.498804+00:00",
+          "ended_utc": null,
+          "result_path": null,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 3,
+          "diagnostic_class": "window_cutoff"
+        },
+        {
+          "index": 4,
+          "domain": "airline",
+          "task_id": "40",
+          "status": "not_started",
+          "reward": null,
+          "reason": "lane_interrupted",
+          "started_utc": null,
+          "ended_utc": null,
+          "result_path": null,
+          "native_turns": [],
+          "tool_calls": 0,
+          "diagnostic_class": "not_started"
+        },
+        {
+          "index": 5,
+          "domain": "telecom",
+          "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+          "status": "not_started",
+          "reward": null,
+          "reason": "lane_interrupted",
+          "started_utc": null,
+          "ended_utc": null,
+          "result_path": null,
+          "native_turns": [],
+          "tool_calls": 0,
+          "diagnostic_class": "not_started"
+        }
+      ]
+    },
+    "qwen4": {
+      "requested_model": "qwen4",
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "run_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z",
+      "status": "completed",
+      "selected_tasks": 6,
+      "attempted_tasks": 6,
+      "completed_conversations": 6,
+      "passed": 5,
+      "bounded_end_to_end_rate": 0.8333333333333334,
+      "completed_conversation_rate": 0.8333333333333334,
+      "counts": {
+        "passed": 5,
+        "failed": 1
+      },
+      "median_completed_seconds": 73.94861522900464,
+      "duration_seconds": 546.8279930019926,
+      "tasks": [
+        {
+          "index": 0,
+          "domain": "retail",
+          "task_id": "83",
+          "status": "passed",
+          "reward": 1.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 10,
+          "agent_usage": {
+            "input_tokens": 70046,
+            "cached_input_tokens": 0,
+            "output_tokens": 1410,
+            "reasoning_tokens": 528,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 1.0,
+            "db_check": {
+              "db_match": true,
+              "db_reward": 1.0
+            },
+            "env_assertions": [],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "83_0",
+                  "requestor": "assistant",
+                  "name": "return_delivered_order_items",
+                  "arguments": {
+                    "order_id": "#W9571698",
+                    "item_ids": [
+                      "6065192424"
+                    ],
+                    "payment_method_id": "gift_card_7250692"
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": [],
+            "communicate_checks": null,
+            "reward_basis": [
+              "DB",
+              "NL_ASSERTION"
+            ],
+            "reward_breakdown": {
+              "DB": 1.0,
+              "NL_ASSERTION": 1.0
+            },
+            "info": {
+              "env": null,
+              "nl": {
+                "note": "No nl_assertions to evaluate"
+              },
+              "communicate": null,
+              "action": null
+            }
+          },
+          "elapsed_seconds": 59.73365471998113,
+          "started_utc": "2026-12-10T06:08:34.360869+00:00",
+          "ended_utc": "2026-12-10T06:09:39.318892+00:00",
+          "task_process_seconds": 64.958023,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-00-task_result.json",
+          "simulator_reported_cost_usd": 0.025325,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 7,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 7,
+          "diagnostic_class": "passed"
+        },
+        {
+          "index": 1,
+          "domain": "airline",
+          "task_id": "16",
+          "status": "passed",
+          "reward": 1.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 9,
+          "agent_usage": {
+            "input_tokens": 69180,
+            "cached_input_tokens": 0,
+            "output_tokens": 2157,
+            "reasoning_tokens": 1020,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 1.0,
+            "db_check": {
+              "db_match": true,
+              "db_reward": 1.0
+            },
+            "env_assertions": [],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "16_0",
+                  "requestor": "assistant",
+                  "name": "update_reservation_flights",
+                  "arguments": {
+                    "reservation_id": "M05KNL",
+                    "cabin": "economy",
+                    "flights": [
+                      {
+                        "flight_number": "HAT110",
+                        "date": "2024-05-24"
+                      },
+                      {
+                        "flight_number": "HAT172",
+                        "date": "2024-05-24"
+                      }
+                    ],
+                    "payment_id": "gift_card_8887175"
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": null,
+            "communicate_checks": [],
+            "reward_basis": [
+              "DB",
+              "COMMUNICATE"
+            ],
+            "reward_breakdown": {
+              "DB": 1.0,
+              "COMMUNICATE": 1.0
+            },
+            "info": {
+              "env": null,
+              "nl": null,
+              "communicate": {
+                "communicate_scoring": {
+                  "scorer": "semantic",
+                  "judge": {
+                    "model": "gpt-5.5",
+                    "model_args": {
+                      "reasoning_effort": "low"
+                    },
+                    "prompt_version": "communicate-semantic-v1"
+                  }
+                },
+                "customer_language": null
+              },
+              "action": null
+            }
+          },
+          "elapsed_seconds": 73.59024476900231,
+          "started_utc": "2026-12-10T06:09:39.319603+00:00",
+          "ended_utc": "2026-12-10T06:10:57.646233+00:00",
+          "task_process_seconds": 78.32663,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-01-task_result.json",
+          "simulator_reported_cost_usd": 0.029745,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 6,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 6,
+          "diagnostic_class": "passed"
+        },
+        {
+          "index": 2,
+          "domain": "telecom",
+          "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "status": "passed",
+          "reward": 1.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 11,
+          "agent_usage": {
+            "input_tokens": 105447,
+            "cached_input_tokens": 0,
+            "output_tokens": 1591,
+            "reasoning_tokens": 196,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 1.0,
+            "db_check": {
+              "db_match": true,
+              "db_reward": 1.0
+            },
+            "env_assertions": [
+              {
+                "env_assertion": {
+                  "env_type": "user",
+                  "func_name": "assert_mobile_data_status",
+                  "arguments": {
+                    "expected_status": true
+                  },
+                  "assert_value": true,
+                  "message": null
+                },
+                "met": true,
+                "reward": 1.0
+              },
+              {
+                "env_assertion": {
+                  "env_type": "user",
+                  "func_name": "assert_internet_speed",
+                  "arguments": {
+                    "expected_speed": 200,
+                    "expected_desc": "excellent"
+                  },
+                  "assert_value": true,
+                  "message": null
+                },
+                "met": true,
+                "reward": 1.0
+              }
+            ],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "toggle_airplane_mode_0",
+                  "requestor": "user",
+                  "name": "toggle_airplane_mode",
+                  "arguments": {},
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              },
+              {
+                "action": {
+                  "action_id": "toggle_data_1",
+                  "requestor": "user",
+                  "name": "toggle_data",
+                  "arguments": {},
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": null,
+            "communicate_checks": null,
+            "reward_basis": [
+              "ENV_ASSERTION"
+            ],
+            "reward_breakdown": {
+              "ENV_ASSERTION": 1.0
+            },
+            "info": {
+              "env": null,
+              "nl": null,
+              "communicate": null,
+              "action": null
+            }
+          },
+          "elapsed_seconds": 106.69480156499776,
+          "started_utc": "2026-12-10T06:10:57.647374+00:00",
+          "ended_utc": "2026-12-10T06:12:51.614224+00:00",
+          "task_process_seconds": 113.96685,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-02-task_result.json",
+          "simulator_reported_cost_usd": 0.07700100000000001,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 5,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 4,
+          "diagnostic_class": "passed"
+        },
+        {
+          "index": 3,
+          "domain": "retail",
+          "task_id": "85",
+          "status": "passed",
+          "reward": 1.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 13,
+          "agent_usage": {
+            "input_tokens": 95988,
+            "cached_input_tokens": 0,
+            "output_tokens": 1270,
+            "reasoning_tokens": 168,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 1.0,
+            "db_check": {
+              "db_match": true,
+              "db_reward": 1.0
+            },
+            "env_assertions": [],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "85_0",
+                  "requestor": "assistant",
+                  "name": "modify_pending_order_items",
+                  "arguments": {
+                    "order_id": "#W2466703",
+                    "item_ids": [
+                      "9385662952"
+                    ],
+                    "new_item_ids": [
+                      "8733974883"
+                    ],
+                    "payment_method_id": "paypal_7529813"
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": [],
+            "communicate_checks": null,
+            "reward_basis": [
+              "DB",
+              "NL_ASSERTION"
+            ],
+            "reward_breakdown": {
+              "DB": 1.0,
+              "NL_ASSERTION": 1.0
+            },
+            "info": {
+              "env": null,
+              "nl": {
+                "note": "No nl_assertions to evaluate"
+              },
+              "communicate": null,
+              "action": null
+            }
+          },
+          "elapsed_seconds": 74.30698568900698,
+          "started_utc": "2026-12-10T06:12:51.617506+00:00",
+          "ended_utc": "2026-12-10T06:14:12.238243+00:00",
+          "task_process_seconds": 80.620737,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-03-task_result.json",
+          "simulator_reported_cost_usd": 0.03066,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 8,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 9,
+          "diagnostic_class": "passed"
+        },
+        {
+          "index": 4,
+          "domain": "airline",
+          "task_id": "40",
+          "status": "passed",
+          "reward": 1.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 6,
+          "agent_usage": {
+            "input_tokens": 39727,
+            "cached_input_tokens": 0,
+            "output_tokens": 1153,
+            "reasoning_tokens": 341,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 1.0,
+            "db_check": {
+              "db_match": true,
+              "db_reward": 1.0
+            },
+            "env_assertions": [],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "40_0",
+                  "requestor": "assistant",
+                  "name": "get_reservation_details",
+                  "arguments": {
+                    "reservation_id": "3RK2T9"
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "read"
+              },
+              {
+                "action": {
+                  "action_id": "40_1",
+                  "requestor": "assistant",
+                  "name": "update_reservation_passengers",
+                  "arguments": {
+                    "reservation_id": "3RK2T9",
+                    "passengers": [
+                      {
+                        "first_name": "Anya",
+                        "last_name": "Garcia",
+                        "dob": "1992-11-12"
+                      },
+                      {
+                        "first_name": "Mei",
+                        "last_name": "Garcia",
+                        "dob": "1989-12-13"
+                      }
+                    ]
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": null,
+            "communicate_checks": [],
+            "reward_basis": [
+              "DB",
+              "COMMUNICATE"
+            ],
+            "reward_breakdown": {
+              "DB": 1.0,
+              "COMMUNICATE": 1.0
+            },
+            "info": {
+              "env": null,
+              "nl": null,
+              "communicate": {
+                "communicate_scoring": {
+                  "scorer": "semantic",
+                  "judge": {
+                    "model": "gpt-5.5",
+                    "model_args": {
+                      "reasoning_effort": "low"
+                    },
+                    "prompt_version": "communicate-semantic-v1"
+                  }
+                },
+                "customer_language": null
+              },
+              "action": null
+            }
+          },
+          "elapsed_seconds": 44.3052316949761,
+          "started_utc": "2026-12-10T06:14:12.239145+00:00",
+          "ended_utc": "2026-12-10T06:15:01.497570+00:00",
+          "task_process_seconds": 49.258425,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-04-task_result.json",
+          "simulator_reported_cost_usd": 0.028680000000000004,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 3,
+          "diagnostic_class": "passed"
+        },
+        {
+          "index": 5,
+          "domain": "telecom",
+          "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+          "status": "failed",
+          "reward": 0.0,
+          "termination_reason": "user_stop",
+          "agent_calls": 14,
+          "agent_usage": {
+            "input_tokens": 131640,
+            "cached_input_tokens": 0,
+            "output_tokens": 1784,
+            "reasoning_tokens": 645,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "reward_info": {
+            "reward": 0.0,
+            "db_check": {
+              "db_match": false,
+              "db_reward": 0.0
+            },
+            "env_assertions": [
+              {
+                "env_assertion": {
+                  "env_type": "user",
+                  "func_name": "assert_can_send_mms",
+                  "arguments": {
+                    "expected_status": true
+                  },
+                  "assert_value": true,
+                  "message": null
+                },
+                "met": false,
+                "reward": 0.0
+              },
+              {
+                "env_assertion": {
+                  "env_type": "assistant",
+                  "func_name": "assert_data_refueling_amount",
+                  "arguments": {
+                    "customer_id": "C1001",
+                    "line_id": "L1002",
+                    "expected_amount": 2.0
+                  },
+                  "assert_value": true,
+                  "message": null
+                },
+                "met": false,
+                "reward": 0.0
+              }
+            ],
+            "action_checks": [
+              {
+                "action": {
+                  "action_id": "grant_app_permission_0",
+                  "requestor": "user",
+                  "name": "grant_app_permission",
+                  "arguments": {
+                    "app_name": "messaging",
+                    "permission": "storage"
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": true,
+                "action_reward": 1.0,
+                "tool_type": "write"
+              },
+              {
+                "action": {
+                  "action_id": "refuel_data_1",
+                  "requestor": "assistant",
+                  "name": "refuel_data",
+                  "arguments": {
+                    "customer_id": "C1001",
+                    "line_id": "L1002",
+                    "gb_amount": 2.0
+                  },
+                  "info": null,
+                  "compare_args": null
+                },
+                "action_match": false,
+                "action_reward": 0.0,
+                "tool_type": "write"
+              }
+            ],
+            "nl_assertions": null,
+            "communicate_checks": null,
+            "reward_basis": [
+              "ENV_ASSERTION"
+            ],
+            "reward_breakdown": {
+              "ENV_ASSERTION": 0.0
+            },
+            "info": {
+              "env": null,
+              "nl": null,
+              "communicate": null,
+              "action": null
+            }
+          },
+          "elapsed_seconds": 126.97059695000644,
+          "started_utc": "2026-12-10T06:15:01.499186+00:00",
+          "ended_utc": "2026-12-10T06:17:14.023111+00:00",
+          "task_process_seconds": 132.523925,
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-05-task_result.json",
+          "simulator_reported_cost_usd": 0.13992000000000002,
+          "native_turns": [
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 4,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 1,
+              "history_cleared": false
+            },
+            {
+              "stop_reason": "done",
+              "steps": 2,
+              "history_cleared": false
+            }
+          ],
+          "tool_calls": 4,
+          "diagnostic_class": "failed"
+        }
+      ]
+    }
+  },
+  "deployment": {
+    "checked_utc": "2026-12-10T05:39:39.356802+00:00",
+    "qwen35": {
+      "model_alias": "qwen3.5-9b",
+      "model_path": "/home/mdeng/.local/share/lemon-qwen35-gguf/b13097-5c736aae0f2a00c7/model/Qwen3.5-9B-Q4_K_M.gguf",
+      "total_slots": 1
+    },
+    "qwen35_context": 32768,
+    "qwen4_model_catalog": {
+      "object": "list",
+      "data": [
+        {
+          "id": "qwen4-35b-a3b-q4_k_m",
+          "object": "model",
+          "created": 1796867574,
+          "owned_by": "strata",
+          "status": {
+            "value": "loaded"
+          },
+          "max_model_len": 32768,
+          "context_length": 32768,
+          "max_context_length": 32768,
+          "limit": {
+            "context": 32768,
+            "output": 32760
+          },
+          "meta": {
+            "n_ctx": 32768,
+            "llamaswap": {
+              "max_output_tokens": 32760
+            }
+          },
+          "architecture": {
+            "input_modalities": [
+              "text",
+              "image"
+            ],
+            "output_modalities": [
+              "text"
+            ]
+          }
+        }
+      ]
+    },
+    "gpu": "NVIDIA GeForce RTX 3090 Ti, 24564 MiB",
+    "services": {
+      "lemon-qwen4.service": "active",
+      "lemon-qwen35-gguf-engine.service": "active",
+      "lemon-model-router.service": "active",
+      "tts.service": "active",
+      "vllm.service": "active"
+    },
+    "limitation": "Qwen3.5 CPU and Qwen4 GPU deployments; production stays online.",
+    "qwen35_request_deadline_seconds": 300,
+    "qwen35_deadline_source": {
+      "path": "/home/mdeng/Documents/internal/cloud-recovery/host/qwen35-gguf/inlet.py",
+      "sha256": "85091a319d2c982c55785744de908a3f6f1d9932b1fdd94d3bb57a191e2dab00",
+      "lines": [
+        19,
+        142,
+        152
+      ]
+    }
+  },
+  "deadline_utc": "2026-12-10T06:40:01Z",
+  "diagnostic_attempts": [
+    "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/diagnostic-attempt-20261210T053942Z",
+    "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/diagnostic-attempt-20261210T055055Z"
+  ],
+  "final_attempt_audit": {
+    "scope": "Final corrected attempt only: 20261210T060808Z, ce36dd264ba292dacaf851364a2121dac45b4134",
+    "official_scores_changed": false,
+    "summary": "Qwen 4's failed MMS case exposed an incomplete diagnosis: it restored the messaging app's storage permission but did not investigate the plan's data allowance or add the required 2 GB. It transferred the customer to a human while MMS still failed. The official evaluator marked both the working-MMS assertion and the data-refueling assertion false; the zero is retained.",
+    "model": "qwen4",
+    "task_index": 5,
+    "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+    "reward": 0.0,
+    "termination_reason": "user_stop",
+    "observations": [
+      "Storage permission was granted by the simulated user after the agent requested it.",
+      "The line-details tool returned data_used_gb=15.1 and data_refueling_gb=0.0.",
+      "The agent inferred a healthy data connection from good signal, 5G and enabled mobile data.",
+      "The agent did not retrieve the plan allowance or call refuel_data.",
+      "The user reported MMS still failed after granting storage permission.",
+      "The agent transferred to a human and the user simulator terminated with ###TRANSFER###."
+    ],
+    "failed_assertions": [
+      "assert_can_send_mms(expected_status=true)",
+      "assert_data_refueling_amount(customer_id=C1001,line_id=L1002,expected_amount=2.0)"
+    ],
+    "artifact": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-05-task_result.json"
+  },
+  "published_context": {
+    "retrieved_utc": "2026-12-10",
+    "matched_frontier_baseline_available": false,
+    "reason": "No matching published score for this custom six-task native agent-loop v2.0.0 cohort. These are older full-benchmark references only.",
+    "release_compatibility_source": "https://github.com/sierra-research/tau2-bench/releases/tag/v2.0.0",
+    "records": [
+      {
+        "suite": "tau2",
+        "model": "Qwen3.5-397B-A17B",
+        "score": 87.9,
+        "metric": "domain_mean_pass1_pct",
+        "domain_pass1_pct": {
+          "retail": 84.43,
+          "airline": 81.5,
+          "telecom": 97.81
+        },
+        "kind": "published",
+        "retrieved": "2026-12-10",
+        "source": "https://github.com/sierra-research/tau2-bench/blob/v2.0.0/web/leaderboard/public/submissions/qwen3.5-397b-a17b-think_sierra_2026-03-02/submission.json",
+        "source_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "source_methodology": {
+          "evaluation_date": "2026-02-27",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2"
+        },
+        "protocol": "Legacy tau2 leaderboard context. Version, simulator, prompts, trial counts and full task populations differ from the six-task native agent-loop v2.0.0 pilot. Submission methodology may combine separately evaluated domains; consult the source. No cross-version score delta. This is a model/scaffold score, not Claude Code or Codex.",
+        "matched_local_run": false
+      },
+      {
+        "suite": "tau2",
+        "model": "Gemini 3.0 Pro",
+        "score": 85.4,
+        "metric": "domain_mean_pass1_pct",
+        "domain_pass1_pct": {
+          "retail": 85.3,
+          "airline": 73.0,
+          "telecom": 98.0
+        },
+        "kind": "published",
+        "retrieved": "2026-12-10",
+        "source": "https://github.com/sierra-research/tau2-bench/blob/v2.0.0/web/leaderboard/public/submissions/gemini-3-pro_google_2025-11-18/submission.json",
+        "source_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "source_methodology": {
+          "evaluation_date": "2025-11-18",
+          "tau2_bench_version": "v0.1.3",
+          "user_simulator": "Gemini-3.0-Pro"
+        },
+        "protocol": "Legacy tau2 leaderboard context. Version, simulator, prompts, trial counts and full task populations differ from the six-task native agent-loop v2.0.0 pilot. Submission methodology may combine separately evaluated domains; consult the source. No cross-version score delta. This is a model/scaffold score, not Claude Code or Codex.",
+        "matched_local_run": false
+      },
+      {
+        "suite": "tau2",
+        "model": "Claude Opus 4.5",
+        "score": 85.3,
+        "metric": "domain_mean_pass1_pct",
+        "domain_pass1_pct": {
+          "retail": 79.61,
+          "airline": 84.0,
+          "telecom": 92.32
+        },
+        "kind": "published",
+        "retrieved": "2026-12-10",
+        "source": "https://github.com/sierra-research/tau2-bench/blob/v2.0.0/web/leaderboard/public/submissions/claude-opus-4-5_sierra_2026-02-26/submission.json",
+        "source_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "source_methodology": {
+          "evaluation_date": "2026-05-05",
+          "tau2_bench_version": "1.0.1",
+          "user_simulator": "gpt-5.2"
+        },
+        "protocol": "Legacy tau2 leaderboard context. Version, simulator, prompts, trial counts and full task populations differ from the six-task native agent-loop v2.0.0 pilot. Submission methodology may combine separately evaluated domains; consult the source. No cross-version score delta. This is a model/scaffold score, not Claude Code or Codex.",
+        "matched_local_run": false
+      }
+    ]
+  },
+  "postrun_verification": {
+    "checked_utc": "2026-12-10T06:40:15.044408+00:00",
+    "campaign_status": "interrupted",
+    "stop_reason": "absolute_deadline",
+    "jobs": {
+      "adapter-tests": {
+        "status": "cleaned",
+        "reason": null,
+        "errors": []
+      },
+      "validation": {
+        "status": "cleaned",
+        "reason": null,
+        "errors": []
+      },
+      "preflight": {
+        "status": "cleaned",
+        "reason": null,
+        "errors": []
+      },
+      "lane-qwen35": {
+        "status": "cleaned",
+        "reason": "absolute_deadline",
+        "errors": []
+      },
+      "lane-qwen4": {
+        "status": "cleaned",
+        "reason": null,
+        "errors": []
+      }
+    },
+    "containers": [
+      {
+        "job": "adapter-tests",
+        "id": "4ca5e14be703f9188e9bfcd2fd5bb4386575a1c6a7572889f778b5d565389364",
+        "expected_image": "agent-loop:tau-qwen4-adapter-tests-1f2d100496c5",
+        "absent": true,
+        "check_failed": false
+      },
+      {
+        "job": "validation",
+        "id": "c18ec456a0c7449bae7900fb29d52371f8ea396e27a3a26408f9caede2e8835f",
+        "expected_image": "agent-loop:tau-qwen4-validation-1f2d100496c5",
+        "absent": true,
+        "check_failed": false
+      },
+      {
+        "job": "preflight",
+        "id": "9f28a0c90eed7666c36c80a180bc4ae62e64ea00bdbc2b17256dfd619673ce37",
+        "expected_image": "agent-loop:tau-qwen4-preflight-1f2d100496c5",
+        "absent": true,
+        "check_failed": false
+      },
+      {
+        "job": "lane-qwen35",
+        "id": "08edb9160871b781014c9118270660781652db4ae75a18707b5d6dde96fc571c",
+        "expected_image": "agent-loop:tau-qwen35-lane-qwen35-1f2d100496c5",
+        "absent": true,
+        "check_failed": false
+      },
+      {
+        "job": "lane-qwen4",
+        "id": "add16decb93f5f8c4d9fc10b91d754b98ff8d397def9b472730bc25c36a0cb8c",
+        "expected_image": "agent-loop:tau-qwen4-lane-qwen4-1f2d100496c5",
+        "absent": true,
+        "check_failed": false
+      }
+    ],
+    "all_recorded_containers_stopped_or_absent": true,
+    "production_services": {
+      "lemon-qwen4.service": "active",
+      "lemon-qwen35-gguf-engine.service": "active",
+      "lemon-model-router.service": "active",
+      "tts.service": "active",
+      "vllm.service": "active"
+    },
+    "all_production_services_active": true
+  },
+  "strict_comparison": {
+    "models": [
+      "qwen3.5-9b",
+      "qwen4"
+    ],
+    "matched": false,
+    "differences": [
+      "incomplete run",
+      "per-task membership not verified; use the upstream report for Harbor/EvalScope"
+    ],
+    "results": [
+      {},
+      {}
+    ],
+    "published_context": [],
+    "official_leaderboard": null,
+    "comparison_scope": "custom suite; no official leaderboard comparison"
+  },
+  "limitations": [
+    "CPU Qwen3.5 versus GPU Qwen4 on shared production services.",
+    "Qwen3.5 inlet has a 300-second request deadline.",
+    "Completed-task accuracy is separate from bounded end-to-end success; pending, timed-out and serving-error tasks remain in the selected denominator.",
+    "One trial on six curated tasks is not a full leaderboard score or pass^4.",
+    "No Claude Code/Codex product score or matched frontier-model score is inferred."
+  ],
+  "artifacts": {
+    "campaign": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210",
+    "readiness": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/readiness.json",
+    "selection": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/selection.json",
+    "manual_audit": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/manual-audit.json",
+    "final_attempt_audit": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/final-attempt-audit.json",
+    "artifact_inventory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/artifact-inventory.json",
+    "live_index": "/home/mdeng/Documents/agent-loop/evals/runs/index/index.json"
+  },
+  "sources": {
+    "release": "https://github.com/sierra-research/tau2-bench/releases/tag/v2.0.0",
+    "manifest": "https://github.com/sierra-research/tau2-bench/blob/v2.0.0/data/tau2/benchmarks/text.json"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-10T04:50:01.085206+00:00",
+  "generated_utc": "2026-12-10T06:40:22.637906+00:00",
   "root": "/home/mdeng/Documents/agent-loop",
   "collection_errors": [],
   "runs": [
@@ -1939,6 +1939,3634 @@
       }
     },
     {
+      "created_utc": "2026-12-10T05:39:42.577585+00:00",
+      "git_commit": "2dfac6e61176acc45b625f38ebcbe594099b932a",
+      "dirty": false,
+      "recipe_hash": "18a4bac3e57bd6b93379fc986aad87e6c61ce74835d31a9c9024bc79cd7f362a",
+      "status": "interrupted",
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen35",
+        "provider": "qwen",
+        "model": "qwen3.5-9b"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3540,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3540,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen3.5-9b",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 6,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 0,
+        "timeouts": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality."
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T053942Z/events.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 0,
+        "timeouts": 0,
+        "ungraded": 6,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "RuntimeError: Native loop error: RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read)",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "running",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          }
+        ],
+        "status_counts": {
+          "error": 1,
+          "running": 1,
+          "pending": 4
+        },
+        "graded": 0,
+        "passed": 0,
+        "finished_ungraded": 1,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T05:50:55.908675+00:00",
+      "git_commit": "4b7bab57828c37dbecada7c40897b569367497f2",
+      "dirty": false,
+      "recipe_hash": "2364b424767f6604fdc35270ebf237ef389949947edb0e57a35d9a46031d3aa7",
+      "status": "interrupted",
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen35",
+        "provider": "qwen",
+        "model": "qwen3.5-9b"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3000,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3000,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen3.5-9b",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 6,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 0,
+        "timeouts": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality."
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T055055Z/events.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 0,
+        "timeouts": 0,
+        "ungraded": 6,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "RuntimeError: Native loop error: HTTPError: HTTP Error 400: Bad Request",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "RuntimeError: Native loop error: HTTPError: HTTP Error 400: Bad Request",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "running",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          }
+        ],
+        "status_counts": {
+          "error": 2,
+          "running": 1,
+          "pending": 3
+        },
+        "graded": 0,
+        "passed": 0,
+        "finished_ungraded": 2,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T06:08:08.216261+00:00",
+      "git_commit": "ce36dd264ba292dacaf851364a2121dac45b4134",
+      "dirty": false,
+      "recipe_hash": "2364b424767f6604fdc35270ebf237ef389949947edb0e57a35d9a46031d3aa7",
+      "status": "interrupted",
+      "duration_s": 1914.0808091599902,
+      "exit_code": 143,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen35",
+        "provider": "qwen",
+        "model": "qwen3.5-9b"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3000,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3000,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen3.5-9b",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 5,
+        "duration_s": 1914.0808091599902,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 0,
+        "timeouts": 2,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "run_status": "interrupted"
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/events.jsonl",
+        "ownership": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/container-ownership-1f2d100496c5.json"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 0,
+        "timeouts": 2,
+        "ungraded": 5,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "run_status": "interrupted",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "RuntimeError: Native loop error: RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read)",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "timeout",
+            "reward": null,
+            "reason": "wall_clock_limit",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "timeout",
+            "reward": 0.0,
+            "termination_reason": "timeout",
+            "elapsed_seconds": 560.6229286949965,
+            "agent_calls": 4,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/task-02-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z/task-02-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "error",
+            "reward": null,
+            "error": "Worker ended without a final result",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "not_started",
+            "reward": null,
+            "reason": "lane_interrupted",
+            "reward_valid": false,
+            "grading_status": "not_attempted",
+            "artifacts": {}
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "not_started",
+            "reward": null,
+            "reason": "lane_interrupted",
+            "reward_valid": false,
+            "grading_status": "not_attempted",
+            "artifacts": {}
+          }
+        ],
+        "status_counts": {
+          "error": 2,
+          "timeout": 2,
+          "not_started": 2
+        },
+        "graded": 1,
+        "passed": 0,
+        "finished_ungraded": 3,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T05:39:42.578377+00:00",
+      "git_commit": "2dfac6e61176acc45b625f38ebcbe594099b932a",
+      "dirty": false,
+      "recipe_hash": "18a4bac3e57bd6b93379fc986aad87e6c61ce74835d31a9c9024bc79cd7f362a",
+      "status": "interrupted",
+      "duration_s": 313.79221637299634,
+      "exit_code": 0,
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3540,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3540,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 4,
+        "pass@1": 0.6666666666666666,
+        "ungraded": 2,
+        "duration_s": 313.79221637299634,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 4,
+        "timeouts": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality."
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/events.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 4,
+        "timeouts": 0,
+        "ungraded": 2,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 56.722444390004966,
+            "agent_calls": 10,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-00-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-00-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 75.17359376497916,
+            "agent_calls": 9,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-01-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-01-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "ValueError: published language artifacts changed during this run",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 52.31965894199675,
+            "agent_calls": 8,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-03-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-03-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 44.560099649999756,
+            "agent_calls": 6,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-04-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T053942Z/task-04-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "error",
+            "reward": null,
+            "bounded_end_to_end_reward": 0,
+            "error": "ValueError: published language artifacts changed during this run",
+            "reward_valid": false,
+            "grading_status": "ungraded",
+            "artifacts": {}
+          }
+        ],
+        "status_counts": {
+          "passed": 4,
+          "error": 2
+        },
+        "graded": 4,
+        "passed": 4,
+        "finished_ungraded": 2,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T05:50:55.910179+00:00",
+      "git_commit": "4b7bab57828c37dbecada7c40897b569367497f2",
+      "dirty": false,
+      "recipe_hash": "2364b424767f6604fdc35270ebf237ef389949947edb0e57a35d9a46031d3aa7",
+      "status": "interrupted",
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3000,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3000,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 2,
+        "pass@1": 0.3333333333333333,
+        "ungraded": 3,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 3,
+        "timeouts": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality."
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/events.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 3,
+        "timeouts": 0,
+        "ungraded": 3,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "failed",
+            "reward": 0.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 101.13045537497965,
+            "agent_calls": 10,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-00-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-00-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 158.91621811001096,
+            "agent_calls": 10,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-01-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-01-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 171.33729068699176,
+            "agent_calls": 12,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-02-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T055055Z/task-02-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "running",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "pending",
+            "reward": null,
+            "reward_valid": false,
+            "grading_status": "awaiting_result",
+            "artifacts": {}
+          }
+        ],
+        "status_counts": {
+          "failed": 1,
+          "passed": 2,
+          "running": 1,
+          "pending": 2
+        },
+        "graded": 3,
+        "passed": 2,
+        "finished_ungraded": 0,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T06:08:08.216957+00:00",
+      "git_commit": "ce36dd264ba292dacaf851364a2121dac45b4134",
+      "dirty": false,
+      "recipe_hash": "2364b424767f6604fdc35270ebf237ef389949947edb0e57a35d9a46031d3aa7",
+      "status": "completed",
+      "duration_s": 546.8279930019926,
+      "exit_code": 0,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z",
+      "suite": "tau-hour",
+      "engine": "tau-native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "id": "tau-hour",
+        "scope": "custom-six-task-pilot",
+        "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+        "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "upstream_release": "v2.0.0",
+        "benchmark_version": "text-v1",
+        "language": "en",
+        "seed": 42,
+        "trials": 1,
+        "episode_seconds": 540,
+        "task_process_seconds": 590,
+        "lane_seconds": 3000,
+        "max_conversation_steps": 200,
+        "max_native_steps_per_reply": 60,
+        "output_tokens": 2048,
+        "context_window": 32768,
+        "thinking": true,
+        "temperature": 0.6,
+        "provider_seed": 0,
+        "user_model": "openai/gpt-5.5",
+        "user_args": {
+          "reasoning_effort": "low"
+        },
+        "tasks": [
+          {
+            "domain": "retail",
+            "id": "83"
+          },
+          {
+            "domain": "airline",
+            "id": "16"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+          },
+          {
+            "domain": "retail",
+            "id": "85"
+          },
+          {
+            "domain": "airline",
+            "id": "40"
+          },
+          {
+            "domain": "telecom",
+            "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+          }
+        ],
+        "suite": "tau-hour",
+        "engine": "tau-native",
+        "limit": 6,
+        "canonical": false,
+        "task_pins": [
+          {
+            "kind": "validation",
+            "tasks": [
+              {
+                "domain": "retail",
+                "id": "83",
+                "task_sha256": "db7273207e139906241c4e5a712619b4959cb500973b5472cba6988b6a7f04fc",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "6d6c5796be53ea085ab9c5897824ec22c9c9de165259fbedc5d7dfe2064be2b9",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "16",
+                "task_sha256": "8578a60c9517cc0189bfca2e30b0850b9ba6746596c181e319fb6248a534d6df",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "c9500f3100906613e72517e64be2104316c21ff855888401fbb7dcf2a4dbeed2",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+                "task_sha256": "fef7fa056397418aee162015ff4cd1af6de47d5ab3078993d074b9b40d6cbce5",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_mobile_data_status",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_internet_speed",
+                        "arguments": {
+                          "expected_speed": 200,
+                          "expected_desc": "excellent"
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "44ea275ae3bbe25fad9257c99abf851c3750d1fbf8ee54ccff001ed1afd3e858"
+                ],
+                "final_db_hashes": [
+                  "45df03dc107289ecfe0c9a805aa09df359f4c8d997a37e7315ca392281263156",
+                  "28cd09d6ddc84b6a08735770a9a76947dc2866c024313333bef40b9a17739371"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              },
+              {
+                "domain": "retail",
+                "id": "85",
+                "task_sha256": "4dd7ee8c3eac079ea19bd9d8dc151ec34890674ed27930c6af44946334bbf796",
+                "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "2ba1277c495189385f000e1c001a7f775c40c2a768a7146c730ab769b1157690",
+                  "metadata_sha256": "2c28ba93593c772a1708c2fa25a654f3a301e1e432914a4fca16377e17150524",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "0f173e03eaa245fa9ce9c5b6c177be03910f49f2d93ad661c66a84293d7bb9b0",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "03443b64d7dcaadcfe33458ef532c6f757265137e559fb68f47c4b21ef817b6a"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "NL_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20445,
+                "initial_db_hashes": [
+                  "b25c9cb211f5efcaee5dd646054a73c4a9f43f4f5acc32c10713cd9f9ac20e9c",
+                  null
+                ],
+                "final_db_hashes": [
+                  "e60e8a961176447111af9fc08a984b9885443ba174c34b159449a7c44cd233da",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "NL_ASSERTION"
+                ]
+              },
+              {
+                "domain": "airline",
+                "id": "40",
+                "task_sha256": "74863b24855b74c4b60eb3b6cef82e2583e26ba88a10e0f59a1cf0af7779a995",
+                "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "914362b632cf1dc1519e02b62f2ab8a934478a40630c1c784a3832a8a6a57ff9",
+                  "metadata_sha256": "20abf64c2301db4b7dbd5c63c8241797e2821270e3d30a226b19e7af08be0c80",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "3551273b9c34b9b9b43bc3d3349fb407a3765997045c8b9d2172d1df67411a3c",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "51758410b70767a36581b949b266ccaed4d2634552e446db266a95a13513409b"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": true,
+                    "db_reward": 1.0
+                  },
+                  "env_assertions": [],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "DB",
+                    "COMMUNICATE"
+                  ],
+                  "reward_breakdown": {
+                    "DB": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 20343,
+                "initial_db_hashes": [
+                  "124e39a664b56402bcd09cb8a6a9cece6acb8462337c969799d5658e3250f263",
+                  null
+                ],
+                "final_db_hashes": [
+                  "96b61d516184b98eebc91d53fd4bb5a4b1e19198059980b803f38acf050a4c10",
+                  null
+                ],
+                "reward_basis": [
+                  "DB",
+                  "COMMUNICATE"
+                ]
+              },
+              {
+                "domain": "telecom",
+                "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+                "task_sha256": "9a80f8b2e85e514212325bc80e436403f8e1f286b81b4d2e58fee9b3f120f4b6",
+                "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+                "artifact_pins": {
+                  "pack_sha256": "6453ef2c2f06ca34fb0a4f90841780913a2f7af28b680a08be402190876e6435",
+                  "tasks_sha256": "d944fb0f728448db00b1fd6791ac85c8c6ea90ce4dfb70193e5395416830b2c8",
+                  "metadata_sha256": "ad7f0bd3c2a4d799f9a8ea24af2c7abcea41b7ac3bde97b980b38f611a110b5e",
+                  "scenario_mode": "pack",
+                  "scenario_sha256": "7dce27fcdd6e699b23479c9a0e4fbce1f4980c6f3e464f0a86f8724ea87586c1",
+                  "localization_map_sha256": null,
+                  "localization_revision": null,
+                  "runtime_rules_version": "regional-tools-v1",
+                  "runtime_rules_sha256": "8e9241f06cfa67d779fb34c8ce0dd8474af2c39c120891b9fab8e44ba6a8b5b9"
+                },
+                "environment_reward": {
+                  "reward": 1.0,
+                  "db_check": {
+                    "db_match": false,
+                    "db_reward": 0.0
+                  },
+                  "env_assertions": [
+                    {
+                      "env_assertion": {
+                        "env_type": "user",
+                        "func_name": "assert_can_send_mms",
+                        "arguments": {
+                          "expected_status": true
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    },
+                    {
+                      "env_assertion": {
+                        "env_type": "assistant",
+                        "func_name": "assert_data_refueling_amount",
+                        "arguments": {
+                          "customer_id": "C1001",
+                          "line_id": "L1002",
+                          "expected_amount": 2.0
+                        },
+                        "assert_value": true,
+                        "message": null
+                      },
+                      "met": true,
+                      "reward": 1.0
+                    }
+                  ],
+                  "action_checks": null,
+                  "nl_assertions": null,
+                  "communicate_checks": null,
+                  "reward_basis": [
+                    "ENV_ASSERTION"
+                  ],
+                  "reward_breakdown": {
+                    "ENV_ASSERTION": 1.0
+                  },
+                  "info": null
+                },
+                "initial_context_byte_estimate": 32033,
+                "initial_db_hashes": [
+                  "fc8892534ec637e00ff3130a6238b0805d7100f15ece5a6ddb789fde61eb38c6",
+                  "a05c48385f67adf98ae6bb0b24a89c41e31ad0ed3d40258c3c2c72a6b93236bc"
+                ],
+                "final_db_hashes": [
+                  "44e8cc9426494e118f44c7c409e175791e659c1276fc2d6b5bbffa30d811e5a4",
+                  "45a956960f6dec38c8c7f62df2aac43d771d19f1770207944421fa470cbe9851"
+                ],
+                "reward_basis": [
+                  "ENV_ASSERTION"
+                ]
+              }
+            ],
+            "profile": {
+              "id": "tau-hour",
+              "scope": "custom-six-task-pilot",
+              "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+              "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+              "upstream_release": "v2.0.0",
+              "benchmark_version": "text-v1",
+              "language": "en",
+              "seed": 42,
+              "trials": 1,
+              "episode_seconds": 540,
+              "task_process_seconds": 590,
+              "lane_seconds": 3000,
+              "max_conversation_steps": 200,
+              "max_native_steps_per_reply": 60,
+              "output_tokens": 2048,
+              "context_window": 32768,
+              "thinking": true,
+              "temperature": 0.6,
+              "provider_seed": 0,
+              "user_model": "openai/gpt-5.5",
+              "user_args": {
+                "reasoning_effort": "low"
+              },
+              "tasks": [
+                {
+                  "domain": "retail",
+                  "id": "83"
+                },
+                {
+                  "domain": "airline",
+                  "id": "16"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"
+                },
+                {
+                  "domain": "retail",
+                  "id": "85"
+                },
+                {
+                  "domain": "airline",
+                  "id": "40"
+                },
+                {
+                  "domain": "telecom",
+                  "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+                }
+              ]
+            },
+            "source_pin_sha256": "dcc6281acf2b9431f032e30f0493536c02277e0d3e028f465390b934f5e943eb",
+            "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+          }
+        ],
+        "context_mode": "auto-clear-with-deployment-tokenizer",
+        "native_transport_retries": 3
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 5,
+        "pass@1": 0.8333333333333334,
+        "ungraded": 0,
+        "duration_s": 546.8279930019926,
+        "task_ids": [
+          "83",
+          "16",
+          "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+          "85",
+          "40",
+          "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"
+        ],
+        "completed_conversations": 6,
+        "timeouts": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "run_status": "completed"
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/stderr.log",
+        "events.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/events.jsonl",
+        "ownership": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/container-ownership-1f2d100496c5.json"
+      },
+      "result_is_final": true,
+      "progress": {
+        "n": 6,
+        "completed_conversations": 6,
+        "timeouts": 0,
+        "ungraded": 0,
+        "denominator_policy": "All six frozen tasks. Bounded end-to-end success includes timeouts/errors; these are separately classified and are not evidence of completed-task quality.",
+        "run_status": "completed",
+        "recorded_tasks": 6,
+        "tasks": [
+          {
+            "index": 0,
+            "domain": "retail",
+            "task_id": "83",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 59.73365471998113,
+            "agent_calls": 10,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-00-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-00-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 1,
+            "domain": "airline",
+            "task_id": "16",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 73.59024476900231,
+            "agent_calls": 9,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-01-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-01-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 2,
+            "domain": "telecom",
+            "task_id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 106.69480156499776,
+            "agent_calls": 11,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-02-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-02-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 3,
+            "domain": "retail",
+            "task_id": "85",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 74.30698568900698,
+            "agent_calls": 13,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-03-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-03-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 4,
+            "domain": "airline",
+            "task_id": "40",
+            "status": "passed",
+            "reward": 1.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 44.3052316949761,
+            "agent_calls": 6,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-04-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-04-ungraded_simulation.json"
+            }
+          },
+          {
+            "index": 5,
+            "domain": "telecom",
+            "task_id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+            "status": "failed",
+            "reward": 0.0,
+            "termination_reason": "user_stop",
+            "elapsed_seconds": 126.97059695000644,
+            "agent_calls": 14,
+            "reward_valid": true,
+            "grading_status": "graded",
+            "artifacts": {
+              "task_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-05-task_result.json",
+              "ungraded_simulation": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z/task-05-ungraded_simulation.json"
+            }
+          }
+        ],
+        "status_counts": {
+          "passed": 5,
+          "failed": 1
+        },
+        "graded": 6,
+        "passed": 5,
+        "finished_ungraded": 0,
+        "interpretation": "Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality."
+      }
+    },
+    {
       "created_utc": "2026-12-10T04:14:01.212527+00:00",
       "git_commit": "c3a70d5c9856e95da968b33242dd44ffe6bd771f",
       "dirty": false,
@@ -1995,7 +5623,8 @@
         "n": 6,
         "passed": 0,
         "pass@1": 0.0,
-        "ungraded": 6
+        "ungraded": 6,
+        "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
       },
       "artifacts": {
         "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z",
@@ -2100,7 +5729,8 @@
         "n": 6,
         "passed": 0,
         "pass@1": 0.0,
-        "ungraded": 0
+        "ungraded": 0,
+        "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
       },
       "artifacts": {
         "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z",
@@ -2278,7 +5908,8 @@
         "n": 6,
         "passed": 0,
         "pass@1": 0.0,
-        "ungraded": 6
+        "ungraded": 6,
+        "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
       },
       "artifacts": {
         "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z",
@@ -2383,7 +6014,8 @@
         "n": 6,
         "passed": 4,
         "pass@1": 0.6666666666666666,
-        "ungraded": 0
+        "ungraded": 0,
+        "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
       },
       "artifacts": {
         "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z",
@@ -4264,6 +7896,31 @@
       ]
     },
     {
+      "status": "interrupted",
+      "updated_utc": "2026-12-10T06:40:02.300164+00:00",
+      "revision": "ce36dd264ba292dacaf851364a2121dac45b4134",
+      "models": [
+        "qwen35",
+        "qwen4"
+      ],
+      "ownership_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/container-ownership-1f2d100496c5.json",
+      "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/campaign.json",
+      "suites": [
+        {
+          "suite": "tau-hour",
+          "model": "qwen35",
+          "status": "interrupted",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z"
+        },
+        {
+          "suite": "tau-hour",
+          "model": "qwen4",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z"
+        }
+      ]
+    },
+    {
       "status": "completed",
       "updated_utc": "2026-12-10T04:44:44.343102+00:00",
       "revision": "08a588a9e9b2a56a428da2768039e82af5c782ad",
@@ -4297,6 +7954,23 @@
         "updated_utc": "2026-12-10T01:47:22.220621+00:00",
         "reason": "Qwen 3.5 queues paused; pending WebQA rerun and handoff cancelled.",
         "checkpoint": "/home/mdeng/Documents/agent-loop/evals/runs/checkpoints/user-pause-20261210T014505Z"
+      }
+    },
+    {
+      "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/handoff-status.json",
+      "state": {
+        "updated_utc": "2026-12-10T06:40:15.063030+00:00",
+        "status": "interrupted",
+        "revision": "ce36dd264ba292dacaf851364a2121dac45b4134",
+        "unit": "agent-loop-tau-hour-r3-20261210.service",
+        "deadline_utc": "2026-12-10T06:40:01Z",
+        "prior_attempts": "diagnostic_only; scores must not be combined with final pair",
+        "campaign": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210",
+        "current_runs": {
+          "qwen35": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen35/20261210T060808Z",
+          "qwen4": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/tau-hour-20261210/checkout/evals/runs/tau-hour/qwen4/20261210T060808Z"
+        },
+        "repository_report_checkout": "/home/mdeng/Documents/worktrees/agent-loop-tau-report"
       }
     }
   ],
