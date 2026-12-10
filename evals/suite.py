@@ -266,7 +266,9 @@ def compare(paths):
         result['matched']=False
         result['differences'].append('per-task membership not verified; use the upstream report for Harbor/EvalScope')
     result['published_context']=[r for r in json.loads((HOME/'baselines/published.json').read_text())['records'] if r['suite']==a['recipe']['suite']]
-    result['official_leaderboard']=SUITES[a['recipe']['suite']]['leaderboard']
+    catalog_entry=SUITES.get(a['recipe']['suite'])
+    result['official_leaderboard']=catalog_entry['leaderboard'] if catalog_entry else None
+    if not catalog_entry:result['comparison_scope']='custom suite; no official leaderboard comparison'
     print(json.dumps(result,indent=2))
     return 0 if result['matched'] else 2
 

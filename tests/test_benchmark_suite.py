@@ -90,4 +90,22 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual((result['passed'],result['n'],result['ungraded']),(1,2,6))
         self.assertEqual(result['pass@1'],.5)
 
+    def test_custom_suite_compares_without_claiming_an_official_leaderboard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths=[]
+            for i in range(2):
+                root=Path(directory)/str(i);root.mkdir();paths.append(str(root))
+                suite.save(root/'manifest.json',{'recipe_hash':'same','git_commit':'same','dirty':False,
+                    'status':'completed','model':{'model':str(i)},
+                    'recipe':{'engine':'native','suite':'terminal-hour'}})
+                suite.save(root/'stdout.json',{'n':1,'passed':i,'pass@1':i,
+                    'results':[{'task_id':'fixed-task','passed':bool(i)}]})
+            with redirect_stdout(io.StringIO()) as out:code=suite.compare(paths)
+            data=json.loads(out.getvalue())
+            self.assertEqual(code,0)
+            self.assertTrue(data['matched'])
+            self.assertIsNone(data['official_leaderboard'])
+            self.assertEqual(data['published_context'],[])
+            self.assertIn('custom suite',data['comparison_scope'])
+
 if __name__=='__main__':unittest.main()

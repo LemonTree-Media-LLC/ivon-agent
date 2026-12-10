@@ -1,0 +1,654 @@
+{
+  "report_version": 1,
+  "measurement": "terminal-hour-six-v1",
+  "status": "completed",
+  "benchmark_commit": "08a588a9e9b2a56a428da2768039e82af5c782ad",
+  "created_utc": "2026-12-10T04:20:03.207020+00:00",
+  "finished_utc": "2026-12-10T04:44:44.343102+00:00",
+  "original_deadline_utc": "2026-12-10T05:14:00.833013+00:00",
+  "corrected_attempt_seconds": 1481.14,
+  "total_seconds_including_diagnostic_attempt": 1843.510089,
+  "methods": {
+    "upstream_repository": "https://github.com/harbor-framework/terminal-bench-2-1.git",
+    "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+    "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+    "task_names": [
+      "fix-git",
+      "raman-fitting",
+      "prove-plus-comm",
+      "constraints-scheduling",
+      "openssl-selfsigned-cert",
+      "cobol-modernization"
+    ],
+    "task_count": 6,
+    "scored_attempts_per_model_per_task": 1,
+    "concurrency_per_model": 1,
+    "timeouts": {
+      "agent_seconds": 180,
+      "verifier_seconds": 120,
+      "environment_build_seconds": 180,
+      "agent_setup_seconds": 180,
+      "agent_setup_encoding": "Harbor AgentConfig.override_setup_timeout_sec in per-run config; task schema has no setup-timeout field."
+    },
+    "context_tokens": 32768,
+    "max_output_tokens": 2048,
+    "thinking": true,
+    "temperature": 0.6,
+    "seed": 0,
+    "max_steps": 60,
+    "context_policy": "Existing conservative auto-clear guard; current task history retained, no within-task compaction.",
+    "task_content_changes": "Only timeouts; instructions, solutions, verifiers and environment files unchanged.",
+    "denominator": "All six preselected tasks. Valid zero grades and timeouts remain failures; ungraded tasks are disclosed."
+  },
+  "deployment": {
+    "checked_utc": "2026-12-10T04:14:00.833013+00:00",
+    "qwen35": {
+      "selector": "qwen3.5-9b",
+      "engine": "llama.cpp",
+      "device": "cpu",
+      "quantization": "Q4_K_M",
+      "context_tokens": 32768,
+      "slots": 1,
+      "engine_props_endpoint": "http://127.0.0.1:19036/props"
+    },
+    "qwen4": {
+      "selector": "qwen4",
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "engine": "Strata",
+      "device": "gpu",
+      "quantization": "Q4_K_M",
+      "context_tokens": 32768,
+      "model_catalog_endpoint": "http://127.0.0.1:19004/v1/models"
+    },
+    "interpretation": "Current deployed systems; hardware is not controlled. No production services changed."
+  },
+  "oracle": {
+    "schema_version": 1,
+    "status": "ready_for_model_runs",
+    "checked_utc": "2026-12-10T04:13:05.850703+00:00",
+    "subset_id": "terminal-hour-six-v1",
+    "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+    "selection_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/selection.json",
+    "selection_sha256": "529a2000923ec1cef772a389581c83281a779824f5de11f4496f278244b84cc2",
+    "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+    "oracle_job": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial",
+    "oracle_job_result_sha256": "b2602b777af0599a9f393c6f2794dd139a20f4ee66967022e8eee86b67a7040c",
+    "oracle_config": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle-config.json",
+    "oracle_config_sha256": "2d2611b707d1ad511e6a8b126f84a12458d82107c68e5459b1305c875ccddaf4",
+    "oracle_agent": "oracle",
+    "model_calls": false,
+    "credentials_injected": false,
+    "concurrency": 2,
+    "overall_cap_seconds": 900,
+    "actual_duration_seconds": 182.14327129299636,
+    "expected_tasks": 6,
+    "valid_passed": 6,
+    "exceptions": 0,
+    "ungraded": 0,
+    "retries": 0,
+    "replacements": [],
+    "frozen_files_reverified": true,
+    "original_non_timeout_files_unchanged": true,
+    "instructions_and_verifiers_unchanged": true,
+    "running_owned_containers": [],
+    "bridge_adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+    "all_six_containers_cpu_only_unprivileged": true,
+    "task_rows": [
+      {
+        "task_name": "terminal-bench/cobol-modernization",
+        "trial_name": "cobol-modernization__e8iQ9iT",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 41.018,
+        "environment_setup_seconds": 15.087,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 5.615,
+        "verifier_seconds": 9.248,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/cobol-modernization__e8iQ9iT/result.json",
+        "source_sha256": "8508c2702158b8f6b09fbca9ee934ee582ea3b534c462fdd56a23da4d73c4475"
+      },
+      {
+        "task_name": "terminal-bench/constraints-scheduling",
+        "trial_name": "constraints-scheduling__P6pJiS9",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 59.415,
+        "environment_setup_seconds": 12.763,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 0.238,
+        "verifier_seconds": 35.45,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/constraints-scheduling__P6pJiS9/result.json",
+        "source_sha256": "e0443a6cc5e4698485efe4d58ba6c04bb12db417bfb33aa2593699a1b495b437"
+      },
+      {
+        "task_name": "terminal-bench/fix-git",
+        "trial_name": "fix-git__jdX3oXs",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 43.061,
+        "environment_setup_seconds": 19.946,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 0.323,
+        "verifier_seconds": 11.613,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/fix-git__jdX3oXs/result.json",
+        "source_sha256": "1b45c3b61e65341fb7e61311f78d8f8e9078517cc19289fe63ddc2e87d030f0d"
+      },
+      {
+        "task_name": "terminal-bench/openssl-selfsigned-cert",
+        "trial_name": "openssl-selfsigned-cert__eHaahuB",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 25.717,
+        "environment_setup_seconds": 3.085,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 0.641,
+        "verifier_seconds": 11.246,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/openssl-selfsigned-cert__eHaahuB/result.json",
+        "source_sha256": "4fb70a334a0b4084e32f3c619c2d5a0f0037856a0b9d8daa8d4a03fa7f5cc8d9"
+      },
+      {
+        "task_name": "terminal-bench/prove-plus-comm",
+        "trial_name": "prove-plus-comm__38iQGuu",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 92.044,
+        "environment_setup_seconds": 51.526,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 0.398,
+        "verifier_seconds": 28.824,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/prove-plus-comm__38iQGuu/result.json",
+        "source_sha256": "f7fb4a512e8f7e4bc0b17c1de9a97d06beeb733bafe27ec3e53ead967442ce60"
+      },
+      {
+        "task_name": "terminal-bench/raman-fitting",
+        "trial_name": "raman-fitting__kp6iYPf",
+        "reward": 1.0,
+        "reward_valid": true,
+        "exception": null,
+        "wall_seconds": 58.485,
+        "environment_setup_seconds": 2.393,
+        "agent_setup_seconds": 0.0,
+        "oracle_execution_seconds": 17.59,
+        "verifier_seconds": 27.703,
+        "source_result": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial/raman-fitting__kp6iYPf/result.json",
+        "source_sha256": "de356be8935901a83cf15763e75af470f5df933f23e84e02da6019c196f382c2"
+      }
+    ],
+    "preparation_script": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/prepare_subset.py",
+    "preparation_script_sha256": "bf6b8d18679f72dbff1d42dab5325b92d66e8bad62d72d43c1a293b1107d8a1d",
+    "scope": "Custom shortened six-task Terminal-Bench2.1 subset. Model scoring has not been performed by this curation/oracle worker."
+  },
+  "results": {
+    "qwen35": {
+      "n": 6,
+      "passed": 0,
+      "pass@1": 0.0,
+      "ungraded": 0,
+      "counts": {
+        "agent_timeout": 6
+      },
+      "tasks": [
+        {
+          "task": "fix-git",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 235.061744,
+          "agent_seconds": 180.021621,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/fix-git__NZXYHKC/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/fix-git__NZXYHKC/agent/result.json"
+        },
+        {
+          "task": "raman-fitting",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 234.948205,
+          "agent_seconds": 180.022478,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/raman-fitting__uo7SE75/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/raman-fitting__uo7SE75/agent/result.json"
+        },
+        {
+          "task": "prove-plus-comm",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 244.551466,
+          "agent_seconds": 180.008384,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/prove-plus-comm__oiQjeZm/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/prove-plus-comm__oiQjeZm/agent/result.json"
+        },
+        {
+          "task": "constraints-scheduling",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 256.233938,
+          "agent_seconds": 180.017555,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/constraints-scheduling__cboGKjS/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/constraints-scheduling__cboGKjS/agent/result.json"
+        },
+        {
+          "task": "openssl-selfsigned-cert",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 251.953971,
+          "agent_seconds": 180.022211,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/openssl-selfsigned-cert__JAKAifs/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/openssl-selfsigned-cert__JAKAifs/agent/result.json"
+        },
+        {
+          "task": "cobol-modernization",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 251.706127,
+          "agent_seconds": 180.023998,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/cobol-modernization__aqDnnxq/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/cobol-modernization__aqDnnxq/agent/result.json"
+        }
+      ],
+      "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
+    },
+    "qwen4": {
+      "n": 6,
+      "passed": 4,
+      "pass@1": 0.6666666666666666,
+      "ungraded": 0,
+      "counts": {
+        "passed": 4,
+        "agent_timeout": 2
+      },
+      "tasks": [
+        {
+          "task": "fix-git",
+          "status": "passed",
+          "reward": 1.0,
+          "reward_valid": true,
+          "diagnostic": "done",
+          "total_seconds": 89.71004,
+          "agent_seconds": 43.264086,
+          "steps": 9,
+          "usage": {
+            "input_tokens": 45712,
+            "cached_input_tokens": 0,
+            "output_tokens": 1768,
+            "reasoning_tokens": 758,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "agent_result_status": "complete",
+          "tool_calls": {
+            "shell_run": 8,
+            "fs_read": 1,
+            "done": 1
+          },
+          "error": "",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/fix-git__JTD6YAk/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/fix-git__JTD6YAk/agent/result.json"
+        },
+        {
+          "task": "raman-fitting",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 234.644584,
+          "agent_seconds": 180.019824,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/agent/result.json"
+        },
+        {
+          "task": "prove-plus-comm",
+          "status": "passed",
+          "reward": 1.0,
+          "reward_valid": true,
+          "diagnostic": "done",
+          "total_seconds": 96.317439,
+          "agent_seconds": 28.154307,
+          "steps": 8,
+          "usage": {
+            "input_tokens": 19863,
+            "cached_input_tokens": 0,
+            "output_tokens": 1912,
+            "reasoning_tokens": 1099,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "agent_result_status": "complete",
+          "tool_calls": {
+            "shell_run": 5,
+            "fs_read": 1,
+            "fs_write": 1,
+            "fs_patch": 1,
+            "done": 1
+          },
+          "error": "",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/prove-plus-comm__sQbibjz/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/prove-plus-comm__sQbibjz/agent/result.json"
+        },
+        {
+          "task": "constraints-scheduling",
+          "status": "passed",
+          "reward": 1.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 270.286698,
+          "agent_seconds": 180.009947,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/constraints-scheduling__LfwCznf/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/constraints-scheduling__LfwCznf/agent/result.json"
+        },
+        {
+          "task": "openssl-selfsigned-cert",
+          "status": "passed",
+          "reward": 1.0,
+          "reward_valid": true,
+          "diagnostic": "done",
+          "total_seconds": 133.406179,
+          "agent_seconds": 73.069219,
+          "steps": 10,
+          "usage": {
+            "input_tokens": 48601,
+            "cached_input_tokens": 0,
+            "output_tokens": 5503,
+            "reasoning_tokens": 1178,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          },
+          "agent_result_status": "complete",
+          "tool_calls": {
+            "shell_run": 8,
+            "fs_list": 1,
+            "fs_write": 1,
+            "done": 1
+          },
+          "error": "",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/openssl-selfsigned-cert__328vpD9/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/openssl-selfsigned-cert__328vpD9/agent/result.json"
+        },
+        {
+          "task": "cobol-modernization",
+          "status": "agent_timeout",
+          "reward": 0.0,
+          "reward_valid": true,
+          "diagnostic": "AgentTimeoutError",
+          "total_seconds": 246.856533,
+          "agent_seconds": 180.00844,
+          "steps": null,
+          "usage": null,
+          "agent_result_status": "empty_or_partial",
+          "tool_calls": null,
+          "error": "AgentTimeoutError",
+          "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/result.json",
+          "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/agent/result.json"
+        }
+      ],
+      "denominator_policy": "All six preselected tasks; unfinished and ungraded tasks are disclosed, never removed."
+    }
+  },
+  "trace_audit": [
+    {
+      "task": "fix-git",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.021621,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 2,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/fix-git__NZXYHKC/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "raman-fitting",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.022478,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 3,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/raman-fitting__uo7SE75/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "prove-plus-comm",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.008384,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 4,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/prove-plus-comm__oiQjeZm/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "constraints-scheduling",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.017555,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 2,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/constraints-scheduling__cboGKjS/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "openssl-selfsigned-cert",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.022211,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 5,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/openssl-selfsigned-cert__JAKAifs/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "cobol-modernization",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.023998,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen35",
+      "last_started_step": 2,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/cobol-modernization__aqDnnxq/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "fix-git",
+      "status": "passed",
+      "diagnostic": "done",
+      "agent_seconds": 43.264086,
+      "steps": 9,
+      "agent_result_status": "complete",
+      "model": "qwen4",
+      "last_started_step": 9,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/fix-git__JTD6YAk/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "raman-fitting",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.019824,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen4",
+      "last_started_step": 20,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "prove-plus-comm",
+      "status": "passed",
+      "diagnostic": "done",
+      "agent_seconds": 28.154307,
+      "steps": 8,
+      "agent_result_status": "complete",
+      "model": "qwen4",
+      "last_started_step": 8,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/prove-plus-comm__sQbibjz/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "constraints-scheduling",
+      "status": "passed",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.009947,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen4",
+      "last_started_step": 10,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/constraints-scheduling__LfwCznf/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "openssl-selfsigned-cert",
+      "status": "passed",
+      "diagnostic": "done",
+      "agent_seconds": 73.069219,
+      "steps": 10,
+      "agent_result_status": "complete",
+      "model": "qwen4",
+      "last_started_step": 10,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/openssl-selfsigned-cert__328vpD9/agent/trace.log",
+      "error_lines": []
+    },
+    {
+      "task": "cobol-modernization",
+      "status": "agent_timeout",
+      "diagnostic": "AgentTimeoutError",
+      "agent_seconds": 180.00844,
+      "steps": null,
+      "agent_result_status": "empty_or_partial",
+      "model": "qwen4",
+      "last_started_step": 24,
+      "trace_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/agent/trace.log",
+      "error_lines": []
+    }
+  ],
+  "strict_comparison_gate": {
+    "models": [
+      "qwen3.5-9b",
+      "qwen4"
+    ],
+    "matched": true,
+    "differences": [],
+    "results": [
+      {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 0
+      },
+      {
+        "n": 6,
+        "passed": 4,
+        "pass@1": 0.6667,
+        "ungraded": 0
+      }
+    ],
+    "delta_percentage_points": 66.67,
+    "published_context": [],
+    "official_leaderboard": null,
+    "comparison_scope": "custom suite; no official leaderboard comparison"
+  },
+  "failure_findings": [
+    {
+      "model": "qwen4",
+      "task": "cobol-modernization",
+      "finding": "The submitted program crashed: AttributeError, slice object has no attribute end. Verifier: one failed test, two passed.",
+      "evidence": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/verifier/test-stdout.txt"
+    },
+    {
+      "model": "qwen4",
+      "task": "raman-fitting",
+      "finding": "The required /app/results.json was missing when the verifier ran.",
+      "evidence": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/verifier/test-stdout.txt"
+    }
+  ],
+  "diagnostic_attempt": {
+    "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/diagnostic-attempt-20261210T041401Z",
+    "reason": "Collector defect found during first attempts; both lanes stopped and restarted before score interpretation. Preserve as diagnostic data only.",
+    "included_in_authoritative_comparison": false
+  },
+  "validation": {
+    "terminal_adapter_checks": "38/38 passed",
+    "context_tests": "12 passed",
+    "collector_tests": "4 passed, including four empty/malformed output subcases",
+    "results_index_tests": "9 passed, including paired campaigns and timeout diagnostics",
+    "benchmark_runner_tests": "12 passed, including custom-suite comparison",
+    "lint": "passed",
+    "frozen_subset_hash_verification": "passed"
+  },
+  "limitations": [
+    "Custom capped subset, not an official full-suite leaderboard score.",
+    "Qwen 3.5 uses CPU llama.cpp and Qwen 4 uses GPU Strata. Results measure deployed systems under this deadline, not isolated reasoning quality or model speed.",
+    "Six tasks and one attempt each are diagnostic, not a precise general ranking.",
+    "This adapter revision, output budget and dataset differ from the earlier Terminal-Bench 2.0 runs.",
+    "Timed-out agents can lack final usage counters; missing token/cost telemetry is not zero usage."
+  ],
+  "artifacts": {
+    "campaign": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210",
+    "raw_comparison": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/comparison.json",
+    "selection": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/selection.json",
+    "live_index": "/home/mdeng/Documents/agent-loop/evals/runs/index/index.json"
+  }
+}

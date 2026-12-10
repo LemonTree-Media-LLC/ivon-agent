@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-10T01:36:53.792742+00:00",
+  "generated_utc": "2026-12-10T04:50:01.085206+00:00",
   "root": "/home/mdeng/Documents/agent-loop",
   "collection_errors": [],
   "runs": [
@@ -82,7 +82,8 @@
       "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
       "dirty": false,
       "recipe_hash": "0632a356842a8bda57734b334ac1b94c382e96fcee4e44d89e3431423b9d66b4",
-      "status": "running",
+      "status": "interrupted",
+      "error": "KeyboardInterrupt",
       "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z",
       "suite": "realworldqa",
       "engine": "evalscope",
@@ -125,18 +126,206 @@
         "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z",
         "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/manifest.json",
         "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/stdout.json",
-        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/stderr.log"
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/stderr.log",
+        "partial-summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/partial-summary.json"
       },
       "result_is_final": false,
       "progress": {
-        "prediction_records": 173,
+        "prediction_records": 176,
         "prediction_files": [
           {
             "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/evalscope/20261209_235215/predictions/qwen3.5-9b/real_world_qa_default.jsonl",
-            "complete_records": 173
+            "complete_records": 176
           }
         ],
         "interpretation": "Predictions processed, not a correctness score."
+      },
+      "partial_summary": {
+        "partial": true,
+        "n": 175,
+        "passed": 117.0,
+        "accuracy": 0.6685714285714286,
+        "task_ids": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49",
+          "50",
+          "51",
+          "52",
+          "53",
+          "54",
+          "55",
+          "56",
+          "57",
+          "58",
+          "59",
+          "60",
+          "61",
+          "62",
+          "63",
+          "64",
+          "65",
+          "66",
+          "67",
+          "68",
+          "69",
+          "70",
+          "71",
+          "72",
+          "73",
+          "74",
+          "75",
+          "76",
+          "77",
+          "78",
+          "79",
+          "80",
+          "81",
+          "82",
+          "83",
+          "84",
+          "85",
+          "86",
+          "87",
+          "88",
+          "89",
+          "90",
+          "91",
+          "92",
+          "93",
+          "94",
+          "95",
+          "96",
+          "97",
+          "98",
+          "99",
+          "100",
+          "101",
+          "102",
+          "103",
+          "104",
+          "105",
+          "106",
+          "107",
+          "108",
+          "109",
+          "110",
+          "111",
+          "112",
+          "113",
+          "114",
+          "115",
+          "116",
+          "117",
+          "118",
+          "119",
+          "120",
+          "121",
+          "122",
+          "123",
+          "124",
+          "125",
+          "126",
+          "127",
+          "128",
+          "129",
+          "130",
+          "131",
+          "132",
+          "133",
+          "134",
+          "135",
+          "136",
+          "137",
+          "138",
+          "139",
+          "140",
+          "141",
+          "142",
+          "143",
+          "144",
+          "145",
+          "146",
+          "147",
+          "148",
+          "149",
+          "150",
+          "151",
+          "152",
+          "153",
+          "154",
+          "155",
+          "156",
+          "157",
+          "158",
+          "159",
+          "160",
+          "161",
+          "162",
+          "163",
+          "164",
+          "165",
+          "166",
+          "167",
+          "168",
+          "169",
+          "170",
+          "171",
+          "172",
+          "173",
+          "174"
+        ],
+        "source_reviews": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/evalscope/20261209_235215/reviews/qwen3.5-9b/real_world_qa_default.jsonl.rerun-4c5c2df86caa4b81a669ad463ef70062",
+        "source_predictions": 176,
+        "unreviewed_predictions": 1,
+        "reason": "User-paused full run; official per-sample reviews exist for this prefix, not a full-suite result."
       }
     },
     {
@@ -512,7 +701,8 @@
       "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
       "dirty": false,
       "recipe_hash": "f622503dbf830addeb268ce056fe6f9fbb68967aa18ba5c6ff15ecb136b54af0",
-      "status": "running",
+      "status": "interrupted",
+      "error": "KeyboardInterrupt",
       "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/checkout/evals/runs/terminal-bench-2/qwen35/20261210T003213535715Z",
       "suite": "terminal-bench-2",
       "engine": "harbor",
@@ -575,7 +765,7 @@
         "n_running_trials": 1,
         "n_pending_trials": 76,
         "n_errored_trials": 0,
-        "n_cancelled_trials": 0,
+        "n_cancelled_trials": 1,
         "n_retries": 0,
         "n_total_trials": 89,
         "trials": [
@@ -748,6 +938,1559 @@
         "diagnostic_counts": {
           "agent_execution_error": 6,
           "context_limit_error": 6
+        },
+        "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
+      }
+    },
+    {
+      "created_utc": "20261210T015826145141Z",
+      "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "dirty": false,
+      "recipe_hash": "0849bd630f2f25ff587da761294a580a88d9544ab00c332b96c307e029d2cbc6",
+      "status": "completed",
+      "duration_s": 58.39,
+      "exit_code": 0,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z",
+      "suite": "agent-smoke",
+      "engine": "native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "agent-smoke",
+        "suite_version": "8-cases",
+        "scope": "agent-loop",
+        "engine": "native",
+        "dataset": "agent-smoke",
+        "limit": 0,
+        "concurrency": 1,
+        "max_steps": 60,
+        "canonical": false,
+        "sample_seed": 0,
+        "max_output_tokens": 8192,
+        "qwen_sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "seed": 0,
+          "thinking": true
+        },
+        "dataset_args": {},
+        "frameworks": {
+          "harbor": "0.28.0",
+          "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+        },
+        "budgets": "per-case constants in tests/test_agent.py",
+        "effective_limit": 8,
+        "harbor_environment": "docker",
+        "generation_protocol": "qwen-thinking-temp0.6-seed0",
+        "reasoning_effort": "high"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "full_configured_split",
+      "summary": {
+        "n": 8,
+        "passed": 8,
+        "pass@1": 1.0,
+        "ungraded": 0,
+        "task_ids": [
+          "case-1",
+          "case-2",
+          "case-3",
+          "case-4",
+          "case-5",
+          "case-6",
+          "case-7",
+          "case-8"
+        ]
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z/summary.json",
+        "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z/stdout.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z/stderr.log"
+      },
+      "result_is_final": true
+    },
+    {
+      "created_utc": "20261210T020702083722Z",
+      "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "dirty": false,
+      "recipe_hash": "9f3b2d7553fbbb9b73f03be91725e48ec329a258b4f5af375b07a99c9d3b3db5",
+      "status": "completed",
+      "duration_s": 3545.77,
+      "exit_code": 0,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z",
+      "suite": "humaneval",
+      "engine": "native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "humaneval",
+        "suite_version": "164-vendored",
+        "scope": "agent-loop",
+        "engine": "native",
+        "dataset": "humaneval",
+        "limit": 0,
+        "concurrency": 1,
+        "max_steps": 60,
+        "canonical": false,
+        "sample_seed": 0,
+        "max_output_tokens": 8192,
+        "qwen_sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "seed": 0,
+          "thinking": true
+        },
+        "dataset_args": {},
+        "frameworks": {
+          "harbor": "0.28.0",
+          "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+        },
+        "harbor_environment": "docker",
+        "generation_protocol": "qwen-thinking-temp0.6-seed0",
+        "reasoning_effort": "high"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "full_configured_split",
+      "summary": {
+        "n": 164,
+        "passed": 161,
+        "pass@1": 0.9817,
+        "duration_s": 3541.5,
+        "usage": {
+          "input_tokens": 1239778,
+          "cached_input_tokens": 0,
+          "output_tokens": 134564,
+          "reasoning_tokens": 54088,
+          "cost_usd": 0.0,
+          "fallback_calls": 0
+        },
+        "task_ids": [
+          "HumanEval/0",
+          "HumanEval/1",
+          "HumanEval/10",
+          "HumanEval/100",
+          "HumanEval/101",
+          "HumanEval/102",
+          "HumanEval/103",
+          "HumanEval/104",
+          "HumanEval/105",
+          "HumanEval/106",
+          "HumanEval/107",
+          "HumanEval/108",
+          "HumanEval/109",
+          "HumanEval/11",
+          "HumanEval/110",
+          "HumanEval/111",
+          "HumanEval/112",
+          "HumanEval/113",
+          "HumanEval/114",
+          "HumanEval/115",
+          "HumanEval/116",
+          "HumanEval/117",
+          "HumanEval/118",
+          "HumanEval/119",
+          "HumanEval/12",
+          "HumanEval/120",
+          "HumanEval/121",
+          "HumanEval/122",
+          "HumanEval/123",
+          "HumanEval/124",
+          "HumanEval/125",
+          "HumanEval/126",
+          "HumanEval/127",
+          "HumanEval/128",
+          "HumanEval/129",
+          "HumanEval/13",
+          "HumanEval/130",
+          "HumanEval/131",
+          "HumanEval/132",
+          "HumanEval/133",
+          "HumanEval/134",
+          "HumanEval/135",
+          "HumanEval/136",
+          "HumanEval/137",
+          "HumanEval/138",
+          "HumanEval/139",
+          "HumanEval/14",
+          "HumanEval/140",
+          "HumanEval/141",
+          "HumanEval/142",
+          "HumanEval/143",
+          "HumanEval/144",
+          "HumanEval/145",
+          "HumanEval/146",
+          "HumanEval/147",
+          "HumanEval/148",
+          "HumanEval/149",
+          "HumanEval/15",
+          "HumanEval/150",
+          "HumanEval/151",
+          "HumanEval/152",
+          "HumanEval/153",
+          "HumanEval/154",
+          "HumanEval/155",
+          "HumanEval/156",
+          "HumanEval/157",
+          "HumanEval/158",
+          "HumanEval/159",
+          "HumanEval/16",
+          "HumanEval/160",
+          "HumanEval/161",
+          "HumanEval/162",
+          "HumanEval/163",
+          "HumanEval/17",
+          "HumanEval/18",
+          "HumanEval/19",
+          "HumanEval/2",
+          "HumanEval/20",
+          "HumanEval/21",
+          "HumanEval/22",
+          "HumanEval/23",
+          "HumanEval/24",
+          "HumanEval/25",
+          "HumanEval/26",
+          "HumanEval/27",
+          "HumanEval/28",
+          "HumanEval/29",
+          "HumanEval/3",
+          "HumanEval/30",
+          "HumanEval/31",
+          "HumanEval/32",
+          "HumanEval/33",
+          "HumanEval/34",
+          "HumanEval/35",
+          "HumanEval/36",
+          "HumanEval/37",
+          "HumanEval/38",
+          "HumanEval/39",
+          "HumanEval/4",
+          "HumanEval/40",
+          "HumanEval/41",
+          "HumanEval/42",
+          "HumanEval/43",
+          "HumanEval/44",
+          "HumanEval/45",
+          "HumanEval/46",
+          "HumanEval/47",
+          "HumanEval/48",
+          "HumanEval/49",
+          "HumanEval/5",
+          "HumanEval/50",
+          "HumanEval/51",
+          "HumanEval/52",
+          "HumanEval/53",
+          "HumanEval/54",
+          "HumanEval/55",
+          "HumanEval/56",
+          "HumanEval/57",
+          "HumanEval/58",
+          "HumanEval/59",
+          "HumanEval/6",
+          "HumanEval/60",
+          "HumanEval/61",
+          "HumanEval/62",
+          "HumanEval/63",
+          "HumanEval/64",
+          "HumanEval/65",
+          "HumanEval/66",
+          "HumanEval/67",
+          "HumanEval/68",
+          "HumanEval/69",
+          "HumanEval/7",
+          "HumanEval/70",
+          "HumanEval/71",
+          "HumanEval/72",
+          "HumanEval/73",
+          "HumanEval/74",
+          "HumanEval/75",
+          "HumanEval/76",
+          "HumanEval/77",
+          "HumanEval/78",
+          "HumanEval/79",
+          "HumanEval/8",
+          "HumanEval/80",
+          "HumanEval/81",
+          "HumanEval/82",
+          "HumanEval/83",
+          "HumanEval/84",
+          "HumanEval/85",
+          "HumanEval/86",
+          "HumanEval/87",
+          "HumanEval/88",
+          "HumanEval/89",
+          "HumanEval/9",
+          "HumanEval/90",
+          "HumanEval/91",
+          "HumanEval/92",
+          "HumanEval/93",
+          "HumanEval/94",
+          "HumanEval/95",
+          "HumanEval/96",
+          "HumanEval/97",
+          "HumanEval/98",
+          "HumanEval/99"
+        ]
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z/summary.json",
+        "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z/stdout.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z/stderr.log"
+      },
+      "result_is_final": true
+    },
+    {
+      "created_utc": "20261210T030614397425Z",
+      "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "dirty": false,
+      "recipe_hash": "31cd2e52da9ed30fe7ea24615ff01aca8a769f52045e09b599a4d7ff3f5ac324",
+      "status": "interrupted",
+      "error": "KeyboardInterrupt",
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z",
+      "suite": "realworldqa",
+      "engine": "evalscope",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "realworldqa",
+        "suite_version": "test",
+        "scope": "model-endpoint",
+        "engine": "evalscope",
+        "dataset": "real_world_qa",
+        "limit": 64,
+        "concurrency": 1,
+        "max_steps": 200,
+        "canonical": false,
+        "sample_seed": 0,
+        "max_output_tokens": 8192,
+        "qwen_sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "seed": 0,
+          "thinking": true
+        },
+        "dataset_args": {},
+        "frameworks": {
+          "harbor": "0.28.0",
+          "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+        },
+        "harbor_environment": "docker",
+        "generation_protocol": "qwen-thinking-temp0.6-seed0"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {},
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/manifest.json",
+        "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/stdout.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/stderr.log",
+        "partial-summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/partial-summary.json"
+      },
+      "result_is_final": false,
+      "progress": {
+        "prediction_records": 60,
+        "prediction_files": [
+          {
+            "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/evalscope/20261210_030618/predictions/qwen4/real_world_qa_default.jsonl",
+            "complete_records": 60
+          }
+        ],
+        "interpretation": "Predictions processed, not a correctness score."
+      },
+      "partial_summary": {
+        "partial": true,
+        "n": 60,
+        "passed": 52.0,
+        "accuracy": 0.8666666666666667,
+        "task_ids": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49",
+          "50",
+          "51",
+          "52",
+          "53",
+          "54",
+          "55",
+          "56",
+          "57",
+          "58",
+          "59"
+        ],
+        "source_reviews": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/evalscope/20261210_030618/reviews/qwen4/real_world_qa_default.jsonl.rerun-2376194fc0484f449c1fbb58afbb090b",
+        "source_predictions": 60,
+        "unreviewed_predictions": 0,
+        "reason": "Stopped at requested time cap after60of64requested images; original full benchmark has765questions."
+      }
+    },
+    {
+      "created_utc": "20261210T015931574570Z",
+      "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "dirty": false,
+      "recipe_hash": "657f8c828303cb65f5a892f6de5dbe8991692db9361f2c3459e712d6d3bcd0fa",
+      "status": "completed",
+      "duration_s": 443.55,
+      "exit_code": 0,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z",
+      "suite": "webqa",
+      "engine": "native",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "webqa",
+        "suite_version": "webqa-5-vendored",
+        "scope": "agent-loop",
+        "engine": "native",
+        "dataset": "webqa",
+        "limit": 0,
+        "concurrency": 1,
+        "max_steps": 8,
+        "canonical": false,
+        "sample_seed": 0,
+        "max_output_tokens": 2048,
+        "qwen_sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "seed": 0,
+          "thinking": false
+        },
+        "dataset_args": {},
+        "frameworks": {
+          "harbor": "0.28.0",
+          "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+        },
+        "extract_max_output_tokens": 1024,
+        "seconds_per_task": 60,
+        "repeats": 3,
+        "harbor_environment": "docker",
+        "generation_protocol": "qwen-thinking-temp0.6-seed0",
+        "reasoning_effort": "high"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "full_configured_split",
+      "summary": {
+        "summary": {
+          "agent/brave": {
+            "n": 15,
+            "passed": 10,
+            "answer_correct": 11,
+            "verbatim_passed": 10,
+            "evidence_in_results": 13,
+            "median_s": 4.806,
+            "p95_s": 22.543,
+            "searches": 25,
+            "fetches": 5,
+            "tool_errors": 1,
+            "input_tokens": 81150,
+            "output_tokens": 4734,
+            "tool_output_chars": 43491,
+            "search_cost_usd": 0.125,
+            "recorded_cost_usd": 0.125,
+            "stop_reasons": {
+              "done": 14,
+              "web_fetch_budget": 1
+            }
+          },
+          "agent/no-web": {
+            "n": 5,
+            "passed": 0,
+            "answer_correct": 2,
+            "verbatim_passed": 0,
+            "evidence_in_results": 0,
+            "median_s": 2.998,
+            "p95_s": 6.281,
+            "searches": 0,
+            "fetches": 0,
+            "tool_errors": 0,
+            "input_tokens": 3303,
+            "output_tokens": 261,
+            "tool_output_chars": 0,
+            "search_cost_usd": 0.0,
+            "recorded_cost_usd": 0.0,
+            "stop_reasons": {
+              "done": 5
+            }
+          },
+          "agent/parallel-advanced": {
+            "n": 15,
+            "passed": 11,
+            "answer_correct": 12,
+            "verbatim_passed": 9,
+            "evidence_in_results": 15,
+            "median_s": 8.494,
+            "p95_s": 19.349,
+            "searches": 23,
+            "fetches": 0,
+            "tool_errors": 0,
+            "input_tokens": 118453,
+            "output_tokens": 3638,
+            "tool_output_chars": 285790,
+            "search_cost_usd": 0.115,
+            "recorded_cost_usd": 0.115,
+            "stop_reasons": {
+              "done": 15
+            }
+          },
+          "agent/parallel-fast": {
+            "n": 15,
+            "passed": 10,
+            "answer_correct": 12,
+            "verbatim_passed": 7,
+            "evidence_in_results": 14,
+            "median_s": 7.856,
+            "p95_s": 19.095,
+            "searches": 23,
+            "fetches": 1,
+            "tool_errors": 0,
+            "input_tokens": 124069,
+            "output_tokens": 3564,
+            "tool_output_chars": 283683,
+            "search_cost_usd": 0.023,
+            "recorded_cost_usd": 0.023,
+            "stop_reasons": {
+              "done": 15
+            }
+          },
+          "retrieval/brave": {
+            "n": 5,
+            "passed": 0,
+            "answer_correct": 0,
+            "verbatim_passed": 0,
+            "evidence_in_results": 5,
+            "median_s": 0.669,
+            "p95_s": 0.861,
+            "searches": 5,
+            "fetches": 0,
+            "tool_errors": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "tool_output_chars": 7866,
+            "search_cost_usd": 0.025,
+            "recorded_cost_usd": 0.025,
+            "stop_reasons": {
+              "done": 5
+            }
+          },
+          "retrieval/parallel-advanced": {
+            "n": 5,
+            "passed": 0,
+            "answer_correct": 0,
+            "verbatim_passed": 0,
+            "evidence_in_results": 5,
+            "median_s": 1.543,
+            "p95_s": 2.95,
+            "searches": 5,
+            "fetches": 0,
+            "tool_errors": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "tool_output_chars": 61080,
+            "search_cost_usd": 0.025,
+            "recorded_cost_usd": 0.025,
+            "stop_reasons": {
+              "done": 5
+            }
+          },
+          "retrieval/parallel-fast": {
+            "n": 5,
+            "passed": 0,
+            "answer_correct": 0,
+            "verbatim_passed": 0,
+            "evidence_in_results": 5,
+            "median_s": 0.561,
+            "p95_s": 0.921,
+            "searches": 5,
+            "fetches": 0,
+            "tool_errors": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "tool_output_chars": 60772,
+            "search_cost_usd": 0.005,
+            "recorded_cost_usd": 0.005,
+            "stop_reasons": {
+              "done": 5
+            }
+          }
+        },
+        "task_ids": [
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/244",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/266",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "browsecomp-adapted/790",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/python-zip-encoding",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select",
+          "docs/sqlite-compound-select"
+        ]
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z/summary.json",
+        "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z/stdout.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z/stderr.log"
+      },
+      "result_is_final": true,
+      "diagnostics": {
+        "agent/brave": {
+          "tool_errors": 1,
+          "interpretation": "Search failures are not an isolated model quality score."
+        },
+        "agent/no-web": {
+          "tool_errors": 0,
+          "interpretation": "Agent answer/evidence evaluation."
+        },
+        "agent/parallel-advanced": {
+          "tool_errors": 0,
+          "interpretation": "Agent answer/evidence evaluation."
+        },
+        "agent/parallel-fast": {
+          "tool_errors": 0,
+          "interpretation": "Agent answer/evidence evaluation."
+        },
+        "retrieval/brave": {
+          "tool_errors": 0,
+          "interpretation": "Retrieval-only: use evidence_in_results, not answer accuracy."
+        },
+        "retrieval/parallel-advanced": {
+          "tool_errors": 0,
+          "interpretation": "Retrieval-only: use evidence_in_results, not answer accuracy."
+        },
+        "retrieval/parallel-fast": {
+          "tool_errors": 0,
+          "interpretation": "Retrieval-only: use evidence_in_results, not answer accuracy."
+        }
+      }
+    },
+    {
+      "created_utc": "20261210T015826660498Z",
+      "git_commit": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "dirty": false,
+      "recipe_hash": "f4a9015d60f1dad60aa2cd05203a1c0f9f6cab5fe7b6e6be1a8f3fc66cb57ba2",
+      "status": "interrupted",
+      "error": "signal_2",
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z",
+      "suite": "terminal-bench-2",
+      "engine": "harbor",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "terminal-bench-2",
+        "suite_version": "2.0",
+        "scope": "agent-loop",
+        "engine": "harbor",
+        "dataset": "terminal-bench/terminal-bench-2@sha256:c6fc2e2382c1dbae99b2d5ecd2f4f4a60c3c01e0d84642d69b4afd92e99d078b",
+        "limit": 12,
+        "concurrency": 1,
+        "max_steps": 200,
+        "canonical": false,
+        "sample_seed": 0,
+        "max_output_tokens": 8192,
+        "qwen_sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "seed": 0,
+          "thinking": true
+        },
+        "dataset_args": {
+          "task_names": [
+            "terminal-bench/make-mips-interpreter",
+            "terminal-bench/circuit-fibsqrt",
+            "terminal-bench/build-pov-ray",
+            "terminal-bench/overfull-hbox",
+            "terminal-bench/video-processing",
+            "terminal-bench/distribution-search",
+            "terminal-bench/break-filter-js-from-html",
+            "terminal-bench/protein-assembly",
+            "terminal-bench/path-tracing",
+            "terminal-bench/compile-compcert",
+            "terminal-bench/dna-assembly",
+            "terminal-bench/caffe-cifar-10"
+          ],
+          "task_membership": [
+            {
+              "task_name": "terminal-bench/make-mips-interpreter",
+              "ref": "sha256:608e82ecd67ce469824a34181b580cbd0e1096cdfc05fe40edda3e6bfada9773"
+            },
+            {
+              "task_name": "terminal-bench/circuit-fibsqrt",
+              "ref": "sha256:fe25ab474ba626c4f45f57e757e86f2ad292de80b505e5b7ba0ba76c30d7fcc8"
+            },
+            {
+              "task_name": "terminal-bench/build-pov-ray",
+              "ref": "sha256:b64f3fd6f47dc8848fdd6ce990fbedce9577d97ea4f7fd1c489c42338229d078"
+            },
+            {
+              "task_name": "terminal-bench/overfull-hbox",
+              "ref": "sha256:984d672ae34ada00db17a8c024110fb3527fbb5bce0844e8c0fd9b4e4d4fdacf"
+            },
+            {
+              "task_name": "terminal-bench/video-processing",
+              "ref": "sha256:59730f0ccdc323eb45aa433d094cd7c2f29a0084d3670ce7cc93acee9b516ade"
+            },
+            {
+              "task_name": "terminal-bench/distribution-search",
+              "ref": "sha256:0212a95c28e26008f035e4cf39fc45cc69a20b621ae4ef83c1a27c4a0f20ecff"
+            },
+            {
+              "task_name": "terminal-bench/break-filter-js-from-html",
+              "ref": "sha256:59a2641df9bca789642ad4ab3f5790de5ffed6eb4a594ca7846d26422a55c4a8"
+            },
+            {
+              "task_name": "terminal-bench/protein-assembly",
+              "ref": "sha256:eae346d9f193dd962d66c94e218281f37165a9e7524ec0a7a617c0c68bf136bb"
+            },
+            {
+              "task_name": "terminal-bench/path-tracing",
+              "ref": "sha256:6cce7549c4c77218bd118924c0c1db3b0bcc0311bd8124baa6f34c69212376ef"
+            },
+            {
+              "task_name": "terminal-bench/compile-compcert",
+              "ref": "sha256:59b8bdc7ad56243291afbc14cc1947d996db745a488ac018be4936643a47a999"
+            },
+            {
+              "task_name": "terminal-bench/dna-assembly",
+              "ref": "sha256:c197faf58db01c8cc55f372463c6d65e243b4bda563173d4b9ca7e4c3a5b4c48"
+            },
+            {
+              "task_name": "terminal-bench/caffe-cifar-10",
+              "ref": "sha256:d41ec2d7249c3142f0db4f80b04a41c7e8fad1688c78ba3f5e09a7d6671d2697"
+            }
+          ],
+          "selection_id": "qwen35-completed-valid-terminal12-20261209",
+          "membership_sha256": "f2cdec2706c7a53691ec1cbd12c64cefb62ae2908a87bd2e0710ddb655b8db05"
+        },
+        "frameworks": {
+          "harbor": "0.28.0",
+          "evalscope": "git+https://github.com/modelscope/evalscope.git@7214e2713595caed0a7b2461da24c3ecce29e781"
+        },
+        "harbor_environment": "docker",
+        "generation_protocol": "qwen-thinking-temp0.6-seed0",
+        "reasoning_effort": "high",
+        "runtime_infrastructure": {
+          "harbor_version": "0.28.0",
+          "adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+          "suite_runner_sha256": "741277db9e59564c29863c30e977e57d11613550e15cbf77f761d85a92d0a91d",
+          "extra_existing_network": "bridge",
+          "original_task_networks_preserved": true,
+          "task_gpu_access": false,
+          "attachment_timing": "after environment start, before agent installation and execution",
+          "bounded_runner_sha256": "6f9fb0e17d90178dcb22538c39723d8aff2c0a025cc859e80d5890998e2c950f"
+        },
+        "selection_scope": "exact_12_preserved_qwen35_tasks"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {},
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/manifest.json",
+        "stdout.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/stdout.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/stderr.log",
+        "network-adapter.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/network-adapter.json",
+        "network-attachments.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/network-attachments.jsonl",
+        "partial-summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/partial-summary.json"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n_completed_trials": 6,
+        "n_running_trials": 1,
+        "n_pending_trials": 5,
+        "n_errored_trials": 0,
+        "n_cancelled_trials": 1,
+        "n_retries": 0,
+        "n_total_trials": 12,
+        "trials": [
+          {
+            "task": "terminal-bench/build-pov-ray",
+            "trial": "build-pov-ray__mgCD3JL",
+            "finished_at": "2026-12-10T02:38:05.864654Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 24,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/build-pov-ray__mgCD3JL/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/build-pov-ray__mgCD3JL/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/circuit-fibsqrt",
+            "trial": "circuit-fibsqrt__dvtSbm3",
+            "finished_at": "2026-12-10T02:25:53.527387Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 42,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/circuit-fibsqrt__dvtSbm3/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/circuit-fibsqrt__dvtSbm3/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/distribution-search",
+            "trial": "distribution-search__yAP9dgg",
+            "finished_at": "2026-12-10T03:16:00.547061Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 29,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/distribution-search__yAP9dgg/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/distribution-search__yAP9dgg/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/make-mips-interpreter",
+            "trial": "make-mips-interpreter__ug6gvey",
+            "finished_at": "2026-12-10T02:02:43.704568Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 12,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/make-mips-interpreter__ug6gvey/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/make-mips-interpreter__ug6gvey/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/overfull-hbox",
+            "trial": "overfull-hbox__o7xY2WG",
+            "finished_at": "2026-12-10T02:47:51.751858Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 27,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/overfull-hbox__o7xY2WG/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/overfull-hbox__o7xY2WG/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/video-processing",
+            "trial": "video-processing__hfJbQBN",
+            "finished_at": "2026-12-10T02:56:34.893125Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": "error",
+            "steps": 26,
+            "diagnostics": [
+              "agent_execution_error"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/video-processing__hfJbQBN/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z/harbor/job/video-processing__hfJbQBN/agent/result.json"
+          }
+        ],
+        "recorded_trials": 6,
+        "graded": 6,
+        "passed": 0,
+        "diagnostic_counts": {
+          "agent_execution_error": 6
+        },
+        "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
+      },
+      "partial_summary": {
+        "partial": true,
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "task_ids": [
+          "terminal-bench/build-pov-ray",
+          "terminal-bench/circuit-fibsqrt",
+          "terminal-bench/distribution-search",
+          "terminal-bench/make-mips-interpreter",
+          "terminal-bench/overfull-hbox",
+          "terminal-bench/video-processing"
+        ],
+        "reason": "Time-capped selected cohort:6graded,1interrupted,5unstarted,0running. All6graded Qwen4tasks failed context checks; valid zero rewards remain failures. Upstream job n_running=1 is stale and overlaps the cancelled trial."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T04:14:01.212527+00:00",
+      "git_commit": "c3a70d5c9856e95da968b33242dd44ffe6bd771f",
+      "dirty": false,
+      "recipe_hash": "ebd95a786c8e0f140ffdcb8e90916339a9fa0e16ef529fcb4d7c1ce8e2766679",
+      "status": "interrupted",
+      "error": "diagnostic_restart_for_collector_fix",
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z",
+      "suite": "terminal-hour",
+      "engine": "harbor",
+      "model": {
+        "profile": "qwen35",
+        "provider": "qwen",
+        "model": "qwen3.5-9b"
+      },
+      "recipe": {
+        "suite": "terminal-hour",
+        "engine": "harbor",
+        "suite_version": "tb2.1-short6-v1",
+        "limit": 6,
+        "canonical": false,
+        "concurrency": 1,
+        "samples": 1,
+        "max_steps": 60,
+        "max_output_tokens": 2048,
+        "context_window_tokens": 32768,
+        "context_mode": "auto-clear",
+        "thinking": true,
+        "temperature": 0.6,
+        "seed": 0,
+        "task_names": [
+          "fix-git",
+          "raman-fitting",
+          "prove-plus-comm",
+          "constraints-scheduling",
+          "openssl-selfsigned-cert",
+          "cobol-modernization"
+        ],
+        "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+        "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+        "timeouts": {
+          "agent_seconds": 180,
+          "verifier_seconds": 120,
+          "environment_build_seconds": 180,
+          "agent_setup_seconds": 180,
+          "agent_setup_encoding": "Harbor AgentConfig.override_setup_timeout_sec in per-run config; task schema has no setup-timeout field."
+        },
+        "harbor_adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+        "scope": "custom six-task capped subset; not a full leaderboard score"
+      },
+      "response_model": "qwen3.5-9b",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 6
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/stderr.log",
+        "network-adapter.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/network-adapter.json",
+        "network-attachments.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/network-attachments.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n_completed_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 5,
+        "n_errored_trials": 1,
+        "n_cancelled_trials": 1,
+        "n_retries": 0,
+        "n_total_trials": 6,
+        "trials": [
+          {
+            "task": "terminal-bench/cobol-modernization",
+            "trial": "cobol-modernization__NFZvoTj",
+            "finished_at": "2026-12-10T04:18:36.359608Z",
+            "reward": null,
+            "reward_valid": false,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception",
+              "ungraded"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/harbor/job/cobol-modernization__NFZvoTj/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T041401Z/harbor/job/cobol-modernization__NFZvoTj/agent/result.json"
+          }
+        ],
+        "recorded_trials": 1,
+        "graded": 0,
+        "passed": 0,
+        "diagnostic_counts": {
+          "incomplete_agent_output": 1,
+          "harbor_exception": 1,
+          "ungraded": 1
+        },
+        "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T04:20:03.207020+00:00",
+      "git_commit": "08a588a9e9b2a56a428da2768039e82af5c782ad",
+      "dirty": false,
+      "recipe_hash": "ebd95a786c8e0f140ffdcb8e90916339a9fa0e16ef529fcb4d7c1ce8e2766679",
+      "status": "completed",
+      "duration_s": 1481.05,
+      "error": null,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z",
+      "suite": "terminal-hour",
+      "engine": "harbor",
+      "model": {
+        "profile": "qwen35",
+        "provider": "qwen",
+        "model": "qwen3.5-9b"
+      },
+      "recipe": {
+        "suite": "terminal-hour",
+        "engine": "harbor",
+        "suite_version": "tb2.1-short6-v1",
+        "limit": 6,
+        "canonical": false,
+        "concurrency": 1,
+        "samples": 1,
+        "max_steps": 60,
+        "max_output_tokens": 2048,
+        "context_window_tokens": 32768,
+        "context_mode": "auto-clear",
+        "thinking": true,
+        "temperature": 0.6,
+        "seed": 0,
+        "task_names": [
+          "fix-git",
+          "raman-fitting",
+          "prove-plus-comm",
+          "constraints-scheduling",
+          "openssl-selfsigned-cert",
+          "cobol-modernization"
+        ],
+        "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+        "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+        "timeouts": {
+          "agent_seconds": 180,
+          "verifier_seconds": 120,
+          "environment_build_seconds": 180,
+          "agent_setup_seconds": 180,
+          "agent_setup_encoding": "Harbor AgentConfig.override_setup_timeout_sec in per-run config; task schema has no setup-timeout field."
+        },
+        "harbor_adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+        "scope": "custom six-task capped subset; not a full leaderboard score"
+      },
+      "response_model": "qwen3.5-9b",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 0
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/stderr.log",
+        "network-adapter.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/network-adapter.json",
+        "network-attachments.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/network-attachments.jsonl"
+      },
+      "result_is_final": true,
+      "progress": {
+        "n_completed_trials": 6,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_errored_trials": 6,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "n_total_trials": 6,
+        "trials": [
+          {
+            "task": "terminal-bench/cobol-modernization",
+            "trial": "cobol-modernization__aqDnnxq",
+            "finished_at": "2026-12-10T04:24:18.159105Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/cobol-modernization__aqDnnxq/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/cobol-modernization__aqDnnxq/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/constraints-scheduling",
+            "trial": "constraints-scheduling__cboGKjS",
+            "finished_at": "2026-12-10T04:28:34.404536Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/constraints-scheduling__cboGKjS/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/constraints-scheduling__cboGKjS/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/fix-git",
+            "trial": "fix-git__NZXYHKC",
+            "finished_at": "2026-12-10T04:32:29.481615Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/fix-git__NZXYHKC/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/fix-git__NZXYHKC/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/openssl-selfsigned-cert",
+            "trial": "openssl-selfsigned-cert__JAKAifs",
+            "finished_at": "2026-12-10T04:36:41.446342Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/openssl-selfsigned-cert__JAKAifs/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/openssl-selfsigned-cert__JAKAifs/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/prove-plus-comm",
+            "trial": "prove-plus-comm__oiQjeZm",
+            "finished_at": "2026-12-10T04:40:46.014393Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/prove-plus-comm__oiQjeZm/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/prove-plus-comm__oiQjeZm/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/raman-fitting",
+            "trial": "raman-fitting__uo7SE75",
+            "finished_at": "2026-12-10T04:44:40.974264Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/raman-fitting__uo7SE75/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z/harbor/job/raman-fitting__uo7SE75/agent/result.json"
+          }
+        ],
+        "recorded_trials": 6,
+        "graded": 6,
+        "passed": 0,
+        "diagnostic_counts": {
+          "incomplete_agent_output": 6,
+          "harbor_exception": 6
+        },
+        "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T04:14:01.212527+00:00",
+      "git_commit": "c3a70d5c9856e95da968b33242dd44ffe6bd771f",
+      "dirty": false,
+      "recipe_hash": "ebd95a786c8e0f140ffdcb8e90916339a9fa0e16ef529fcb4d7c1ce8e2766679",
+      "status": "interrupted",
+      "error": "diagnostic_restart_for_collector_fix",
+      "diagnostic_only": true,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z",
+      "suite": "terminal-hour",
+      "engine": "harbor",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "terminal-hour",
+        "engine": "harbor",
+        "suite_version": "tb2.1-short6-v1",
+        "limit": 6,
+        "canonical": false,
+        "concurrency": 1,
+        "samples": 1,
+        "max_steps": 60,
+        "max_output_tokens": 2048,
+        "context_window_tokens": 32768,
+        "context_mode": "auto-clear",
+        "thinking": true,
+        "temperature": 0.6,
+        "seed": 0,
+        "task_names": [
+          "fix-git",
+          "raman-fitting",
+          "prove-plus-comm",
+          "constraints-scheduling",
+          "openssl-selfsigned-cert",
+          "cobol-modernization"
+        ],
+        "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+        "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+        "timeouts": {
+          "agent_seconds": 180,
+          "verifier_seconds": 120,
+          "environment_build_seconds": 180,
+          "agent_setup_seconds": 180,
+          "agent_setup_encoding": "Harbor AgentConfig.override_setup_timeout_sec in per-run config; task schema has no setup-timeout field."
+        },
+        "harbor_adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+        "scope": "custom six-task capped subset; not a full leaderboard score"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 0,
+        "pass@1": 0.0,
+        "ungraded": 6
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/stderr.log",
+        "network-adapter.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/network-adapter.json",
+        "network-attachments.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/network-attachments.jsonl"
+      },
+      "result_is_final": false,
+      "progress": {
+        "n_completed_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 5,
+        "n_errored_trials": 1,
+        "n_cancelled_trials": 1,
+        "n_retries": 0,
+        "n_total_trials": 6,
+        "trials": [
+          {
+            "task": "terminal-bench/cobol-modernization",
+            "trial": "cobol-modernization__W3HuXXT",
+            "finished_at": "2026-12-10T04:18:48.428689Z",
+            "reward": null,
+            "reward_valid": false,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception",
+              "ungraded"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/harbor/job/cobol-modernization__W3HuXXT/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T041401Z/harbor/job/cobol-modernization__W3HuXXT/agent/result.json"
+          }
+        ],
+        "recorded_trials": 1,
+        "graded": 0,
+        "passed": 0,
+        "diagnostic_counts": {
+          "incomplete_agent_output": 1,
+          "harbor_exception": 1,
+          "ungraded": 1
+        },
+        "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
+      }
+    },
+    {
+      "created_utc": "2026-12-10T04:20:03.207020+00:00",
+      "git_commit": "08a588a9e9b2a56a428da2768039e82af5c782ad",
+      "dirty": false,
+      "recipe_hash": "ebd95a786c8e0f140ffdcb8e90916339a9fa0e16ef529fcb4d7c1ce8e2766679",
+      "status": "completed",
+      "duration_s": 1481.14,
+      "error": null,
+      "run_id": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z",
+      "suite": "terminal-hour",
+      "engine": "harbor",
+      "model": {
+        "profile": "qwen4",
+        "provider": "qwen",
+        "model": "qwen4"
+      },
+      "recipe": {
+        "suite": "terminal-hour",
+        "engine": "harbor",
+        "suite_version": "tb2.1-short6-v1",
+        "limit": 6,
+        "canonical": false,
+        "concurrency": 1,
+        "samples": 1,
+        "max_steps": 60,
+        "max_output_tokens": 2048,
+        "context_window_tokens": 32768,
+        "context_mode": "auto-clear",
+        "thinking": true,
+        "temperature": 0.6,
+        "seed": 0,
+        "task_names": [
+          "fix-git",
+          "raman-fitting",
+          "prove-plus-comm",
+          "constraints-scheduling",
+          "openssl-selfsigned-cert",
+          "cobol-modernization"
+        ],
+        "subset_sha256": "337e65f05f824c96aa1bb38326e868758cbb09504f1e4ec26eb9f878f3454f2b",
+        "upstream_commit": "12b7565679ce5006230b820666353673a133db93",
+        "timeouts": {
+          "agent_seconds": 180,
+          "verifier_seconds": 120,
+          "environment_build_seconds": 180,
+          "agent_setup_seconds": 180,
+          "agent_setup_encoding": "Harbor AgentConfig.override_setup_timeout_sec in per-run config; task schema has no setup-timeout field."
+        },
+        "harbor_adapter_sha256": "828c0cafc25751d477d8357380862ba6bf0cce85766ca6c32d9d1ae7f85aa9e9",
+        "scope": "custom six-task capped subset; not a full leaderboard score"
+      },
+      "response_model": "qwen4-35b-a3b-q4_k_m",
+      "measurement_kind": "smoke_subset",
+      "summary": {
+        "n": 6,
+        "passed": 4,
+        "pass@1": 0.6666666666666666,
+        "ungraded": 0
+      },
+      "artifacts": {
+        "directory": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z",
+        "manifest": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/manifest.json",
+        "summary.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/summary.json",
+        "stderr.log": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/stderr.log",
+        "network-adapter.json": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/network-adapter.json",
+        "network-attachments.jsonl": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/network-attachments.jsonl"
+      },
+      "result_is_final": true,
+      "progress": {
+        "n_completed_trials": 6,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_errored_trials": 3,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "n_total_trials": 6,
+        "trials": [
+          {
+            "task": "terminal-bench/cobol-modernization",
+            "trial": "cobol-modernization__FUWWUHe",
+            "finished_at": "2026-12-10T04:24:13.309511Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/cobol-modernization__FUWWUHe/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/constraints-scheduling",
+            "trial": "constraints-scheduling__LfwCznf",
+            "finished_at": "2026-12-10T04:28:43.625614Z",
+            "reward": 1.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/constraints-scheduling__LfwCznf/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/constraints-scheduling__LfwCznf/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/fix-git",
+            "trial": "fix-git__JTD6YAk",
+            "finished_at": "2026-12-10T04:30:13.346596Z",
+            "reward": 1.0,
+            "reward_valid": true,
+            "stop_reason": "done",
+            "steps": 9,
+            "diagnostics": [],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/fix-git__JTD6YAk/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/fix-git__JTD6YAk/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/openssl-selfsigned-cert",
+            "trial": "openssl-selfsigned-cert__328vpD9",
+            "finished_at": "2026-12-10T04:32:26.763747Z",
+            "reward": 1.0,
+            "reward_valid": true,
+            "stop_reason": "done",
+            "steps": 10,
+            "diagnostics": [],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/openssl-selfsigned-cert__328vpD9/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/openssl-selfsigned-cert__328vpD9/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/prove-plus-comm",
+            "trial": "prove-plus-comm__sQbibjz",
+            "finished_at": "2026-12-10T04:34:03.103894Z",
+            "reward": 1.0,
+            "reward_valid": true,
+            "stop_reason": "done",
+            "steps": 8,
+            "diagnostics": [],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/prove-plus-comm__sQbibjz/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/prove-plus-comm__sQbibjz/agent/result.json"
+          },
+          {
+            "task": "terminal-bench/raman-fitting",
+            "trial": "raman-fitting__S5ferir",
+            "finished_at": "2026-12-10T04:37:57.767989Z",
+            "reward": 0.0,
+            "reward_valid": true,
+            "stop_reason": null,
+            "steps": null,
+            "diagnostics": [
+              "incomplete_agent_output",
+              "harbor_exception"
+            ],
+            "result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/result.json",
+            "agent_result_path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z/harbor/job/raman-fitting__S5ferir/agent/result.json"
+          }
+        ],
+        "recorded_trials": 6,
+        "graded": 6,
+        "passed": 4,
+        "diagnostic_counts": {
+          "incomplete_agent_output": 3,
+          "harbor_exception": 3
         },
         "denominator_policy": "Valid zero rewards remain failures, including agent execution/context errors. No post-hoc exclusions."
       }
@@ -2310,11 +4053,12 @@
   ],
   "campaigns": [
     {
-      "status": "running",
-      "updated_utc": "2026-12-10T01:36:46.012329+00:00",
+      "status": "paused_by_user",
+      "updated_utc": "2026-12-10T01:47:22.222058+00:00",
       "revision": "a2975d390a0c58836baba7137cc19263d9053a73",
       "model": "qwen35",
       "requested_model": "qwen3.5-9b",
+      "reason": "User paused long-running Qwen 3.5 suites; preserve partial results. Do not automatically resume this model campaign.",
       "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/campaign.json",
       "suites": [
         {
@@ -2334,8 +4078,8 @@
         },
         {
           "suite": "realworldqa",
-          "status": "running",
-          "current_run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z"
+          "status": "interrupted",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z"
         },
         {
           "suite": "mbpp",
@@ -2453,22 +4197,94 @@
       ]
     },
     {
-      "status": "running",
-      "updated_utc": "2026-12-10T01:36:44.815459+00:00",
+      "status": "paused_by_user",
+      "updated_utc": "2026-12-10T01:47:22.223404+00:00",
       "revision": "a2975d390a0c58836baba7137cc19263d9053a73",
       "model": "qwen35",
       "requested_model": "qwen3.5-9b",
+      "reason": "User paused long-running Qwen 3.5 suites; preserve partial results. Do not automatically resume this model campaign.",
       "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/campaign.json",
       "suites": [
         {
           "suite": "terminal-bench-2",
-          "status": "running",
-          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/checkout/evals/runs/terminal-bench-2/qwen35/20261210T002155709778Z",
-          "current_run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/checkout/evals/runs/terminal-bench-2/qwen35/20261210T003213535715Z"
+          "status": "interrupted",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/checkout/evals/runs/terminal-bench-2/qwen35/20261210T003213535715Z"
         },
         {
           "suite": "bigcodebench-hard",
           "status": "queued"
+        }
+      ]
+    },
+    {
+      "status": "stopped_at_deadline",
+      "updated_utc": "2026-12-10T03:32:41.136975+00:00",
+      "revision": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "model": "qwen4",
+      "requested_model": "qwen4",
+      "reason": "Requested bounded run reached03:19UTC deadline. Results preserved; no automatic restart.",
+      "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/campaign.json",
+      "suites": [
+        {
+          "suite": "agent-smoke",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/agent-smoke/qwen4/20261210T015826145141Z"
+        },
+        {
+          "suite": "webqa",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z"
+        },
+        {
+          "suite": "humaneval",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z"
+        },
+        {
+          "suite": "realworldqa",
+          "status": "interrupted",
+          "run_dir": "evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z"
+        }
+      ]
+    },
+    {
+      "status": "stopped_at_deadline",
+      "updated_utc": "2026-12-10T03:32:41.137787+00:00",
+      "revision": "a2975d390a0c58836baba7137cc19263d9053a73",
+      "model": "qwen4",
+      "requested_model": "qwen4",
+      "reason": "Requested bounded run reached03:19UTC deadline. Results preserved; no automatic restart.",
+      "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/campaign.json",
+      "suites": [
+        {
+          "suite": "terminal-bench-2",
+          "status": "interrupted",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/checkout/evals/runs/terminal-bench-2/qwen4/20261210T015826660498Z"
+        }
+      ]
+    },
+    {
+      "status": "completed",
+      "updated_utc": "2026-12-10T04:44:44.343102+00:00",
+      "revision": "08a588a9e9b2a56a428da2768039e82af5c782ad",
+      "models": [
+        "qwen35",
+        "qwen4"
+      ],
+      "reason": null,
+      "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/campaign.json",
+      "suites": [
+        {
+          "suite": "terminal-hour",
+          "model": "qwen35",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen35/20261210T042003Z"
+        },
+        {
+          "suite": "terminal-hour",
+          "model": "qwen4",
+          "status": "completed",
+          "run_dir": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/checkout/evals/runs/terminal-hour/qwen4/20261210T042003Z"
         }
       ]
     }
@@ -2477,14 +4293,10 @@
     {
       "path": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/handoff-status.json",
       "state": {
-        "status": "waiting_for_realworldqa",
-        "checked_utc": "2026-12-10T01:36:46.384601+00:00",
-        "watch": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/manifest.json",
-        "next_suite": "webqa",
-        "delegated": [
-          "terminal-bench-2",
-          "bigcodebench-hard"
-        ]
+        "status": "cancelled_by_user_pause",
+        "updated_utc": "2026-12-10T01:47:22.220621+00:00",
+        "reason": "Qwen 3.5 queues paused; pending WebQA rerun and handoff cancelled.",
+        "checkpoint": "/home/mdeng/Documents/agent-loop/evals/runs/checkpoints/user-pause-20261210T014505Z"
       }
     }
   ],
