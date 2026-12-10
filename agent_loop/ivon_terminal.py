@@ -21,7 +21,10 @@ def run(runtime, prompt, args, emit=None):
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
     runtime.in_turn = True
     try:
-        return agent_loop(prompt, runtime, history=history, tools=[t for t in BUILTIN_TOOLS if t != "mount_volume"],
+        native_tools = getattr(runtime, "project_tools", None)
+        return agent_loop(prompt, runtime, history=history,
+                          tools=None if native_tools is not None else [t for t in BUILTIN_TOOLS if t != "mount_volume"],
+                          builtins=native_tools is None, extra_tools=native_tools or (),
                           system_prompt=SYSTEM_PROMPT + "\nYou are Ivon, a terminal coding agent. "
                           f"Your working directory is {runtime.cwd}. Relative paths and shell commands start there.",
                           verbose=False, max_steps=args.max_steps, nudge_steps=nudge,
@@ -40,7 +43,7 @@ def apply_settings(settings):
 
 
 def print_run(runtime, args):
-    prompt = sys.stdin.read()
+    prompt = args.prompt if getattr(args, "prompt", None) is not None else sys.stdin.read()
     if not prompt.strip():
         raise ValueError("empty prompt")
     runtime.conversation["interactive"] = False
@@ -70,6 +73,8 @@ def terminal(runtime, args):
     history = runtime.conversation.get("messages", [])
     scope = "Trusted folder" if runtime.cwd != runtime.root else "Isolated container"
     location = os.getenv("IVON_PROJECT_NAME") or "/work"
+    if hasattr(runtime, "project_tools"):
+        scope, location = "Trusted folder", str(runtime.cwd)
     keys = KeyBindings()
     transcript = TextArea(read_only=True, focusable=False, wrap_lines=True)
     composer = TextArea(prompt="› ", multiline=True, height=Dimension(min=1, max=4, preferred=2), wrap_lines=True, style="class:composer")

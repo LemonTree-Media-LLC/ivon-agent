@@ -28,7 +28,8 @@ import re
 import ctypes
 from contextlib import contextmanager
 from functools import wraps
-import pwd
+if os.name == "posix":
+	import pwd
 import shutil
 import signal
 import selectors
@@ -122,7 +123,7 @@ class DockerRuntime:
 		self._env_allowlist = tuple(env_allowlist)
 		# On a host with AGENT_UNSAFE_HOST there is no such user and no privilege to drop.
 		try:
-			self._sandbox: pwd.struct_passwd | None = pwd.getpwnam(SANDBOX_USER)
+			self._sandbox: pwd.struct_passwd | None = pwd.getpwnam(SANDBOX_USER) if os.name == "posix" else None
 		except KeyError:
 			self._sandbox = None
 
@@ -294,6 +295,7 @@ class DockerRuntime:
 			command,
 			shell=True,
 			cwd=workdir,
+			stdin=subprocess.DEVNULL,
 			stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE,
 			env=self._env(env),

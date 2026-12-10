@@ -4,10 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ivon-agent"
-version = "0.1.0"
-description = "A terminal coding agent with folder-scoped Docker sessions"
+version = "0.2.0"
+description = "A terminal coding agent with native project sandboxes"
 readme = "README.md"
 requires-python = ">=3.10"
+dependencies = [
+    "openai>=1.0.0", "anthropic==2.12.0", "python-dotenv>=1.0.0",
+    "Pillow>=11.3.0", "pillow-heif>=1.0.0", "rawpy>=0.25.0", "pypdfium2>=4.30.0",
+    "prompt-toolkit>=3.0.48,<4", "openai-codex-cli-bin==0.175.0",
+]
 classifiers = [
     "Environment :: Console",
     "Operating System :: POSIX",
@@ -15,27 +20,13 @@ classifiers = [
 ]
 
 [project.urls]
-Source = "https://github.com/wyddiecurlin/agent-loop"
+Source = "https://github.com/LemonTree-Media-LLC/ivon-agent"
 
 [project.scripts]
 ivon = "ivon.cli:main"
 
-[tool.hatch.build]
-only-include = ["ivon", "agent_loop", "launcher", "Dockerfile", "requirements.txt", "run.sh", ".dockerignore", "voice/__init__.py"]
-
 [tool.hatch.build.targets.sdist]
-include = ["README.md", "pyproject.toml"]
+include = ["ivon", "agent_loop", "pyproject.toml", "README.md"]
 
 [tool.hatch.build.targets.wheel]
-only-include = ["ivon", "agent_loop", "launcher", "voice/__init__.py"]
-
-[tool.hatch.build.targets.wheel.sources]
-"agent_loop" = "ivon/bundle/agent_loop"
-"launcher" = "ivon/bundle/launcher"
-"voice" = "ivon/bundle/voice"
-
-[tool.hatch.build.targets.wheel.force-include]
-"Dockerfile" = "ivon/bundle/Dockerfile"
-"requirements.txt" = "ivon/bundle/requirements.txt"
-"run.sh" = "ivon/bundle/run.sh"
-".dockerignore" = "ivon/bundle/.dockerignore"
+packages = ["ivon", "agent_loop"]

@@ -44,18 +44,14 @@ class IvonCliTests(unittest.TestCase):
     def test_saved_settings_and_piped_headless_run(self):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["config", "--provider", "qwen", "--model", "test-model"]), 0)
-        with patch("ivon.cli.shutil.which", return_value="/usr/bin/docker"), \
-             patch("sys.stdin", io.StringIO("inspect\n")), patch("ivon.cli.subprocess.run") as run:
-            run.return_value.returncode = 7
-            self.assertEqual(main(["-p", "--output-format", "json", "--max-steps", "4"]), 7)
-        command = run.call_args.args[0]
-        options = run.call_args.kwargs
-        self.assertEqual(options["input"], "inspect\n")
-        self.assertIn("--ivon", command)
-        self.assertNotIn("--local", command)
-        self.assertEqual(options["env"]["AGENT_SESSION"], "0")
-        self.assertNotIn("IVON_PROJECT", options["env"])
-        self.assertEqual(options["env"].get("MODEL"), os.environ.get("MODEL", "test-model"))
+        with patch("sys.stdin", io.StringIO("inspect\n")), self.assertRaises(SystemExit) as error:
+            main(["-p", "--output-format", "json", "--max-steps", "4"])
+        self.assertEqual(error.exception.code, 2)
+        with patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", return_value=7) as run:
+            with patch("sys.stdin", io.StringIO("inspect\n")):
+                self.assertEqual(main(["-p", "--output-format", "json", "--max-steps", "4"]), 7)
+        args = run.call_args.args[1]
+        self.assertEqual((args.prompt, args.output_format, args.max_steps), ("inspect\n", "json", 4))
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(["config"]), 0)
         self.assertEqual(json.loads(output.getvalue()), {"PROVIDER": "qwen", "MODEL": "test-model"})

@@ -6,8 +6,6 @@ import json
 from importlib.metadata import version
 import os
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -19,7 +17,7 @@ def config_dir() -> Path:
 
 def write_config(path: Path, value: str) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as temp:
         temp.write(value)
     os.replace(temp.name, path)
 
@@ -34,14 +32,14 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
     record = project_record(folder)
     if not reconsider:
         try:
-            return record.read_text() == "trusted\n"
+            return record.read_text(encoding="utf-8") == "trusted\n"
         except FileNotFoundError:
             pass
     if not ask:
         return False
     print(f"\nTrust this folder?\n  {str(folder)!r}\n\n"
-          "Trust gives Ivon read/write access to this folder and saves the session.\n"
-          "Choose no for a disposable container with an empty workspace.", file=sys.stderr)
+          "Trust lets Ivon run commands and edit files in this folder.\n"
+          "Choose no to quit.", file=sys.stderr)
     while True:
         print("Trust folder? [y/N] ", end="", file=sys.stderr, flush=True)
         answer = sys.stdin.readline().strip().lower()
@@ -53,6 +51,10 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["runner"]:
+        from agent_loop.embed import cli
+        return cli(argv[1:])
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config"], nargs="?", help="revisit folder trust or configure model defaults")
     parser.add_argument("-p", "--print", dest="prompt", nargs="?", const="", metavar="PROMPT",
@@ -63,12 +65,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nudge-steps", type=int)
     parser.add_argument("--provider", choices=["openai", "anthropic", "qwen", "fireworks", "together"])
     parser.add_argument("--model", help="model ID or catalog alias")
-    parser.add_argument("--qwen-base-url", help="self-hosted Qwen API URL reachable from Docker")
+    parser.add_argument("--qwen-base-url", help="self-hosted Qwen API URL reachable from this machine")
     parser.add_argument("--version", action="version", version="%(prog)s " + version("ivon-agent"))
     args = parser.parse_args(argv)
     defaults_file = config_dir() / "settings.json"
     try:
-        defaults = json.loads(defaults_file.read_text()) if defaults_file.is_file() else {}
+        defaults = json.loads(defaults_file.read_text(encoding="utf-8")) if defaults_file.is_file() else {}
         if not isinstance(defaults, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
                                                   for k, v in defaults.items()):
             raise ValueError("invalid Ivon settings")
@@ -108,41 +110,26 @@ def main(argv: list[str] | None = None) -> int:
         folder = Path.cwd().resolve()
         trusted = choose_workspace(folder, ask=terminal and not headless, reconsider=bool(args.command))
         if args.command:
-            print("Trusted project." if trusted else "Isolated workspace.")
+            print("Trusted project." if trusted else "Folder is untrusted.")
             return 0
-        if args.resume and not trusted:
-            parser.error("resume requires a trusted folder; use ivon trust")
-        if not shutil.which("docker"):
-            parser.error("install and start Docker to run Ivon")
-        bundle = Path(__file__).resolve().parent / "bundle"
-        root = bundle if bundle.is_dir() else bundle.parent.parent
+        if not trusted:
+            if terminal and not headless:
+                print("Folder is untrusted. Use ivon trust to revisit this choice.", file=sys.stderr)
+                return 0
+            parser.error("this folder is untrusted; run ivon trust in the project first")
+        if env_file := os.environ.get("IVON_ENV_FILE"):
+            from dotenv import dotenv_values
+            for name, value in dotenv_values(env_file).items():
+                if value is not None:
+                    os.environ.setdefault(name, value)
         active_provider = overrides.get("PROVIDER") or os.environ.get("PROVIDER") or defaults.get("PROVIDER")
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
-        env = {**defaults, **os.environ, **overrides, "AGENT_SESSION": "1" if trusted else "0",
-               "AGENT_TARGET": "dev", "AGENT_ENV_FILE": os.environ.get("IVON_ENV_FILE", "/dev/null"),
-               "AGENT_IMAGE": "ivon:runtime"}
-        # Use the application's shipped entry point for both workspace modes.
-        env.pop("AGENT_ENTRYPOINT", None)
-        env.pop("AGENT_GRANT_FILE", None)
-        env.pop("AGENT_CREDENTIAL_URL", None)
-        env.pop("IVON_PROJECT", None)
-        command = ["bash", str(root / "run.sh")]
-        if trusted:
-            env["IVON_PROJECT"] = str(folder)
-            command += ["--local"]
-            if args.resume:
-                command += ["--resume", args.resume]
-            command += ["--"]
-        command += ["--ivon", "--ivon-version", version("ivon-agent"), "--max-steps", str(args.max_steps)]
-        if args.nudge_steps is not None:
-            command += ["--nudge-steps", str(args.nudge_steps)]
-        if headless:
-            if not trusted:
-                print("Ivon · isolated workspace (/work)", file=sys.stderr)
-            command += ["--output-format", args.output_format, "--print"]
-            return subprocess.run(command, input=args.prompt, text=True, env=env).returncode
-        return subprocess.call(command, env=env)
+        for key, value in defaults.items():
+            os.environ.setdefault(key, value)
+        os.environ.update(overrides)
+        from .native import run
+        return run(folder, args)
     except (OSError, ValueError) as error:
         print(f"ivon: {error}", file=sys.stderr)
         return 1
