@@ -18,6 +18,10 @@ must supply a container-reachable endpoint exposing chat, models and tokenize.
 Use `--check-only` to validate without starting scored conversations. Commit
 tested changes before running: the runner requires a clean revision.
 
+To include setup and preflight in an absolute budget, add a future UTC deadline,
+for example `--deadline-utc 2026-12-10T06:40:01Z`. The controller stops both
+lanes at that deadline and starts no further containers.
+
 Everything runs through the existing `run.sh` containers. Setup installs the
 pinned upstream `uv.lock` in an isolated environment inside each container.
 Production services remain online; active GPU qualification/cutover jobs block
@@ -51,6 +55,27 @@ launch. Qwen API and OpenAI simulator credentials come from Doppler.
   requirements do not create extra judge calls. Semantic judge remains gpt-5.5;
   the pinned optional NL judge remains gpt-5.4-mini-2026-03-17.
 
+## Interruption and recovery
+
+SIGINT, SIGTERM and controller timeouts preserve completed grades and partial
+summaries, mark unfinished lanes interrupted, and stop only owned containers.
+Each precheck/lane has a unique image tag. Exact IDs and their inspected original
+`Config.Image` are persisted in `container-ownership-*.json`; manifests and
+campaign state record the ledger path. Unfinished tasks remain in the six-task
+end-to-end denominator.
+
+SIGKILL or host failure bypasses controller cleanup. For recovery, read the
+ledger, inspect each recorded ID, and stop a surviving container only if its
+original image exactly equals that job's recorded image tag:
+
+```bash
+docker inspect --format '{{.Id}} {{.Config.Image}} {{.State.Running}}' CONTAINER_ID
+docker stop --time 2 CONTAINER_ID
+```
+
+An image-ID or ancestor match alone does not establish ownership because
+unrelated tags can share an image. Cleanup failures remain explicit in the ledger.
+
 ## Saved results
 
 `evals/runs/tau-hour/MODEL/STAMP/` holds manifests, exact recipes, incremental
@@ -70,4 +95,4 @@ with Claude Code or Codex products requires separate matched runs of those
 agents, and comparing frontier models requires the same task IDs and protocol.
 
 Tests: `AGENT_TARGET=test AGENT_ENTRYPOINT=python AGENT_ENV_FILE=/dev/null ./run.sh
--m evals.tau.bootstrap unittest tests.test_tau_adapter -v` (one shell line).
+-m evals.tau.bootstrap unittest tests.test_tau_adapter tests.test_tau_hour -v` (one shell line).
