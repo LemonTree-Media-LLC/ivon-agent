@@ -13,6 +13,7 @@ import json
 import re
 import sys
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime
 from dataclasses import asdict, dataclass
 from typing import Callable, Iterable, Literal
@@ -379,13 +380,17 @@ def agent_loop(
 		try:
 			if runtime is not None and runtime.credentials:
 				managed_provider = make_provider(credential=runtime.credentials.credential)
+			# A compacted request is a view of the transcript. Only auto-clear edits the transcript.
+			compacting = context_budget is not None and context_budget.mode == "compaction"
+			request_messages = deepcopy(messages) if compacting else messages
 			if context_budget is not None:
-				if context_budget.prepare(messages, schema, current_start, max_output_tokens):
+				changed = context_budget.prepare(request_messages, schema, current_start, max_output_tokens)
+				if changed and not compacting:
 					current_start = 1
 					history_cleared = True
 			turn = generate(
 				**({"provider": managed_provider} if managed_provider else {}),
-				messages=messages,
+				messages=request_messages,
 				tools=schema,
 				tool_choice="required",
 				stream=True,
@@ -395,7 +400,7 @@ def agent_loop(
 				**({"thinking": thinking} if thinking is not None else {}),
 			)
 			if context_budget is not None:
-				context_budget.observe(messages, schema, turn.usage)
+				context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
 			log(f"[ERROR] generate failed at step {step}: {type(exc).__name__}: {exc}")
 			return finish_run("error", step - 1, f"{type(exc).__name__}: {exc}")
