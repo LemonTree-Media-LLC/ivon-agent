@@ -5,6 +5,8 @@ It refreshes every 60 seconds. Check `generated_utc` and `collection_errors` bef
 
 For an agent with only repository access, the [December 10 snapshot](results-snapshot-2026-12-10.json) contains the recorded results and artifact locations as of its `generated_utc`. It is a dated snapshot; active run progress comes from the live server index.
 
+The bounded Qwen 4 run has stopped. Read the [initial paired comparison](qwen4-initial-comparison-2026-12-10.md) and its linked JSON for the full HumanEval result, matched image subset, WebQA metrics and terminal context-failure audit.
+
 - `index.json`: all discovered current/previous runs, exact model identity, code revision, recipes, final summaries, partial progress, diagnostics, campaign queues, legacy results and published frontier references.
 - `runs.jsonl`: one record per run for programmatic filtering.
 - `README.md`: compact human-readable status table.

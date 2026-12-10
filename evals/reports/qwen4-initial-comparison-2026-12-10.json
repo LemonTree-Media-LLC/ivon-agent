@@ -1,0 +1,1447 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-12-10T03:34:09.356200+00:00",
+  "run_status": "Both Qwen 4 benchmark services stopped at the 03:19 UTC deadline; no benchmark containers are running.",
+  "models": {
+    "baseline": "qwen3.5-9b original GPU serving configuration",
+    "candidate": "qwen4-35b-a3b-q4_k_m via literal qwen4 selector"
+  },
+  "source_runs": {
+    "human35": "/home/mdeng/Documents/agent-loop/evals/runs/humaneval/qwen35/20261209T225541263377Z",
+    "human4": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/humaneval/qwen4/20261210T020702083722Z",
+    "image35": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z",
+    "image4": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z",
+    "web35": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/webqa/qwen35/20261209T234843629345Z",
+    "web4": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/webqa/qwen4/20261210T015931574570Z"
+  },
+  "source_manifest_sha256": {
+    "human35": "c01d6993b7b193036f4c8a3df8acba6d5e1fb8fe3fc394f149749f970fba8891",
+    "human4": "6566d4db74b7115852b049f791cab7a5a7d4a3c7e04229328b5dff42c53f9769",
+    "image35": "1ddc784bb52440e87137419f83795346eb9af54019efb72ca14cd635c8949e71",
+    "image4": "1c2c00d8f04ee498dfde22c7481b9c937f324d9bf623573d3affa29a197d3859",
+    "web35": "be66ac2077a238b03185314a0a5ccd761a090ee29cfbb9d39016a69ed2a723ba",
+    "web4": "24b2f8c6ebdf2fc152b70d8bbaff1f1475a78b030488b11a8d84a24a30249afd"
+  },
+  "humaneval": {
+    "scope": "Full 164-task suite",
+    "standard_comparator": {
+      "models": [
+        "qwen3.5-9b",
+        "qwen4"
+      ],
+      "matched": true,
+      "differences": [],
+      "results": [
+        {
+          "n": 164,
+          "passed": 153,
+          "pass@1": 0.9329,
+          "duration_s": 3131.0,
+          "usage": {
+            "input_tokens": 1203165,
+            "cached_input_tokens": 0,
+            "output_tokens": 247875,
+            "reasoning_tokens": 172856,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          }
+        },
+        {
+          "n": 164,
+          "passed": 161,
+          "pass@1": 0.9817,
+          "duration_s": 3541.5,
+          "usage": {
+            "input_tokens": 1239778,
+            "cached_input_tokens": 0,
+            "output_tokens": 134564,
+            "reasoning_tokens": 54088,
+            "cost_usd": 0.0,
+            "fallback_calls": 0
+          }
+        }
+      ],
+      "delta_percentage_points": 4.88,
+      "published_context": [],
+      "official_leaderboard": "https://evalplus.github.io/leaderboard.html"
+    },
+    "paired_tasks": [
+      {
+        "task_id": "HumanEval/0",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/1",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/10",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/100",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/101",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/102",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/103",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/104",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/105",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/106",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/107",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/108",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/109",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/11",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/110",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/111",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/112",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/113",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/114",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/115",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/116",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/117",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/118",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/119",
+        "qwen35_passed": true,
+        "qwen4_passed": false
+      },
+      {
+        "task_id": "HumanEval/12",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/120",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/121",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/122",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/123",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/124",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/125",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/126",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/127",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/128",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/129",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/13",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/130",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/131",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/132",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/133",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/134",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/135",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/136",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/137",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/138",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/139",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/14",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/140",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/141",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/142",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/143",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/144",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/145",
+        "qwen35_passed": false,
+        "qwen4_passed": false
+      },
+      {
+        "task_id": "HumanEval/146",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/147",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/148",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/149",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/15",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/150",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/151",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/152",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/153",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/154",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/155",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/156",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/157",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/158",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/159",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/16",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/160",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/161",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/162",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/163",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/17",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/18",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/19",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/2",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/20",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/21",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/22",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/23",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/24",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/25",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/26",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/27",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/28",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/29",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/3",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/30",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/31",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/32",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/33",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/34",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/35",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/36",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/37",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/38",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/39",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/4",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/40",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/41",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/42",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/43",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/44",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/45",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/46",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/47",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/48",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/49",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/5",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/50",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/51",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/52",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/53",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/54",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/55",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/56",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/57",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/58",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/59",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/6",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/60",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/61",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/62",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/63",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/64",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/65",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/66",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/67",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/68",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/69",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/7",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/70",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/71",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/72",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/73",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/74",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/75",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/76",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/77",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/78",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/79",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/8",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/80",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/81",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/82",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/83",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/84",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/85",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/86",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/87",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/88",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/89",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/9",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/90",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/91",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/92",
+        "qwen35_passed": true,
+        "qwen4_passed": false
+      },
+      {
+        "task_id": "HumanEval/93",
+        "qwen35_passed": false,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/94",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/95",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/96",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/97",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/98",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      },
+      {
+        "task_id": "HumanEval/99",
+        "qwen35_passed": true,
+        "qwen4_passed": true
+      }
+    ],
+    "improved": [
+      "HumanEval/10",
+      "HumanEval/120",
+      "HumanEval/122",
+      "HumanEval/132",
+      "HumanEval/160",
+      "HumanEval/74",
+      "HumanEval/83",
+      "HumanEval/86",
+      "HumanEval/91",
+      "HumanEval/93"
+    ],
+    "regressed": [
+      "HumanEval/119",
+      "HumanEval/92"
+    ]
+  },
+  "realworldqa": {
+    "scope": "Paired partial 60-image cohort, not the full 765-question benchmark",
+    "n": 60,
+    "qwen35_correct": 43.0,
+    "qwen4_correct": 52.0,
+    "ignored_input_fields": [
+      "random message id"
+    ],
+    "same_question_image_bytes_targets": true,
+    "recipe_difference": "Only the requested limit differs: original Qwen 3.5 full run versus Qwen 4 limit 64; compare verified common completed samples only.",
+    "review_paths": {
+      "image35": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-full-20261209/checkout/evals/runs/realworldqa/qwen35/20261209T235213752281Z/evalscope/20261209_235215/reviews/qwen3.5-9b/real_world_qa_default.jsonl.rerun-4c5c2df86caa4b81a669ad463ef70062",
+      "image4": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-core-bounded-20261210/checkout/evals/runs/realworldqa/qwen4/20261210T030614397425Z/evalscope/20261210_030618/reviews/qwen4/real_world_qa_default.jsonl.rerun-2376194fc0484f449c1fbb58afbb090b"
+    },
+    "pairs": [
+      {
+        "sample_id": 0,
+        "input_sha256": "25cfe81763757f60b4b38b97329d1522572fa1e9983db35d2df4b172c8397f18",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 1,
+        "input_sha256": "d4178eb680a8732b6e2b9ccf312513c703a3db6af9e0b30d6fa8f267c0dbe435",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 2,
+        "input_sha256": "ba41f1c21585504995b8e4c07fa2b3f692dd4ced6f148f205cce1f5be9308cf8",
+        "target_sha256": "a37bbbb0764cc5bf8d8c251cb1c95e3d2e142934792916ccb362ceb5902d9f0b",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 3,
+        "input_sha256": "720372abc58e549a2eea1dd839a583dcb522594be1626f12252ae6028d668944",
+        "target_sha256": "1503989536d4c8491ea5850dd1a721d9c6be9f900c418e27670e418377aaa784",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 4,
+        "input_sha256": "9e39629f2a81a8239f126212116a6219191452f9bcb059a22d2d3b0d5aaca8e3",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 5,
+        "input_sha256": "daef7608f411a728b71b17abae310d8fe8345105d790b91ae9efac7067d32f1f",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 6,
+        "input_sha256": "13536974a7f67eec1d686043fc3576630ca85c9b9f8449e8ca43674ae49a22ca",
+        "target_sha256": "ba87142089caecc9a5beccc5874d939791fdf143375f552d075a7256860ff5c3",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 7,
+        "input_sha256": "cb2f716ce7ce49ae88ee8d6286d6ad9237de2d9752067011274c91286a466209",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 8,
+        "input_sha256": "35515b4063f03711f9260e90ef6e4556ba15f1f67c73095e7fe7fef028675b92",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 9,
+        "input_sha256": "3a1d59fffc5a10a806eb85acaa0168dbfa3811daeb1137f58f6ec180ab108d89",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 10,
+        "input_sha256": "8cd63231ea629fc1ec4604924bfc635f5ca142a76bcf9cee7766ae03ab4df14e",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 11,
+        "input_sha256": "f388b87c8635634643ea5eb7e5c09157c34434b7719705e5c452ae6e48e31262",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 12,
+        "input_sha256": "5759b6376535c4df5fae6ee983a3968da175564c823138eeabbd11a083f2621b",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 13,
+        "input_sha256": "7e8af46910f61ef7ee1a5717c57147e625c17b43b8803494f894cdc7a531aff7",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 14,
+        "input_sha256": "e75200fc45a50fbb16ce4c06917a6d04c480a4efcfd57ef670e2953237e30334",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 15,
+        "input_sha256": "a340499e8084910c0754293edb096cd5a106a83d5e5ffc6a187f18b5282199a8",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 16,
+        "input_sha256": "d8d23e375ef6ddb4bcea4fe29a0869f5f71aece5970cd8ded020a8978a4e7479",
+        "target_sha256": "a37bbbb0764cc5bf8d8c251cb1c95e3d2e142934792916ccb362ceb5902d9f0b",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 17,
+        "input_sha256": "ea95eb43cb4cc0f10dd39fc76e127daf083b4955f362bbd51161d3c1abe1266f",
+        "target_sha256": "a37bbbb0764cc5bf8d8c251cb1c95e3d2e142934792916ccb362ceb5902d9f0b",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 18,
+        "input_sha256": "2b961a5ef2c83c24a7dce2eb6d748e0875f081398dbbfc2bf32854506ded050e",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 19,
+        "input_sha256": "27f622eb54e35cbb00371a0dccde4e5cb87830208149dd301dd44add5ee13558",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 20,
+        "input_sha256": "d46ee5af25d0c3799d8489d6db51e0b8c26ec3c627cef23db39dc4b59d79fe44",
+        "target_sha256": "677836155c2f94960580e88fb65507194129f4f8953a03ebfe42f7f317cd23de",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 21,
+        "input_sha256": "24bdc44112ce24a296cf0af982122c233451c34ae86c023f7511b81c5620540a",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 22,
+        "input_sha256": "a42a7d2c0cda55ef01d41acbaf4f0521c582ee7c43c9fc37befc34c452c1ad72",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 23,
+        "input_sha256": "1101c62e72a9c5fb952a8ee5e05a031c738ec7db9c64c7dcf2ac5d94e564881c",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 24,
+        "input_sha256": "a25b6531e84145ba44f7894b03d7942a1a4328392db362643983ed3dc6d12096",
+        "target_sha256": "0fdb76c4133b4330639593cc59c71bafada2b06bda278ee0d9d202a72062ac90",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 25,
+        "input_sha256": "41ad5ac2604ab4a86c5f9430eeb33be40f6f918cc5705c36ad99cc59850b8dfa",
+        "target_sha256": "953d1c8161d6c2eaf8834e68a39f73a45a03c5999959b43902164286f1ba8571",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 26,
+        "input_sha256": "42dd8802379b28e465b897af36c1eefd439b81037f1e70a70c1214ed34a97103",
+        "target_sha256": "ba87142089caecc9a5beccc5874d939791fdf143375f552d075a7256860ff5c3",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 27,
+        "input_sha256": "ac4db4573afe27f7f24fdaecc7cdae18cd4e2c3fe4f25e4eec186cd0c7a769f3",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 28,
+        "input_sha256": "ca56576017c2de44428b43453f0a5aca10db3716a610740b010959f57bd7178b",
+        "target_sha256": "43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 29,
+        "input_sha256": "528dc99886b18013ee6a35fe9a33f5ece8f721060f2a6400d051acd9f86d2a0d",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 30,
+        "input_sha256": "000d761427096da20b696faaff6c5bcaee2026dbd153d0d88321f7f319ee339d",
+        "target_sha256": "52d6bf712ef0d3f20e79282a220b88ee0d39f3a3ec239ab46df12f8b1d9c57b3",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 31,
+        "input_sha256": "f1ee6f0e1115cec4e3b30930ddbbda34578d9f5a010cc5af01ee3ed79c2ccf10",
+        "target_sha256": "a37bbbb0764cc5bf8d8c251cb1c95e3d2e142934792916ccb362ceb5902d9f0b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 32,
+        "input_sha256": "2331d3e04fa977482514afbf074830cfde5b3e0eeb2b2429abf6939a608b8afa",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 33,
+        "input_sha256": "5a8aaf7e27c522aa64e54df79ee437d28d7998c60bda86fdfff334fe849cdb99",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 34,
+        "input_sha256": "b351290dd516adb6305bd085595c4b83f7ae30f082a8f74001c71d4e3c83b204",
+        "target_sha256": "26a6ce94f8d2ece150a6caa06e71f7d032764e0638a47b58e868257bb3dea578",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 35,
+        "input_sha256": "7b1c78fc37e47efc2a73ed0ae8c835001c631cae09b90bde0b54e1ed3ffb19f8",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 36,
+        "input_sha256": "db45351a27305d4ab643f88cc1703e0edaee361d7a70b4eede3412a5e847ecdf",
+        "target_sha256": "677836155c2f94960580e88fb65507194129f4f8953a03ebfe42f7f317cd23de",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 37,
+        "input_sha256": "7df7ca3451b388334434e91e627856ef498c51ebdea4cf5bda2f98c4a660329f",
+        "target_sha256": "677836155c2f94960580e88fb65507194129f4f8953a03ebfe42f7f317cd23de",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 38,
+        "input_sha256": "fe969e50c8542b385ca75bc1d6ee987e38f9f883209676a97c4c9d144e178e11",
+        "target_sha256": "52d6bf712ef0d3f20e79282a220b88ee0d39f3a3ec239ab46df12f8b1d9c57b3",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 39,
+        "input_sha256": "9f42f8e048c412b720be98299b1360cfd7013b61c5862597b628d8e44a7cf265",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 40,
+        "input_sha256": "22fee3b30163eea98823eb7c1ef4f1b6e4bb4b670e16f0e487dde5c3e1019677",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 41,
+        "input_sha256": "2311e459dfa6a09cb3f395a686e33dc44e06c47b54f9733668ab1a3d23a976f1",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 42,
+        "input_sha256": "9b4c67cc87fa11ea9a4766d582c59a8021f29b885c5ce8922d8d23e5d324b393",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 43,
+        "input_sha256": "413dfd9d9ca9a32523771981d12d834d618f630c2f895cbcb9a353a02c1daa0a",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 44,
+        "input_sha256": "4459340ad2c5ebd7843c621a20d2803bd6f4e8bf698c6bf50696ab4418c65d36",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 45,
+        "input_sha256": "9f52d3eed09d97b0daae8db6b06d966a548bc27bbfb81914235c5b792071ef7a",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 46,
+        "input_sha256": "1a45582c23a29633cbc91d632cc25e550f49c953d9c2b984c4696ff35fd26c59",
+        "target_sha256": "fd2079a3096d5abb9bdf54cc5c80262e7b58bac10d524846455474beff760be9",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 47,
+        "input_sha256": "d5c16ce5b53b1ba7a111ffc29f2e13c3862d9cf5122030304e053b0eb9221f3a",
+        "target_sha256": "68a90152c04505f5f2f397b31c13447056085e8176be9daa43b182b9d731b2e4",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 48,
+        "input_sha256": "a151727c8dec6b5aed9897e806dfc15c23122edd3b0249ae9999e660e0623152",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 49,
+        "input_sha256": "997103a83d3dca56164731fee5470743bd4353347bbbea64fa0fcae2119e4b30",
+        "target_sha256": "0fdb76c4133b4330639593cc59c71bafada2b06bda278ee0d9d202a72062ac90",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 50,
+        "input_sha256": "376da0d1feaf22025a0b60c85a99eb5e31aa245f3d550d6f010a901f13ecd6f3",
+        "target_sha256": "0fdb76c4133b4330639593cc59c71bafada2b06bda278ee0d9d202a72062ac90",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 51,
+        "input_sha256": "aeed627d58b53df084acd6d8e259a800626523f47e5fe0e02c06fc27fa27d50a",
+        "target_sha256": "68a90152c04505f5f2f397b31c13447056085e8176be9daa43b182b9d731b2e4",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 52,
+        "input_sha256": "a51d2fd2d2375ea127b2730c3612bc82866e095a479320b54297e1c0d0fea746",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 53,
+        "input_sha256": "647ac9943e06b4f929bb865023aefb3e4500c45b787eeda2f09d2950e2de5c0c",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 54,
+        "input_sha256": "94af86e3fdceff4d7aacdcf78bf1d9bb31499441a06427e51bbf1ef8dd99aca7",
+        "target_sha256": "ba87142089caecc9a5beccc5874d939791fdf143375f552d075a7256860ff5c3",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 55,
+        "input_sha256": "292aa34688e732ca4887bb5bf3bdaf0631cbe719186f243966495d8e36bd0e5d",
+        "target_sha256": "0eb5b8d6f81bc677da8a08567cc4fa9a06a57e9ec8da85ed73a7f62727996002",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 56,
+        "input_sha256": "6f8ad7fa0d660724717a91b1f39b7c71772880ad0f828acaa53e26a1095b63ee",
+        "target_sha256": "a8950f05d3443e7921e7ec6fbe06c8febe40966a5db58b15f767a995d561290b",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 57,
+        "input_sha256": "18b6eb4b7faadf21effd97805a22deed1f13fb0da6d2351eb91cf705114c902c",
+        "target_sha256": "ba87142089caecc9a5beccc5874d939791fdf143375f552d075a7256860ff5c3",
+        "qwen35_score": 0.0,
+        "qwen4_score": 0.0
+      },
+      {
+        "sample_id": 58,
+        "input_sha256": "9793111cbe4e75b0af40887f8314fbeef3e17f9900a2ad7c3c5cb5c988659f35",
+        "target_sha256": "43de3a417d75f4818c5a553268b80ce3a5805109a3bbc6b605e9fb0b8f50b485",
+        "qwen35_score": 0.0,
+        "qwen4_score": 1.0
+      },
+      {
+        "sample_id": 59,
+        "input_sha256": "c962da142a81346ded81b2c90486ce4d59cb9f3cc628637153a36e95853e1b83",
+        "target_sha256": "677836155c2f94960580e88fb65507194129f4f8953a03ebfe42f7f317cd23de",
+        "qwen35_score": 1.0,
+        "qwen4_score": 1.0
+      }
+    ]
+  },
+  "internal_checks": {
+    "scope": "Eight regression cases",
+    "qwen35_passed": 8,
+    "qwen4_passed": 8,
+    "matched": true
+  },
+  "webqa": {
+    "scope": "Five questions, three repeats per search provider",
+    "metrics": {
+      "web35": {
+        "agent/brave": {
+          "n": 15,
+          "passed": 9,
+          "answer_correct": 15,
+          "tool_errors": 0,
+          "median_s": 6.511,
+          "p95_s": 9.307
+        },
+        "agent/no-web": {
+          "n": 5,
+          "passed": 0,
+          "answer_correct": 0,
+          "tool_errors": 0,
+          "median_s": 1.281,
+          "p95_s": 1.734
+        },
+        "agent/parallel-advanced": {
+          "n": 15,
+          "passed": 0,
+          "answer_correct": 0,
+          "tool_errors": 45,
+          "median_s": 3.483,
+          "p95_s": 3.967
+        },
+        "agent/parallel-fast": {
+          "n": 15,
+          "passed": 0,
+          "answer_correct": 0,
+          "tool_errors": 44,
+          "median_s": 3.451,
+          "p95_s": 3.928
+        }
+      },
+      "web4": {
+        "agent/brave": {
+          "n": 15,
+          "passed": 10,
+          "answer_correct": 11,
+          "tool_errors": 1,
+          "median_s": 4.806,
+          "p95_s": 22.543
+        },
+        "agent/no-web": {
+          "n": 5,
+          "passed": 0,
+          "answer_correct": 2,
+          "tool_errors": 0,
+          "median_s": 2.998,
+          "p95_s": 6.281
+        },
+        "agent/parallel-advanced": {
+          "n": 15,
+          "passed": 11,
+          "answer_correct": 12,
+          "tool_errors": 0,
+          "median_s": 8.494,
+          "p95_s": 19.349
+        },
+        "agent/parallel-fast": {
+          "n": 15,
+          "passed": 10,
+          "answer_correct": 12,
+          "tool_errors": 0,
+          "median_s": 7.856,
+          "p95_s": 19.095
+        }
+      }
+    },
+    "caveats": [
+      "Qwen3.5Parallel Search attempts failed HTTP402 and cannot serve as quality baseline.",
+      "Live search results can vary; Qwen4Brave also had one tool error.",
+      "Evidence pass and answer correctness are distinct metrics."
+    ]
+  },
+  "terminal": {
+    "scope": "Six completed common tasks from the twelve-task selected cohort",
+    "qwen35_passed": 0,
+    "qwen4_passed": 0,
+    "graded": 6,
+    "interrupted": 1,
+    "unstarted": 5,
+    "running": 0,
+    "qwen35_context_errors": 2,
+    "qwen4_context_errors": 6,
+    "comparison_artifact": "/home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen4-terminal-matched-20261210/terminal-paired-comparison-20261210T033249Z.json",
+    "comparison_artifact_sha256": "0f1eb89cf6885d1f3f21e50816bd13b34b2e5e810b3ddb9764497179ac51eee7",
+    "interpretation": "All graded zeros remain in score. Missing context_budget in terminal adapter prevents existing context management, so this does not isolate model capability."
+  },
+  "limitations": [
+    "No full image, terminal, BigCodeBench or video score was produced.",
+    "Timing differs in concurrent load and deployment layout; this is not an isolated throughput comparison.",
+    "Published frontier references and tiny local frontier smoke tests are not full matched rankings."
+  ]
+}
