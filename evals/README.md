@@ -1,8 +1,12 @@
 # Agent-loop benchmark collection
 
-Start here for **image understanding, video understanding, agent capability, terminal work, and coding**. The catalog keeps existing regressions, runnable upstream benchmarks, and research references in one place. A reference entry is deliberately not marked runnable. No Qwen 4 quality score has been measured by this collection yet: production still advertised only Qwen 3.5 on December 9, 2026.
+Start here for **image understanding, video understanding, agent capability, terminal work, and coding**. The catalog keeps existing regressions, runnable upstream benchmarks, and research references in one place. A reference entry is deliberately not marked runnable. Measured Qwen comparisons and their deployment caveats are linked from the agent handoff below.
 
 See the [coverage matrix](reports/coverage-2026-12-09.md) and [validation report](reports/readiness-2026-12-09.md).
+
+For bounded paired runs, use the [Terminal-Bench short suite](tbench/README.md) or
+the [τ-bench six-task English pilot](tau/README.md). Both execute the actual agent-loop
+and preserve model selectors, frozen tasks, transcripts, failures and comparisons.
 
 For saved results and cross-agent consumption, read the [agent handoff](reports/AGENT_HANDOFF.md). The live `runs/index/index.json` includes completed and partial results, provenance, diagnostics, all raw artifact paths, campaign status and frontier references; `runs/index/runs.jsonl` has one record per run. Refresh with `python3 -m evals.result_index` or run the read-only exporter continuously with `--watch 60`.
 
@@ -46,6 +50,7 @@ doppler run -p workspace -c dev -- ./evals.sh matrix existing --limit 0
 | `baselines/published.json` | Dated, sourced frontier scores with protocol caveats |
 | `adapters/` | Pinned upstream evaluator in a separate CPU container |
 | `tbench/` | Agent-loop's Harbor integration, used for terminal, repository coding, and GAIA |
+| `tau/` | Native agent-loop bridge and bounded paired τ-bench v2.0.0 English pilot |
 | `data/` | Existing vendored datasets; ignored downloaded datasets under `cache/` and `harbor/` |
 | `runs/SUITE/MODEL/TIMESTAMP/` | Manifest, exact recipe/commit, preflight evidence, stdout, trace, structured summary, upstream reports |
 | `reports/` | Curated validation and comparison reports suitable for review |

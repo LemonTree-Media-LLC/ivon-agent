@@ -1,0 +1,31 @@
+{
+  "id": "tau-hour",
+  "scope": "custom-six-task-pilot",
+  "upstream_repository": "https://github.com/sierra-research/tau2-bench",
+  "upstream_revision": "989d3285ae669e49503324bdb9981bf14fccedeb",
+  "upstream_release": "v2.0.0",
+  "benchmark_version": "text-v1",
+  "language": "en",
+  "seed": 42,
+  "trials": 1,
+  "episode_seconds": 540,
+  "task_process_seconds": 590,
+  "lane_seconds": 3540,
+  "max_conversation_steps": 200,
+  "max_native_steps_per_reply": 60,
+  "output_tokens": 2048,
+  "context_window": 32768,
+  "thinking": true,
+  "temperature": 0.6,
+  "provider_seed": 0,
+  "user_model": "openai/gpt-5.5",
+  "user_args": {"reasoning_effort": "low"},
+  "tasks": [
+    {"domain": "retail", "id": "83"},
+    {"domain": "airline", "id": "16"},
+    {"domain": "telecom", "id": "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]"},
+    {"domain": "retail", "id": "85"},
+    {"domain": "airline", "id": "40"},
+    {"domain": "telecom", "id": "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]"}
+  ]
+}
