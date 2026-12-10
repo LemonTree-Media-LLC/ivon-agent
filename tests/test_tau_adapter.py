@@ -143,13 +143,15 @@ class TauAdapterTests(unittest.TestCase):
         from tau2.registry import registry
         from tau2.runner.build import build_text_orchestrator
         registry.register_agent_factory(factory, 'agent_loop_native')
-        loaded, task, context = load(PROFILE['tasks'][0])
-        cfg = config(PROFILE['tasks'][0], 'qwen4')
-        orch = build_text_orchestrator(cfg, task, seed=42, language_context=context)
-        self.assertIsInstance(orch.agent, NativeLoopAgent)
-        self.assertEqual(orch.task.id, '83')
-        self.assertEqual(orch.user.llm, 'openai/gpt-5.5')
-        self.assertEqual(orch.agent.domain_policy.find('GOLD ANSWER'), -1)
+        for item in PROFILE['tasks']:
+            with self.subTest(domain=item['domain'], task_id=item['id']):
+                loaded, task, context = load(item)
+                cfg = config(item, 'qwen4')
+                orch = build_text_orchestrator(cfg, task, seed=42, language_context=context)
+                self.assertIsInstance(orch.agent, NativeLoopAgent)
+                self.assertEqual(orch.task.id, item['id'])
+                self.assertEqual(orch.user.llm, 'openai/gpt-5.5')
+                self.assertEqual(orch.agent.domain_policy.find('GOLD ANSWER'), -1)
 
 
 if __name__ == '__main__':

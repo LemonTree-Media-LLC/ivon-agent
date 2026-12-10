@@ -37,7 +37,7 @@ def load(item):
 
 def config(item, model):
     from tau2.data_model.simulation import TextRunConfig
-    return TextRunConfig(domain=item['domain'], language='en', agent='agent_loop_native',
+    return TextRunConfig(domain=item['domain'], language='en', task_split_name=None, agent='agent_loop_native',
         llm_agent=model, llm_args_agent={}, user='user_simulator',
         llm_user=PROFILE['user_model'], llm_args_user=PROFILE['user_args'],
         num_trials=1, max_concurrency=1, max_steps=PROFILE['max_conversation_steps'],
