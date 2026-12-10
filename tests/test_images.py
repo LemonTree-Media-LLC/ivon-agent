@@ -187,19 +187,21 @@ class ImagesTest(unittest.TestCase):
 
 	def test_tool_pairs_precede_image_and_done_waits(self):
 		from agent_loop import loop
-		from agent_loop.tools import ToolCall, ToolResult
+		from agent_loop.providers import ModelTurn, ToolCall
+		from agent_loop.tools import Tool, ToolResult
 		part, = convert(fixture())
-		registry = Mock()
-		registry.execute.side_effect = [ToolResult(True, "prepared", {"attachments": [part]}),
-		                               ToolResult(True, "premature"), ToolResult(True, "red")]
-		turns = [Mock(text=None, tool_calls=[ToolCall("a", "image_view", "{}"), ToolCall("b", "done", "{}")], stop_reason="completed"),
-		         Mock(text=None, tool_calls=[ToolCall("c", "done", "{}")], stop_reason="completed")]
+		image_tool = Tool("image_view", "View an image", {},
+		                  lambda: ToolResult(True, "prepared", {"attachments": [part]}))
+		turns = [ModelTurn(None, [ToolCall("a", "image_view", "{}"),
+		                         ToolCall("b", "done", '{"answer":"premature"}')], None, "completed"),
+		         ModelTurn(None, [ToolCall("c", "done", '{"answer":"red"}')], None, "completed")]
 		def attach(messages, parts, prompt):
 			self.assertEqual([item["call_id"] for item in messages[-2:]], ["a", "b"])
 			messages.append({"role": "user", "content": parts})
-		with patch.object(loop, "build_registry", return_value=registry), patch.object(loop, "generate", side_effect=turns), \
-		     patch.object(loop, "attach_images", side_effect=attach), patch.object(loop, "asdict", return_value={}):
-			run = loop.agent_loop("Inspect", DockerRuntime(), verbose=False)
+		with patch.object(loop, "generate", side_effect=turns), \
+		     patch.object(loop, "attach_images", side_effect=attach):
+			run = loop.agent_loop("Inspect", DockerRuntime(), builtins=False,
+			                      extra_tools=[image_tool], verbose=False)
 		self.assertEqual(run.steps, 2)
 		self.assertEqual(run.messages[-1]["content"], "red")
 
@@ -257,18 +259,17 @@ class ImagesTest(unittest.TestCase):
 	def test_image_batches_use_session_credentials_and_close_clients(self):
 		from agent_loop import loop
 		from agent_loop.providers import ModelTurn, ToolCall
-		from agent_loop.tools import ToolResult
+		from agent_loop.tools import Tool, ToolResult
 		part, = convert(fixture())
 		for fail_batch in (False, True):
 			with self.subTest(fail_batch=fail_batch):
 				runtime = DockerRuntime()
 				runtime.credentials = Mock()
 				provider = ChatProvider("qwen", client=Mock())
-				registry = Mock()
-				registry.execute.side_effect = [ToolResult(True, "prepared", {"attachments": [part] * 9}),
-				                               ToolResult(True, "finished")]
+				image_tool = Tool("image_view", "View images", {},
+				                  lambda: ToolResult(True, "prepared", {"attachments": [part] * 9}))
 				turns = iter([ModelTurn(None, [ToolCall("a", "image_view", "{}")], None, "completed"),
-				              ModelTurn(None, [ToolCall("b", "done", "{}")], None, "completed")])
+				              ModelTurn(None, [ToolCall("b", "done", '{"answer":"finished"}')], None, "completed")])
 				batches = []
 				def make_provider(**kwargs):
 					self.assertIs(kwargs["credential"], runtime.credentials.credential)
@@ -281,12 +282,12 @@ class ImagesTest(unittest.TestCase):
 							raise RuntimeError("credential expired")
 						return Mock(text="Image observations")
 					return next(turns)
-				with patch.object(loop, "build_registry", return_value=registry), \
-				     patch.object(loop, "make_provider", side_effect=make_provider), \
+				with patch.object(loop, "make_provider", side_effect=make_provider), \
 				     patch.object(loop, "default_model", return_value="qwen3.5-9b"), \
 				     patch.object(loop, "generate", side_effect=generate), \
 				     patch.object(loop, "close_provider") as close:
-					run = loop.agent_loop("Inspect", runtime, verbose=False)
+					run = loop.agent_loop("Inspect", runtime, builtins=False,
+					                      extra_tools=[image_tool], verbose=False)
 				self.assertTrue(run.ok)
 				self.assertEqual(batches, [4] if fail_batch else [4, 4, 1])
 				self.assertEqual(close.call_count, 3)

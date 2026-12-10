@@ -43,7 +43,7 @@ from .providers import (
 
 from .context import IMAGE_TOKENS, ContextBudget, model_limits
 from .runtime import DockerRuntime
-from .tools import DONE_TOOL, Tool, ToolResult, build_registry
+from .tools import DONE_TOOL, MAX_OUTPUT_CHARS, Tool, ToolResult, build_registry
 
 
 
@@ -314,6 +314,9 @@ def agent_loop(
 	extra_tools: Iterable[Tool] = (),
 	builtins: bool = True,
 	on_event: OnEvent | None = None,
+	save_tool_result: Callable[[str], str] | None = None,
+	max_tool_output: int = MAX_OUTPUT_CHARS,
+	nudge_steps: int | None = None,
 ) -> AgentRun:
 	"""Run tools until the model calls `done`.
 
@@ -339,11 +342,20 @@ def agent_loop(
 		def on_tool_call(t, kind):
 			trace_tool_call(t, kind)
 			answer_stream(t, kind)
+	if max_tool_output <= 0:
+		raise ValueError("max_tool_output must be positive")
 	registry = build_registry(runtime, allow=tools, extra=extra_tools, builtins=builtins)
+	if save_tool_result is not None:
+		registry.save_result = save_tool_result
+	context_budget = context_budget or ContextBudget()
+	if max_output_tokens is None and context_budget.mode == "compaction" and context_budget.output >= context_budget.window:
+		max_output_tokens = context_budget.window // 4
 	system = Message(role='system', content=stamp(system_prompt))
 	messages: list[InputItem] = list(history) if history else [system]
 	if history and messages[0].get("role") == "system":
-		messages[0] = system  # the date may have changed since the conversation started
+		if context_budget.mode == "compaction" and "_handoff" in messages[0]:
+			system["_handoff"] = messages[0]["_handoff"]
+		messages[0] = system
 	current_start = len(messages)
 	if prompt is not None:
 		messages.append(Message(role='user', content=prompt))
@@ -379,13 +391,18 @@ def agent_loop(
 		try:
 			if runtime is not None and runtime.credentials:
 				managed_provider = make_provider(credential=runtime.credentials.credential)
-			if context_budget is not None:
-				if context_budget.prepare(messages, schema, current_start, max_output_tokens):
-					current_start = 1
-					history_cleared = True
+			reminder = None
+			if step - 1 == nudge_steps:
+				reminder = Message(role="user", content=(
+					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
+					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
+			request_messages, cleared = context_budget.request(
+				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder)
+			if cleared:
+				current_start, history_cleared = 1, True
 			turn = generate(
 				**({"provider": managed_provider} if managed_provider else {}),
-				messages=messages,
+				messages=request_messages,
 				tools=schema,
 				tool_choice="required",
 				stream=True,
@@ -394,8 +411,7 @@ def agent_loop(
 				**({"max_output_tokens": max_output_tokens} if max_output_tokens is not None else {}),
 				**({"thinking": thinking} if thinking is not None else {}),
 			)
-			if context_budget is not None:
-				context_budget.observe(messages, schema, turn.usage)
+			context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
 			log(f"[ERROR] generate failed at step {step}: {type(exc).__name__}: {exc}")
 			return finish_run("error", step - 1, f"{type(exc).__name__}: {exc}")
@@ -429,6 +445,7 @@ def agent_loop(
 		answer = None
 		new_result = False
 		attachments = []
+		registry.output_limit = min(max_tool_output, 4 * MAX_OUTPUT_CHARS // max(1, len(turn.tool_calls or [])))
 		for call in turn.tool_calls or []:
 			# Ignore call IDs and JSON formatting, but preserve differences in results.
 			try:

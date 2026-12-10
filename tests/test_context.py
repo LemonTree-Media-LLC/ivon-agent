@@ -91,13 +91,15 @@ class ResponseBudgetTests(unittest.TestCase):
         self.assertEqual([m['content'] for m in messages], ['rules', 'new'])
         self.assertIsNone(budget.anchor)
 
-    def test_clear_preserves_current_tools_and_compaction_is_noop(self):
+    def test_clear_preserves_current_tools_and_under_budget_compaction_preserves_history(self):
         current = [{'role': 'user', 'content': 'new'},
                    {'type': 'function_call', 'call_id': 'x', 'name': 'fs_read', 'arguments': '{}'},
                    {'type': 'function_call_output', 'call_id': 'x', 'output': 'result'}]
         messages = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': '中' * 800}, *current]
         before = deepcopy(messages)
-        self.assertFalse(ContextBudget('compaction', window=2000).prepare(messages, [], 2, 128))
+        view, cleared = ContextBudget('compaction', window=2000).request(messages, [], 2, 128, None, None)
+        self.assertFalse(cleared)
+        self.assertEqual(view, before)
         self.assertEqual(messages, before)
         self.assertTrue(ContextBudget('auto-clear', window=2000).prepare(messages, [], 2, 128))
         self.assertEqual(messages[1:], current)

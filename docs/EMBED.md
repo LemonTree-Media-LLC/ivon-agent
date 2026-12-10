@@ -36,7 +36,9 @@ On an Apple Silicon Mac with an Intel `uv`, name an arm64 interpreter
 | `--mcp-config FILE\|JSON` | repeatable; merged |
 | `--allowed-tools`, `--allowedTools` | comma/space list, globs (`mcp__rgba__*`); default every MCP tool |
 | `--system-prompt-file`, `--system-prompt`, `--append-system-prompt` | the first two replace the default |
-| `--max-steps` (20), `--max-output-tokens`, `--thinking on\|off` | |
+| `--max-steps N` | Maximum model steps per prompt. Defaults to 100. |
+| `--nudge-steps N` | Send one reminder after N completed steps. N must be positive and less than `--max-steps`. Defaults to 60% of the limit, rounded down, with a minimum of one. A one-step run skips the reminder. |
+| `--max-output-tokens`, `--thinking on\|off` | |
 | `--max-tool-output CHARS` | per MCP result; default a quarter of the window (8k chars on Qwen 9B) |
 | `--history-in`, `--history-out` | the messages list; `--history-out` always holds everything |
 | `--tool-history auto\|keep\|drop` | earlier turns' tool calls and results: `auto` keeps them while they fit, else sends prompts and answers only |

@@ -32,6 +32,7 @@ except ModuleNotFoundError:  # older openai SDKs ship plain httpx
 from .images import convert
 from .tools import Tool, ToolResult
 
+MAX_REPLY_BYTES = 16 * 1024 * 1024  # serialized JSON-RPC, including embedded images
 PROTOCOL_VERSION = "2025-06-18"
 TIMEOUT_S = 120.0  # one tool call; a config's "timeout" overrides it per server
 STARTUP_TIMEOUT_S = 60.0  # spawn, initialize and tools/list; a footage index loads slowly
@@ -128,10 +129,15 @@ class StdioServer(Server):
 		threading.Thread(target=self._read, name=f"mcp-{self.name}", daemon=True).start()
 
 	def _read(self) -> None:
-		for raw in self.proc.stdout:
+		why = ""
+		for raw in iter(lambda: self.proc.stdout.readline(MAX_REPLY_BYTES + 1), b""):
+			if len(raw) > MAX_REPLY_BYTES:
+				why = f"reply exceeded {MAX_REPLY_BYTES} bytes; request fewer results"
+				self.proc.kill()
+				break
 			try:
 				message = json.loads(raw)
-			except ValueError:
+			except (ValueError, RecursionError):
 				log(f"[mcp {self.name}] not JSON on stdout: {raw[:200]!r}")
 				continue
 			if not isinstance(message, dict):
@@ -147,9 +153,10 @@ class StdioServer(Server):
 			if slot:
 				slot[1].append(message)
 				slot[0].set()
+		self.proc.stdout.close()
 		try:
 			code = self.proc.wait(CLOSE_GRACE_S)
-			why = f"exited with code {code}"
+			why = why or f"exited with code {code}"
 		except subprocess.TimeoutExpired:
 			why = "closed its stdout"
 		with self.lock:
@@ -242,7 +249,7 @@ class HttpServer(Server):
 
 	def _headers(self) -> dict:
 		headers = {**self.headers, "Content-Type": "application/json",
-		           "Accept": "application/json, text/event-stream"}
+		           "Accept-Encoding": "identity", "Accept": "application/json, text/event-stream"}
 		if self.session:
 			headers["Mcp-Session-Id"] = self.session
 		if self.info.get("protocolVersion"):
@@ -257,29 +264,50 @@ class HttpServer(Server):
 			with self.client.stream("POST", self.url, content=json.dumps(message).encode(),
 			                        headers=self._headers(), timeout=timeout) as resp:
 				if resp.status_code >= 400:
-					resp.read()
-					raise McpError(f"mcp server {self.name!r}: {method} got HTTP {resp.status_code}: {resp.text[:300]}")
+					raise McpError(f"mcp server {self.name!r}: {method} got HTTP {resp.status_code}")
 				self.session = resp.headers.get("mcp-session-id") or self.session
 				if "id" not in message:
 					return {}
+				if resp.headers.get("content-encoding", "identity").lower() != "identity":
+					raise McpError("MCP response must use identity encoding")
 				if resp.headers.get("content-type", "").startswith("text/event-stream"):
 					return self._from_stream(resp, message)
-				resp.read()
-				return json.loads(resp.text)
+				return json.loads(b"".join(self._bounded_chunks(resp)))
 		except httpx.TimeoutException as exc:
 			raise McpError(f"mcp server {self.name!r}: {method} timed out after {timeout:g}s") from exc
 		except (httpx.HTTPError, ValueError) as exc:
 			raise McpError(f"mcp server {self.name!r}: {method} failed: {type(exc).__name__}: {exc}") from exc
 
+	@staticmethod
+	def _bounded_chunks(resp):
+		total = 0
+		for chunk in resp.iter_raw():
+			total += len(chunk)
+			if total > MAX_REPLY_BYTES:
+				raise McpError(f"MCP reply exceeded {MAX_REPLY_BYTES} bytes; request fewer results")
+			yield chunk
+
 	def _from_stream(self, resp, message: dict) -> dict:
-		data: list[str] = []
-		for line in itertools.chain(resp.iter_lines(), [""]):
-			if line.startswith("data:"):
-				data.append(line[5:].removeprefix(" "))
-			elif not line and data:
-				event, data = json.loads("\n".join(data)), []
-				if isinstance(event, dict) and event.get("id") == message["id"] and "method" not in event:
-					return event
+		pending = bytearray()
+		data = []
+		event_bytes = 0
+		for chunk in itertools.chain(resp.iter_raw(), [b"\n\n"]):
+			lines = chunk.split(b"\n")
+			pending.extend(lines[0])
+			if event_bytes + len(pending) > MAX_REPLY_BYTES:
+				raise McpError(f"MCP event exceeded {MAX_REPLY_BYTES} bytes; request fewer results")
+			for next_line in lines[1:]:
+				line = bytes(pending).rstrip(b"\r")
+				event_bytes = event_bytes + len(pending) + 1 if line else 0
+				if event_bytes + len(next_line) > MAX_REPLY_BYTES:
+					raise McpError(f"MCP event exceeded {MAX_REPLY_BYTES} bytes; request fewer results")
+				pending = bytearray(next_line)
+				if line.startswith(b"data:"):
+					data.append(line[5:].lstrip(b" "))
+				elif not line and data:
+					event, data = json.loads(b"\n".join(data)), []
+					if isinstance(event, dict) and event.get("id") == message["id"] and "method" not in event:
+						return event
 		raise McpError(f"mcp server {self.name!r}: {message['method']} stream ended without a reply")
 
 	def close(self) -> None:
@@ -287,7 +315,8 @@ class HttpServer(Server):
 			return
 		if self.session:
 			try:
-				self.client.delete(self.url, headers=self._headers(), timeout=CLOSE_GRACE_S)
+				with self.client.stream("DELETE", self.url, headers=self._headers(), timeout=CLOSE_GRACE_S):
+					pass
 			except httpx.HTTPError:
 				pass
 		self.client.close()

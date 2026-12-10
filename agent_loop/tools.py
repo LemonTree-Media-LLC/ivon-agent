@@ -20,9 +20,10 @@ import time
 from datetime import date
 from dataclasses import dataclass, field
 from functools import partial
+from hashlib import sha256
 from typing import Any, Callable, Iterable
 
-from .runtime import DockerRuntime
+from .runtime import MAX_CAPTURE_BYTES, DockerRuntime
 from .web import Redirected, WebClient
 
 
@@ -63,13 +64,39 @@ def _truncate(text: str, limit: int = MAX_OUTPUT_CHARS) -> tuple[str, bool]:
 	return text[:limit] + f"\n... [truncated {len(text) - limit} chars]", True
 
 
+def preview_result(text: str, limit: int, save: Callable[[str], str]) -> str:
+	"""Cap before encoding, copying or saving an already materialized tool string."""
+	if len(text) <= limit:
+		return text
+	captured = text[:MAX_CAPTURE_BYTES]
+	note = f"Only the first {len(captured)} characters were captured. " if len(captured) < len(text) else ""
+	try:
+		location = save(captured)
+	except Exception:  # A failed archive still has to leave a bounded result.
+		location = "Could not save the result. Request a narrower range."
+	header = f"[truncated {len(text)}-character tool result. {note}{location}]"
+	return (header + "\n" + captured[:2000])[:limit]
+
+
 def _serialize(value: Any) -> str:
 	if isinstance(value, str):
 		return value
+	# JSON encoding can itself allocate gigabytes for a tool returning a list of repeated strings.
+	remaining = MAX_CAPTURE_BYTES
+	def fits(item):
+		nonlocal remaining
+		remaining -= len(item) + 1 if isinstance(item, (str, list, tuple, dict)) else 1
+		if remaining < 0:
+			return False
+		if isinstance(item, dict):
+			return all(fits(key) and fits(v) for key, v in item.items())
+		return not isinstance(item, (list, tuple)) or all(fits(v) for v in item)
 	try:
-		return json.dumps(value)
-	except TypeError:
-		return str(value)
+		if fits(value):
+			return json.dumps(value)
+	except (TypeError, ValueError, RecursionError) as exc:
+		raise ValueError("Tool returned a value that could not be serialized") from exc
+	raise ValueError("Structured result exceeded the capture limit; request a narrower range")
 
 
 @dataclass
@@ -93,7 +120,9 @@ class Tool:
 class ToolRegistry:
 	"""Name -> Tool map. Produces the schema list for the model and dispatches its tool calls."""
 
-	def __init__(self, tools: list[Tool] | None = None):
+	def __init__(self, tools: list[Tool] | None = None, *, save_result=None):
+		self.save_result = save_result
+		self.output_limit = MAX_OUTPUT_CHARS
 		self._tools: dict[str, Tool] = {}
 		for tool in tools or []:
 			self.register(tool)
@@ -121,7 +150,11 @@ class ToolRegistry:
 		started = time.perf_counter()
 
 		def finish(ok: bool, output: str, meta: dict[str, Any] | None = None) -> ToolResult:
-			output, truncated = _truncate(output)
+			limit = MAX_OUTPUT_CHARS if call.name == DONE_TOOL else self.output_limit
+			if self.save_result and len(output) > limit and call.name != DONE_TOOL:
+				output, truncated = preview_result(output, limit, self.save_result), True
+			else:
+				output, truncated = _truncate(output, limit)
 			metadata: dict[str, Any] = {"exit_code": 0 if ok else 1}
 			metadata.update(meta or {})
 			metadata["duration_ms"] = round((time.perf_counter() - started) * 1000)
@@ -141,12 +174,12 @@ class ToolRegistry:
 
 		try:
 			result = tool.execute(**args)
+			if not isinstance(result, ToolResult):
+				result = ToolResult(True, _serialize(result))
 		except Exception as exc:  # noqa: BLE001 - surface any tool failure to the model
 			return finish(False, f"{call.name} raised {type(exc).__name__}: {exc}", {"exception": type(exc).__name__})
 
-		if isinstance(result, ToolResult):
-			return finish(result.ok, result.output, result.metadata)
-		return finish(True, _serialize(result))
+		return finish(result.ok, result.output, result.metadata)
 
 	def __contains__(self, name: str) -> bool:
 		return name in self._tools
@@ -373,6 +406,8 @@ def shell_run(runtime: DockerRuntime, command: str, cwd: str | None = None, time
 		)
 
 	parts = [f"exit_code: {result.exit_code}"]
+	if result.output_limited:
+		parts.append(f"Command stopped after {MAX_CAPTURE_BYTES} bytes of output. Later output was discarded.")
 	if result.stdout:
 		parts.append(f"stdout:\n{result.stdout.rstrip()}")
 	if result.stderr:
@@ -513,7 +548,13 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 		if unknown:
 			raise ValueError(f"unknown tool(s) in allow: {sorted(unknown)}")
 		tools = [t for t in tools if t.name in keep]
-	return ToolRegistry(tools)
+	saved_paths = {}
+	def save_result(text):
+		digest = sha256(text.encode("utf-8")).digest()
+		if digest not in saved_paths or runtime.stat(saved_paths[digest]) is None:
+			saved_paths[digest] = runtime.save_tool_result(text)
+		return "Saved to " + saved_paths[digest]
+	return ToolRegistry(tools, save_result=save_result if runtime and any(t.name in ("fs_search", "fs_read", "shell_run") for t in tools) else None)
 
 
 def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:

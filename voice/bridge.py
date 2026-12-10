@@ -345,7 +345,7 @@ def serve(stdin, runtime: DockerRuntime, preamble: Callable[[list | None, str], 
 					budgets[mode] = ContextBudget(mode)
 				budget = budgets[mode]
 			# Clear before the preamble starts, so it sees the same conversation.
-			if budget is not None and history:
+			if budget is not None and budget.mode == "auto-clear" and history:
 				preview = [Message(role="system", content=stamp(system_prompt)),
 				           *history[1:], Message(role="user", content=prompt)]
 				if budget.prepare(preview, build_registry(runtime).schema(), len(history), options.get("max_output_tokens")):
