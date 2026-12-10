@@ -101,7 +101,8 @@ class RunControl:
                 value = docker('inspect', '--format',
                                '{{.Id}} {{.Config.Image}} {{.State.Running}}', cid).split()
             except subprocess.CalledProcessError as exc:
-                if 'No such object' in (exc.stderr or '') or 'No such container' in (exc.stderr or ''):
+                message = (exc.stderr or '').casefold()
+                if 'no such object' in message or 'no such container' in message:
                     continue  # --rm removed a completed container between calls.
                 raise
             if len(value) == 3 and value[0] == cid and value[1] == tag:

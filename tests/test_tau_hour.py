@@ -152,6 +152,13 @@ class TauHourCleanupTests(unittest.TestCase):
         self.assertEqual(job['status'], 'cleanup_failed')
         self.assertTrue(job['errors'])
 
+    def test_removed_container_accepts_real_docker_lowercase_error(self):
+        cid = '0' * 64
+        error = subprocess.CalledProcessError(
+            1, ['docker', 'inspect', cid], stderr=f'error: no such object: {cid}\n')
+        with patch.object(hour, 'docker', side_effect=error):
+            self.assertEqual(self.control.inspect('agent-loop:owned', [cid]), [])
+
     def test_known_container_is_stopped_even_when_later_discovery_fails(self):
         self.docker.fail_later_listing = True
         with self.launch('import time; time.sleep(30)'):
