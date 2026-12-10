@@ -31,6 +31,8 @@ from functools import wraps
 import pwd
 import shutil
 import signal
+import selectors
+import tempfile
 import subprocess
 import time
 from dataclasses import dataclass
@@ -55,6 +57,7 @@ class RunResult:
 	stderr: str
 	timed_out: bool
 	duration_s: float
+	output_limited: bool = False
 
 	@property
 	def ok(self) -> bool:
@@ -79,6 +82,7 @@ DEFAULT_ENV_ALLOWLIST = ("PATH", "HOME", "LANG", "LC_ALL", "TZ")
 SANDBOX_USER = "sandbox"
 
 CONTAINER_ROOT = "/work"
+MAX_CAPTURE_BYTES = 1024 * 1024  # aggregate stdout and stderr per command
 
 # Set to "1" to run outside a container anyway. It removes the only boundary there is,
 # so it exists for debugging the runtime itself and for nothing else.
@@ -288,7 +292,6 @@ class DockerRuntime:
 			cwd=workdir,
 			stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE,
-			text=True,
 			env=self._env(env),
 			# Own process group, so a timeout can kill grandchildren too. Without this,
 			# subprocess's own timeout kills only the shell and leaves `npm test` running.
@@ -299,30 +302,62 @@ class DockerRuntime:
 			group=int(os.getenv("AGENT_HOST_GID", str(self._sandbox.pw_gid))) if self._sandbox else None,
 			extra_groups=[self._sandbox.pw_gid] if self._sandbox and self._control_socket else [] if self._sandbox else None,
 		)
-		timed_out = False
+		buffers = {proc.stdout: bytearray(), proc.stderr: bytearray()}
+		remaining = MAX_CAPTURE_BYTES
+		deadline = started + timeout_s
+		timed_out = limited = False
 		try:
-			stdout, stderr = proc.communicate(timeout=timeout_s)
+			with selectors.DefaultSelector() as streams:
+				for pipe in buffers:
+					streams.register(pipe, selectors.EVENT_READ)
+				while streams.get_map() and not limited:
+					wait = deadline - time.perf_counter()
+					if wait <= 0:
+						raise subprocess.TimeoutExpired(command, timeout_s)
+					for key, _ in streams.select(wait):
+						chunk = os.read(key.fd, min(65536, remaining + 1))
+						if not chunk:
+							streams.unregister(key.fileobj)
+							continue
+						buffers[key.fileobj].extend(chunk[:remaining])
+						if len(chunk) > remaining:
+							limited = True
+							break
+						remaining -= len(chunk)
+			if not limited:
+				proc.wait(timeout=max(0, deadline - time.perf_counter()))
 		except subprocess.TimeoutExpired:
 			timed_out = True
 			self._signal_group(proc.pid, signal.SIGTERM)
 			try:
-				stdout, stderr = proc.communicate(timeout=2.0)
+				proc.wait(timeout=2)
 			except subprocess.TimeoutExpired:
+				pass
+		finally:
+			if limited or timed_out or proc.poll() is None:
 				self._signal_group(proc.pid, signal.SIGKILL)
-				stdout, stderr = proc.communicate()
+			for pipe in buffers:
+				pipe.close()
+			proc.wait()
+		stdout, stderr = (buf.decode("utf-8", errors="replace") for buf in buffers.values())
+		if limited:
+			stderr += f"\n[command stopped: output truncated at {MAX_CAPTURE_BYTES} bytes]"
+		exit_code = None if timed_out else (proc.returncode or int(limited))
+		return RunResult(exit_code,
+		                 stdout, stderr, timed_out, time.perf_counter() - started, limited)
 
-		return RunResult(
-			exit_code=None if timed_out else proc.returncode,
-			stdout=stdout or "",
-			stderr=stderr or "",
-			timed_out=timed_out,
-			duration_s=time.perf_counter() - started,
-		)
+	def save_tool_result(self, text: str) -> str:
+		"""Create a fresh file in this workspace for the existing file tools."""
+		with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.root,
+		                                 prefix="tool-result-", suffix=".txt", delete=False) as out:
+			out.write(text)
+			os.fchmod(out.fileno(), 0o644)
+		return Path(out.name).name
 
 	@staticmethod
 	def _signal_group(pid: int, sig: int) -> None:
 		try:
-			os.killpg(os.getpgid(pid), sig)
+			os.killpg(pid, sig)
 		except ProcessLookupError:
 			pass  # it finished between the timeout firing and the signal: the outcome we wanted
 		# PermissionError is deliberately not caught. The group belongs to the sandbox user,

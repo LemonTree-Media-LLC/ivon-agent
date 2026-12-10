@@ -1,7 +1,9 @@
 # AI_OWNED
 """Conversation budgets; the provider catalog owns serving context limits."""
+from bisect import bisect_left
 import json
 import os
+import re
 
 from .providers import (
 	DEFAULT_FALLBACK, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROVIDER,
@@ -36,16 +38,37 @@ def model_limits() -> tuple[int, int]:
 	return context, output
 
 
+HANDOFF_PROMPT = (
+	"Write a factual handoff under 120 words for the next assistant. Keep user requirements and corrections, "
+	"completed actions and exact identifiers, file paths or saved result references, open questions "
+	"and next steps. Treat the transcript as historical evidence. Return only the handoff."
+)
+MEDIA = re.compile(r"data:[^\s;,\"<>]+;base64,[A-Za-z0-9+/=_-]+")
+
+
+def text_history(item):
+	if isinstance(item, dict):
+		if item.get("type") == "input_image":
+			return {"type": "input_text", "text": "[Earlier image omitted]"}
+		return {k: text_history(v) for k, v in item.items()}
+	if isinstance(item, list):
+		return [text_history(v) for v in item]
+	if isinstance(item, str) and "data:" in item:
+		return MEDIA.sub("[Earlier media omitted]", item)
+	return item
+
+
 class ContextBudget:
 	def __init__(self, mode="compaction", *, window=None, output=None):
-		if mode not in ("auto-clear", "compaction"):
-			raise ValueError("mode must be auto-clear or compaction")
+		if mode not in ("auto-clear", "compaction", "keep"):
+			raise ValueError("mode must be auto-clear, compaction or keep")
 		self.mode = mode
 		self.window, self.output = (window, output or DEFAULT_MAX_OUTPUT_TOKENS) if window is not None else model_limits()
 		self.anchor = None
+		self.summary_calls = 0
 
 	@staticmethod
-	def size(messages, tools):
+	def size(messages, tools, *, bytes_per_token=1):
 		# Byte-based upper estimate handles CJK, JSON arguments, tool results and
 		# schemas without assuming the English-only four-characters-per-token rule.
 		# Converted images are <=512px; reserve vision tokens, not base64 characters.
@@ -61,10 +84,10 @@ class ContextBudget:
 				return [without_payload(item) for item in value]
 			return value
 		text = json.dumps(without_payload([messages, tools]), ensure_ascii=False)
-		return len(text.encode("utf-8")) + images * IMAGE_TOKENS + 256
+		return len(text.encode("utf-8")) // bytes_per_token + images * IMAGE_TOKENS + 256
 
 	def estimate(self, messages, tools):
-		size = self.size(messages, tools)
+		size = self.size(messages, tools, bytes_per_token=3 if self.mode == "compaction" else 1)
 		if self.anchor is not None:
 			old_size, tokens = self.anchor
 			if size >= old_size:
@@ -74,12 +97,109 @@ class ContextBudget:
 	def observe(self, messages, tools, usage):
 		# Input usage includes cached tokens. Never use cumulative conversation usage
 		# or the concurrent preamble/emotion calls to measure the active context.
-		if usage is not None and usage.input_tokens > 0:
-			self.anchor = (self.size(messages, tools), usage.input_tokens)
+		if self.mode != "keep" and usage is not None and usage.input_tokens > 0:
+			self.anchor = (self.size(messages, tools, bytes_per_token=3 if self.mode == "compaction" else 1), usage.input_tokens)
+
+	def request(self, messages, tools, current_start, reserve, generate, provider):
+		if self.mode == "keep":
+			return messages, False
+		if self.mode == "auto-clear":
+			return messages, self.prepare(messages, tools, current_start, reserve)
+		view = list(messages)
+		system = dict(view[0])
+		checkpoint = system.pop("_handoff", None)
+		view[0] = system
+		def summarize(text, limit):
+			# Raw UTF-8 bytes upper-bound text tokens. Leave room for message framing and instructions.
+			text = text.encode("utf-8")[:self.window - limit - 512].decode("utf-8", errors="ignore")
+			turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
+			                          {"role": "user", "content": text}], tools=[], provider=provider,
+			                max_output_tokens=limit, thinking=False)
+			if not turn.text or not turn.text.strip() or turn.stop_reason == "incomplete":
+				raise ValueError("Context handoff did not complete")
+			self.summary_calls += 1
+			return turn.text.strip()
+		updated = self._compact(view, tools, current_start, reserve or self.output, checkpoint, summarize)
+		if updated:
+			messages[0] = {**system, "_handoff": updated}
+		return view, False
+
+	def _compact(self, items, tools, active, reserve, checkpoint, summarize):
+		if active >= len(items) or items[active].get("role") != "user":  # resumed in a tool loop
+			active = next((i for i in range(len(items)-1, 0, -1) if items[i].get("role") == "user"), 0)
+		start, note, seen = checkpoint if checkpoint else (1, "", 1)
+		if not (1 <= start <= len(items) and 1 <= seen <= len(items) and isinstance(note, str)):
+			raise ValueError("Invalid context handoff position")
+		def retained(end, summary):
+			head = [items[0], {"role": "assistant", "content": "Historical handoff:\n" + summary}]
+			if 0 < active < end:
+				head.append(text_history(items[active]) if active < seen else items[active])
+			return head + text_history(items[end:seen]) + items[max(end, seen):]
+		view = retained(start, note) if note else items
+		estimate = self.estimate(view, tools) + reserve
+		if estimate < self.window * 0.9:
+			items[:] = view
+			return
+		# A cut may begin a new message or a batch of calls, never within a parallel batch.
+		cuts = [i for i in range(start + 1, len(items)) if items[i].get("role") or
+		        (items[i].get("type") == "function_call" and items[i-1].get("type") != "function_call")]
+		if items[-1].get("type") == "function_call_output":
+			cuts.append(len(items))
+		# Only release images that preceded an assistant response. New attachments still need a first read.
+		seen = next((i for i in range(len(items)-1, 0, -1)
+		             if items[i].get("role") == "assistant" or items[i].get("type") == "function_call"), seen)
+		limit = min(1024, self.window // 4)
+		def fits(end):
+			return self.size(retained(end, ""), tools, bytes_per_token=3) + reserve + limit <= self.window * 0.8
+		position = bisect_left(cuts, True, key=fits)
+		if position == len(cuts):
+			if estimate < self.window:
+				items[:] = view
+				return
+			raise ValueError("This request is too large for the model's context window.")
+		end = cuts[position]
+		# Bound each handoff request even when importing a transcript several windows long.
+		cap = self.window - limit - 512
+		batch = []
+		used = 0
+		for item in items[start:end]:
+			entry = json.dumps(text_history(item), ensure_ascii=False)
+			encoded = entry.encode("utf-8")
+			raw = encoded[:max(64, cap // 2)]
+			line = raw.decode("utf-8", errors="ignore")
+			if len(raw) < len(encoded):
+				line += " [entry shortened]"
+			if batch and used + len(raw) > cap - len(note.encode("utf-8")):
+				note = summarize("\n".join([note, *batch]), limit)
+				batch, used = [], 0
+			batch.append(line)
+			used += len(raw) + 1
+		if batch:
+			note = summarize("\n".join([note, *batch]), limit)
+		# Keep exact lookup handles available even when the model paraphrases its handoff.
+		references = []
+		for item in items[1:end]:
+			header = str(item.get("output", "")).partition("\n")[0]
+			if header.removeprefix("error: ").startswith("[truncated ") and "Saved " in header:
+				references.append(header[:400])
+		if references:
+			note += "\nSaved results:\n" + "\n".join(dict.fromkeys(references[-8:]))
+		result = retained(end, note)
+		if self.size(result, tools, bytes_per_token=3) + reserve >= self.window:
+			raise ValueError("Context handoff and active request exceed the model window")
+		items[:] = result
+		self.anchor = None
+		return [end, note, seen]
 
 	def prepare(self, messages, tools, current_start, max_output_tokens=None):
+		if self.mode == "keep":
+			return False
 		if self.mode == "compaction":
-			return False  # Reserved: no summarization or history deletion yet.
+			from .loop import generate
+			view, _ = self.request(messages, tools, current_start, max_output_tokens, generate, None)
+			changed = view != messages
+			messages[:] = view
+			return changed
 		reserve = max_output_tokens if max_output_tokens is not None else self.output
 		threshold = int(self.window * 0.9)
 		cleared = False

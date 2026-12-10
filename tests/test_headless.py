@@ -28,6 +28,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from agent_loop import embed
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
@@ -299,9 +300,9 @@ class CliTests(unittest.TestCase):
 		first = self.path("h1.json")
 		with Stub() as stub:
 			run_cli(["-p", "use echo one", "--mcp-config", self.config, "--history-out", first], stub.url)
-			# auto keeps a history that fits; a 2k window does not fit it, so auto drops.
+			# Auto keeps this small transcript in either window.
 			for policy, window, tool_messages in (("drop", None, 0), ("keep", None, 2), ("auto", None, 2),
-			                                      ("auto", "2048", 0)):
+			                                      ("auto", "2048", 2)):
 				Model.requests = []
 				proc = run_cli(["-p", "use echo two", "--mcp-config", self.config, "--history-in", first,
 				                "--tool-history", policy], stub.url,
@@ -376,6 +377,27 @@ class CliTests(unittest.TestCase):
 		self.assertEqual(proc.returncode, 0, proc.stderr)
 		self.assertIn("truncated", tool_message["content"])
 		self.assertLess(len(tool_message["content"]), 700)
+
+	def test_saved_result_survives_history_file_and_raw_text_stays_off_wire(self):
+		first = self.path("saved.json")
+		payload = "outer" * 600 + " audit_code=123456"
+		with Stub() as stub:
+			result = run_cli(["-p", "use echo " + payload, "--mcp-config", self.config,
+			                  "--max-tool-output", "500", "--history-out", first], stub.url)
+			self.assertEqual(result.returncode, 0, result.stderr)
+			with open(first) as f:
+				history = json.load(f)
+			saved = embed.SavedResults(history[0]["_saved_results"])
+			self.assertIn("audit_code=123456", saved.search(next(iter(saved.entries)), "audit_code"))
+			for request in Model.requests:
+				self.assertNotIn("_saved_results", json.dumps(request))
+				for message in request["messages"]:
+					if message["role"] == "tool":
+						self.assertNotIn("audit_code", message["content"])
+			result = run_cli(["-p", "use echo again", "--mcp-config", self.config,
+			                  "--history-in", first], stub.url)
+			self.assertEqual(result.returncode, 0, result.stderr)
+			self.assertTrue(all("_saved_results" not in json.dumps(req) for req in Model.requests))
 
 	def test_usage_errors_exit_2(self):
 		proc = run_cli(["-p", "x", "--output-format", "yaml"], "http://127.0.0.1:9/v1")

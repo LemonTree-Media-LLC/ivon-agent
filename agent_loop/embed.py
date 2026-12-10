@@ -15,6 +15,7 @@ stdout is events (stream-json) or one result object (json); stderr is the log.
 
 import argparse
 import fnmatch
+from hashlib import sha256
 import json
 import os
 import re
@@ -27,11 +28,10 @@ from . import mcp
 from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model
-from .tools import DONE_TOOL
+from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 20
 TOOL_HISTORY = ("auto", "keep", "drop")
-BYTES_PER_TOKEN = 3  # 3.3 measured on editing_core JSON through Qwen's tokenizer
 MAX_TOOL_OUTPUT_CHARS = 20_000  # the registry's own cap; small windows get less (tool_output_cap)
 
 SYSTEM_PROMPT = '''
@@ -93,23 +93,33 @@ def prompts_and_answers(history: list) -> list:
 	return kept
 
 
-def history_to_send(history: list, policy: str, max_output_tokens: int | None) -> list:
-	"""What the model is sent of earlier turns. `auto` keeps their tool calls and results
-	while they leave the output reserve and a quarter of the window for this turn, and
-	sends only prompts and answers once they do not: on a 32k window one turn of
-	transcripts can leave no room for the next. --history-out keeps everything either way.
+class SavedResults:
+	"""MCP-only runs keep captured output in their caller-owned history file."""
+	name = "mcp__agent_loop__search_result"
 
-	Not ContextBudget: it counts a token per byte, about 3x high for JSON, and refused or
-	cleared Qwen 9B runs at under half its real window."""
-	if policy == "keep" or not history:
-		return history
-	if policy == "auto":
-		window, output = model_limits()
-		need = ContextBudget.size(history, []) // BYTES_PER_TOKEN + (max_output_tokens or output) + window // 4
-		if need <= window:
-			return history
-		log(f"[headless] earlier turns sent as prompts and answers only (~{need} tokens needed, window {window})")
-	return prompts_and_answers(history)
+	def __init__(self, entries):
+		self.entries = dict(entries)
+
+	def save(self, text):
+		ref = sha256(text.encode("utf-8")).hexdigest()[:24]
+		self.entries[ref] = text
+		return f"Saved result ref={ref}. Use {self.name}(ref, query) for omitted text."
+
+	def search(self, ref, query):
+		if ref not in self.entries or not query:
+			return "Unknown result reference or empty query."
+		text = self.entries[ref]
+		at = text.find(query)
+		if at < 0:
+			return "No match."
+		start = max(text.rfind("\n", 0, at) + 1, at - 256)
+		end = text.find("\n", at)
+		return text[start:min(end if end >= 0 else len(text), at + 1500)]
+
+	def tool(self):
+		return Tool(self.name, "Find an exact substring in saved tool output. Use the ref from its preview.",
+		            {"type": "object", "properties": {"ref": {"type": "string"}, "query": {"type": "string"}},
+		             "required": ["ref", "query"]}, self.search)
 
 
 def usage_since(before: dict) -> dict:
@@ -137,7 +147,10 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	if append_system_prompt:
 		system = f"{system.rstrip()}\n\n{append_system_prompt}"
 	history = list(history or [])
-	sent = history_to_send(history, tool_history, max_output_tokens)
+	saved = SavedResults(history[0].get("_saved_results", {}) if history else {})
+	if history:
+		history[0] = {k: v for k, v in history[0].items() if k != "_saved_results"}
+	sent = prompts_and_answers(history) if tool_history == "drop" else history
 	final: dict = {}
 
 	def forward(event: dict) -> None:
@@ -150,24 +163,27 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	run: AgentRun | None = None
 	try:
 		cap = max_tool_output or tool_output_cap()
-		with mcp.connect(mcp_config or {"mcpServers": {}}, cap) as (_, tools):
-			tools = select(tools, allowed_tools)
+		can_search = allowed_tools is None or any(fnmatch.fnmatchcase(saved.name, p) for p in allowed_tools)
+		with mcp.connect(mcp_config or {"mcpServers": {}}) as (_, tools):
+			tools = select([*tools, saved.tool()], allowed_tools)
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
-			# No ContextBudget (history_to_send says why). Past the real window, the
-			# provider's refusal is the result's error.
 			run = agent_loop(prompt, None, max_steps=max_steps, system_prompt=system, history=sent,
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
-			                 extra_tools=tools, builtins=False, on_event=forward)
+			                 extra_tools=tools, builtins=False, on_event=forward,
+			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
+			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
 		error = f"{type(exc).__name__}: {exc}"
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
-	if run is None:
-		return {**final, "messages": history}
-	# The record keeps every earlier turn whole, whatever the model was sent.
-	return {**final, "messages": [*history, *run.messages[len(sent):]] if history else run.messages}
+	messages = list(run.messages) if run else history
+	if run and history and tool_history == "drop":
+		messages = [*history, *run.messages[len(sent):]]
+	if saved.entries and messages:
+		messages[0] = {**messages[0], "_saved_results": saved.entries}
+	return {**final, "messages": messages}
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +209,7 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--history-in")
 	p.add_argument("--history-out")
 	p.add_argument("--tool-history", choices=TOOL_HISTORY, default="auto",
-	               help="earlier turns' tool calls and results: keep, drop, or keep while they fit")
+	               help="earlier turns' tool calls and results: keep, drop, or summarize older exchanges near the context limit")
 	return p
 
 
