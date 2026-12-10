@@ -751,6 +751,55 @@ class ChatProvider:
 		ladder = spec.reasoning if spec else _TOGGLEABLE
 		kwargs["reasoning_effort"] = (self.reasoning_effort if thinking is None else None) or (ladder[-1] if effective_thinking else ladder[0])
 
+	def _prompt(self, messages: Messages, model: str, tools: list[dict] | None,
+	            tool_choice: str | None, thinking: bool | None) -> tuple[dict, dict]:
+		chat_messages = self._to_chat_messages(messages)
+		if self.backend.name == "qwen":
+			# Apply to every self-hosted call, including tool-less voice side calls.
+			system = next((m for m in reversed(chat_messages) if m["role"] == "system"), None)
+			if system is None:
+				chat_messages.insert(0, {"role": "system", "content": QWEN_ENGLISH_ONLY})
+			elif isinstance(system["content"], str):
+				system["content"] += "\n\n" + QWEN_ENGLISH_ONLY
+			else:
+				system["content"] = [*system["content"], {"type": "text", "text": QWEN_ENGLISH_ONLY}]
+			# Qwen can follow the latest input's language despite the system rule.
+			# Reinforce it beside that input, without changing stored conversation text.
+			user = next((m for m in reversed(chat_messages) if m["role"] == "user"), None)
+			reminder = "Write your response in English only, regardless of the language above."
+			if user is not None:
+				if isinstance(user["content"], str):
+					user["content"] += "\n\n" + reminder
+				else:
+					user["content"] = [*user["content"], {"type": "text", "text": reminder}]
+		params = {"model": model, "messages": chat_messages}
+		if tools:
+			params.update(tools=self._to_chat_tools(tools), tool_choice=tool_choice or "auto")
+		extra = {}
+		self._reasoning(params, extra, model_spec(model, self.backend.name), thinking)
+		return params, extra
+
+	def count_qwen_tokens(self, messages: Messages, model: str, tools: list[dict] | None, *,
+	                      tool_choice: str = "required", thinking: bool | None = None) -> tuple[int, int]:
+		"""Count the deployed chat template using the same endpoint, auth and prompt as generation."""
+		params, extra = self._prompt(messages, model, tools, tool_choice, thinking)
+		if model == "qwen3.5-9b":
+			# The GGUF chat route parses tool arguments; its tokenize route expects that parsed object.
+			for message in params["messages"]:
+				for call in message.get("tool_calls", []):
+					function = call["function"]
+					arguments = json.loads(function["arguments"])
+					if not isinstance(arguments, dict):
+						raise ValueError("Qwen 3.5 tokenizer tool arguments must be a JSON object")
+					function["arguments"] = arguments
+		result = self.client.post("/tokenize", body={**params, **extra}, cast_to=object, options={"timeout": 30.0})
+		if isinstance(result, dict):
+			count, window, tokens = result.get("count"), result.get("max_model_len"), result.get("tokens")
+			if (type(count) is int and count > 0 and isinstance(tokens, list) and count == len(tokens)
+			    and type(window) is int and window > 0):
+				return count, window
+		raise ValueError("Malformed Qwen tokenizer response")
+
 	def generate(
 		self,
 		messages: Messages,
@@ -772,46 +821,11 @@ class ChatProvider:
 		if spec and spec.streaming_only and not stream:
 			stream = True
 			on_text = on_tool_call = None  # Collect internally for non-streaming callers.
-		chat_messages = self._to_chat_messages(messages)
-		if self.backend.name == "qwen":
-			# Apply to every self-hosted call, including tool-less voice side calls.
-			system = next((m for m in reversed(chat_messages) if m["role"] == "system"), None)
-			if system is None:
-				chat_messages.insert(0, {"role": "system", "content": QWEN_ENGLISH_ONLY})
-			elif isinstance(system["content"], str):
-				system["content"] += "\n\n" + QWEN_ENGLISH_ONLY
-			else:
-				system["content"] = [*system["content"], {"type": "text", "text": QWEN_ENGLISH_ONLY}]
-			# Qwen can follow the latest input's language despite the system rule.
-			# Reinforce it beside that input, without changing stored conversation text.
-			user = next((m for m in reversed(chat_messages) if m["role"] == "user"), None)
-			reminder = "Write your response in English only, regardless of the language above."
-			if user is not None:
-				if isinstance(user["content"], str):
-					user["content"] += "\n\n" + reminder
-				else:
-					user["content"] = [*user["content"], {"type": "text", "text": reminder}]
-		extra_body: dict = {}
-		kwargs: dict = {
-			"model": model,
-			"messages": chat_messages,
-			"timeout": _env("AGENT_TIMEOUT_S", timeout),
-			"temperature": self.temperature,
-			"top_p": DEFAULT_TOP_P,
-			"seed": self.seed,
-			"max_tokens": max_output_tokens if max_output_tokens is not None else (self.max_output_tokens or (spec.max_output if spec else DEFAULT_MAX_OUTPUT_TOKENS)),
-		}
-		# top_k is not an OpenAI parameter, so extra_body is the only way past the SDK -
-		# which validates keyword names against its own signature and raises before the
-		# request is ever sent, whatever the server would have accepted. Fireworks
-		# documents top_k as top-level and it still has to travel down here.
-		extra_body["top_k"] = DEFAULT_TOP_K
-		self._reasoning(kwargs, extra_body, spec, thinking)
-		if extra_body:
-			kwargs["extra_body"] = extra_body
-		if tools:
-			kwargs["tools"] = self._to_chat_tools(tools)
-			kwargs["tool_choice"] = tool_choice or "auto"
+		kwargs, extra = self._prompt(messages, model, tools, tool_choice, thinking)
+		kwargs.update(timeout=_env("AGENT_TIMEOUT_S", timeout), temperature=self.temperature, top_p=DEFAULT_TOP_P,
+		              seed=self.seed, max_tokens=max_output_tokens or self.max_output_tokens or
+		              (spec.max_output if spec else DEFAULT_MAX_OUTPUT_TOKENS),
+		              extra_body={**extra, "top_k": DEFAULT_TOP_K})
 
 		if not stream:
 			raw = self.client.chat.completions.with_raw_response.create(**kwargs)

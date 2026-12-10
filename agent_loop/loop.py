@@ -10,6 +10,7 @@ text (the `done` answer as it streams) and result - beside the stderr trace, not
 """
 
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -391,13 +392,15 @@ def agent_loop(
 		try:
 			if runtime is not None and runtime.credentials:
 				managed_provider = make_provider(credential=runtime.credentials.credential)
+			elif context_budget.mode == "compaction" and os.getenv("PROVIDER", "").lower() == "qwen":
+				managed_provider = make_provider()
 			reminder = None
 			if step - 1 == nudge_steps:
 				reminder = Message(role="user", content=(
 					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
 					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
 			request_messages, cleared = context_budget.request(
-				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder)
+				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder, thinking=thinking)
 			if cleared:
 				current_start, history_cleared = 1, True
 			turn = generate(

@@ -9,6 +9,7 @@ the tools come from tests/fake_mcp.py. Nothing here needs Docker.
 """
 
 import base64
+from copy import deepcopy
 import importlib
 import io
 import json
@@ -53,12 +54,20 @@ class Model(BaseHTTPRequestHandler):
 	"""Calls the tool the prompt names (`use <tool> <text>`), then `done` with what it returned.
 	With no such tool on offer it calls `done` at once."""
 	requests: list = []
+	tokenizer_requests: list = []
 
 	def log_message(self, *_):
 		pass
 
 	def do_POST(self):
 		body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+		if self.path.endswith("/tokenize"):
+			Model.tokenizer_requests.append(body)
+			self.send_response(200)
+			self.send_header("Content-Type", "application/json")
+			self.end_headers()
+			self.wfile.write(json.dumps({"count": 100, "tokens": [42] * 100, "max_model_len": 32768}).encode())
+			return
 		Model.requests.append(body)
 		messages = body["messages"]
 		names = [t["function"]["name"] for t in body.get("tools", [])]
@@ -106,6 +115,7 @@ class Model(BaseHTTPRequestHandler):
 class Stub:
 	def __enter__(self):
 		Model.requests = []
+		Model.tokenizer_requests = []
 		self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Model)
 		threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 		return self
@@ -262,6 +272,14 @@ class CliTests(unittest.TestCase):
 		self.assertEqual((end["ok"], end["stop_reason"], end["steps"]), (True, "done", 2))
 		self.assertEqual(end["usage"]["input_tokens"], 200)
 		self.assertIsInstance(end["ms"], int)
+		self.assertEqual(len(Model.tokenizer_requests), len(Model.requests))
+		for counted, sent in zip(Model.tokenizer_requests, Model.requests, strict=True):
+			# The Qwen 3.5 tokenizer accepts the parsed arguments that its chat route renders.
+			prompt = {key: deepcopy(sent[key]) for key in ("model", "messages", "tools", "tool_choice", "chat_template_kwargs")}
+			for message in prompt["messages"]:
+				for call in message.get("tool_calls", []):
+					call["function"]["arguments"] = json.loads(call["function"]["arguments"])
+			self.assertEqual(counted, prompt)
 		# Every request: tool_choice required, and nothing but MCP tools and done.
 		for request in Model.requests:
 			self.assertEqual(request["tool_choice"], "required")
