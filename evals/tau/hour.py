@@ -325,7 +325,7 @@ def main(argv=None):
 
 def campaign(base, check_only, control):
     check_services()
-    check(base, 'adapter-tests', ['unittest', 'tests.test_tau_adapter', '-v'], control)
+    check(base, 'adapter-tests', ['unittest', 'tests.test_tau_adapter', 'tests.test_tau_hour', 'tests.test_tau_context', '-v'], control)
     validation = check(base, 'validation', ['evals.tau.worker', 'validate'], control)
     proofs = check(base, 'preflight', ['evals.tau.worker', 'preflight'], control)
     save(base / 'readiness.json', {'validated_utc': now(), 'validation': validation, 'preflight': proofs})

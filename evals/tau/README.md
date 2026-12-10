@@ -95,4 +95,4 @@ with Claude Code or Codex products requires separate matched runs of those
 agents, and comparing frontier models requires the same task IDs and protocol.
 
 Tests: `AGENT_TARGET=test AGENT_ENTRYPOINT=python AGENT_ENV_FILE=/dev/null ./run.sh
--m evals.tau.bootstrap unittest tests.test_tau_adapter tests.test_tau_hour -v` (one shell line).
+-m evals.tau.bootstrap unittest tests.test_tau_adapter tests.test_tau_hour tests.test_tau_context -v` (one shell line).

@@ -121,8 +121,19 @@ def preflight():
             schema = build_registry(None, builtins=False, extra=[Tool(t.name,
                 t.openai_schema['function']['description'], t.openai_schema['function']['parameters'], lambda: None)
                 for t in env.get_tools()]).schema()
-            budget.prepare([{'role': 'system', 'content': a.system_prompt},
-                {'role': 'user', 'content': 'Hello, please help with my account.'}], schema, 1, PROFILE['output_tokens'])
+            initial = [{'role': 'system', 'content': a.system_prompt},
+                       {'role': 'user', 'content': 'Hello, please help with my account.'}]
+            budget.prepare(initial, schema, 1, PROFILE['output_tokens'])
+            continued = [*initial,
+                {'type': 'function_call', 'call_id': 'tokenizer-preflight-done',
+                 'name': 'done', 'arguments': json.dumps({'answer': 'Please confirm.'})},
+                {'type': 'function_call_output', 'call_id': 'tokenizer-preflight-done',
+                 'output': 'Please confirm.'},
+                {'role': 'assistant', 'content': 'Please confirm.'},
+                {'role': 'user', 'content': 'Yes, please continue.'}]
+            budget.record = lambda v: emit(dict(v, profile=model, domain=domain,
+                                               phase='continued_tool_history'))
+            budget.prepare(continued, schema, len(continued)-1, PROFILE['output_tokens'])
     for model in (PROFILE['user_model'],):
         start = time.monotonic()
         out = generate(model=model, messages=[UserMessage.text('Reply only READY.')],
