@@ -42,14 +42,14 @@ launch. Qwen API and OpenAI simulator credentials come from Doppler.
   tokenizer, with128 safety tokens. Native history rollover policy is retained.
   This avoids treating large tool-schema byte counts as token counts.
 - Nine minutes per simulation, 590 seconds per task process including scoring,
-  3540 seconds per model lane. Two lanes run concurrently; one conversation per
+  3000 seconds per model lane. Two lanes run concurrently; one conversation per
   model. Dependency setup and preflight precede the benchmark timer.
-- Native transport retries remain3 with the native600-second request timeout;
+- Native transport retries remain 3 with the native 600-second request timeout;
   the separate task process cap terminates overruns. No task retries.
 - Official `EvaluationType.ALL` and task reward bases are preserved. Selected
   tasks primarily use database or environment assertions; empty communication
-  requirements do not create extra judge calls. Semantic judge remainsgpt-5.5;
-  the pinned optional NL judge remainsgpt-5.4-mini-2026-03-17.
+  requirements do not create extra judge calls. Semantic judge remains gpt-5.5;
+  the pinned optional NL judge remains gpt-5.4-mini-2026-03-17.
 
 ## Saved results
 
