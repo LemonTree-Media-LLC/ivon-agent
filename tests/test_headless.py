@@ -399,12 +399,43 @@ class CliTests(unittest.TestCase):
 			self.assertEqual(result.returncode, 0, result.stderr)
 			self.assertTrue(all("_saved_results" not in json.dumps(req) for req in Model.requests))
 
+	def test_cli_nudge_range(self):
+		for nudge in ("0", "-1", "3", "4"):
+			with self.subTest(nudge=nudge), redirect_stderr(io.StringIO()) as err:
+				self.assertEqual(embed.cli(["-p", "hello", "--max-steps", "3", "--nudge-steps", nudge]), 2)
+				self.assertIn("less than --max-steps", err.getvalue())
+		with Stub() as stub:
+			result = run_cli(["-p", "use echo hi", "--mcp-config", self.config,
+			                  "--max-steps", "4", "--nudge-steps", "1"], stub.url)
+			self.assertEqual(result.returncode, 0, result.stderr)
+			self.assertIn("taking a bit long", Model.requests[1]["messages"][-1]["content"])
+
 	def test_usage_errors_exit_2(self):
 		proc = run_cli(["-p", "x", "--output-format", "yaml"], "http://127.0.0.1:9/v1")
 		self.assertEqual(proc.returncode, 2)
 
 
 class MainTests(unittest.TestCase):
+	def test_headless_step_limit_and_one_time_nudge(self):
+		for options, limit, after in [({}, 100, 60), ({"max_steps": 9}, 9, 5),
+		                             ({"max_steps": 4, "nudge_steps": 2}, 4, 2),
+		                             ({"max_steps": 2}, 2, 1), ({"max_steps": 1}, 1, None)]:
+			with self.subTest(options=options):
+				calls, nudged = 0, []
+				def generate(messages, **kwargs):
+					nonlocal calls
+					calls += 1
+					if "taking a bit long" in str(messages):
+						self.assertEqual(messages[-1]["role"], "user")
+						nudged.append(calls)
+					call = ToolCall(str(calls), embed.SavedResults.name, json.dumps({"ref": str(calls), "query": "x"}))
+					return ModelTurn(None, [call], None, "completed")
+				with patch.object(loop, "generate", side_effect=generate), redirect_stderr(io.StringIO()):
+					result = embed.run_headless("Look it up", **options)
+				self.assertEqual((result["stop_reason"], result["steps"], calls), ("max_steps", limit, limit))
+				self.assertEqual(nudged, [] if after is None else [after + 1])
+				self.assertNotIn("taking a bit long", str(result["messages"]))
+
 	def test_headless_never_builds_a_container_runtime(self):
 		with Stub() as stub, patch.dict(os.environ, {"PROVIDER": "qwen", "QWEN_BASE_URL": stub.url, "FALLBACK": "none"}), \
 		     patch.object(main_module, "DockerRuntime", side_effect=AssertionError("container runtime in -p mode")), \

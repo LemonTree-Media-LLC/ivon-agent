@@ -100,12 +100,17 @@ class ContextBudget:
 		if self.mode != "keep" and usage is not None and usage.input_tokens > 0:
 			self.anchor = (self.size(messages, tools, bytes_per_token=3 if self.mode == "compaction" else 1), usage.input_tokens)
 
-	def request(self, messages, tools, current_start, reserve, generate, provider):
+	def request(self, messages, tools, current_start, reserve, generate, provider, reminder=None):
+		view = list(messages) if reminder or self.mode == "compaction" else messages
+		if reminder:
+			view.append(reminder)
 		if self.mode == "keep":
-			return messages, False
+			return view, False
 		if self.mode == "auto-clear":
-			return messages, self.prepare(messages, tools, current_start, reserve)
-		view = list(messages)
+			cleared = self.prepare(view, tools, current_start, reserve)
+			if cleared and reminder:
+				messages[:] = view[:-1]
+			return view, cleared
 		system = dict(view[0])
 		checkpoint = system.pop("_handoff", None)
 		view[0] = system

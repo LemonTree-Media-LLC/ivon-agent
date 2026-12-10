@@ -316,6 +316,7 @@ def agent_loop(
 	on_event: OnEvent | None = None,
 	save_tool_result: Callable[[str], str] | None = None,
 	max_tool_output: int = MAX_OUTPUT_CHARS,
+	nudge_steps: int | None = None,
 ) -> AgentRun:
 	"""Run tools until the model calls `done`.
 
@@ -390,8 +391,13 @@ def agent_loop(
 		try:
 			if runtime is not None and runtime.credentials:
 				managed_provider = make_provider(credential=runtime.credentials.credential)
+			reminder = None
+			if step - 1 == nudge_steps:
+				reminder = Message(role="user", content=(
+					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
+					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
 			request_messages, cleared = context_budget.request(
-				messages, schema, current_start, max_output_tokens, generate, managed_provider)
+				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder)
 			if cleared:
 				current_start, history_cleared = 1, True
 			turn = generate(

@@ -139,7 +139,10 @@ class CompactionRecallTests(unittest.TestCase):
         def summarize(**kwargs):
             self.assertNotIn("base64", str(kwargs["messages"]))
             return SimpleNamespace(text="Reviewed logs.", stop_reason="completed")
-        view, _ = budget.request(old, [], 1, 400, summarize, None)
+        reminder = {"role": "user", "content": "How is the task going?"}
+        view, _ = budget.request(old, [], 1, 400, summarize, None, reminder)
+        self.assertEqual(view[-1], reminder)
+        self.assertNotIn(reminder, old)
         self.assertIn(old[1], view)
         self.assertNotIn("base64", str(view))
         self.assertEqual([m.get("call_id") for m in view if m.get("type") == "function_call"],
@@ -149,6 +152,7 @@ class CompactionRecallTests(unittest.TestCase):
         budget.window = 32000
         view, _ = budget.request(old, [], 1, 400, summarize, None)
         self.assertEqual(view[-1], old[-1])
+        self.assertNotIn(reminder, view)
 
     def test_grader_requires_exact_values_in_fields(self):
         case, _ = fixture(29)

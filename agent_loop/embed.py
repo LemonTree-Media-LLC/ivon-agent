@@ -30,7 +30,7 @@ from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, age
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model
 from .tools import DONE_TOOL, Tool
 
-DEFAULT_MAX_STEPS = 20
+DEFAULT_MAX_STEPS = 100
 TOOL_HISTORY = ("auto", "keep", "drop")
 MAX_TOOL_OUTPUT_CHARS = 20_000  # the registry's own cap; small windows get less (tool_output_cap)
 
@@ -130,7 +130,7 @@ def usage_since(before: dict) -> dict:
 
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
-                 max_steps: int = DEFAULT_MAX_STEPS, max_output_tokens: int | None = None,
+                 max_steps: int = DEFAULT_MAX_STEPS, nudge_steps: int | None = None, max_output_tokens: int | None = None,
                  thinking: bool | None = None, history: list | None = None, on_event=None,
                  max_tool_output: int | None = None, tool_history: str = "auto") -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
@@ -138,6 +138,12 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
 	Raises Refused, before starting anything, if `allowed_tools` names a non-MCP tool.
 	"""
+	if type(max_steps) is not int or max_steps < 1:
+		raise Refused("--max-steps must be a positive integer")
+	if nudge_steps is not None and (type(nudge_steps) is not int or not 1 <= nudge_steps < max_steps):
+		raise Refused("--nudge-steps must be a positive integer less than --max-steps")
+	if nudge_steps is None and max_steps > 1:
+		nudge_steps = max(1, max_steps * 60 // 100)
 	if allowed_tools is not None:
 		check_allowed(allowed_tools)
 	emit = on_event or (lambda _: None)
@@ -168,7 +174,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			tools = select([*tools, saved.tool()], allowed_tools)
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
-			run = agent_loop(prompt, None, max_steps=max_steps, system_prompt=system, history=sent,
+			run = agent_loop(prompt, None, max_steps=max_steps, nudge_steps=nudge_steps, system_prompt=system, history=sent,
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
 			                 extra_tools=tools, builtins=False, on_event=forward,
 			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
@@ -202,7 +208,8 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--system-prompt-file")
 	p.add_argument("--system-prompt")
 	p.add_argument("--append-system-prompt")
-	p.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS)
+	p.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS, help="model steps per prompt (default: %(default)s)")
+	p.add_argument("--nudge-steps", type=int, help="send one progress reminder after N steps (default: 60%% of --max-steps)")
 	p.add_argument("--max-output-tokens", type=int)
 	p.add_argument("--max-tool-output", type=int, help="chars of one MCP result the model sees; default from the window")
 	p.add_argument("--thinking", choices=("on", "off"))
@@ -251,7 +258,7 @@ def cli(argv: list[str]) -> int:
 			out.flush()
 		result = run_headless(
 			prompt, mcp_config=config, allowed_tools=allowed, system_prompt=system,
-			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps,
+			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps, nudge_steps=args.nudge_steps,
 			max_output_tokens=args.max_output_tokens, history=history, max_tool_output=args.max_tool_output,
 			tool_history=args.tool_history,
 			thinking=None if args.thinking is None else args.thinking == "on",
@@ -269,6 +276,9 @@ def cli(argv: list[str]) -> int:
 			except OSError as exc:
 				log(f"[ERROR] --history-out: {exc}")
 				return 1
+	except Refused as exc:
+		print(f"agent_loop -p: {exc}", file=sys.stderr)
+		return 2
 	finally:
 		sys.stdout = out
 	return 0 if result.get("ok") else 1
