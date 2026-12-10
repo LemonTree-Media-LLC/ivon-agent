@@ -178,6 +178,64 @@ class ResponseBudgetTests(unittest.TestCase):
         self.assertFalse(emit.call_args.args[0]['ok'])
 
 
+class QwenCountingTests(unittest.TestCase):
+    def test_native_count_controls_trigger_cut_and_final_fit(self):
+        history = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': 'old'},
+                   {'role': 'assistant', 'content': 'finished'}, {'role': 'user', 'content': 'continue'}]
+        provider = ChatProvider('qwen', client=Mock())
+        budget = ContextBudget(window=32768, output=512)
+        # A small local estimate cannot override the serving tokenizer or its smaller model window.
+        budget.observe(history, [], Usage(input_tokens=100))
+        provider.count_qwen_tokens = Mock(side_effect=lambda items, *a, **kw: (
+            (3600 if not any('Historical handoff' in str(item) for item in items) else 1000), 4096))
+        view, cleared = budget.request(history, [], 3, 512,
+                                       lambda **kw: ModelTurn('Prior work done.', [], None, 'completed'),
+                                       provider, thinking=False)
+        self.assertFalse(cleared)
+        self.assertIn('Prior work done.', str(view))
+        counts = provider.count_qwen_tokens.call_args_list
+        self.assertGreaterEqual(len(counts), 3)
+        self.assertEqual(counts[-1].args[0], view)
+        self.assertTrue(all(call.kwargs['thinking'] is False for call in counts))
+
+    def test_large_byte_estimate_does_not_force_handoff_when_tokenizer_says_it_fits(self):
+        history = [{'role':'system', 'content':'rules'}, {'role':'user', 'content':'A' * 15000}]
+        provider = ChatProvider('qwen', client=Mock())
+        provider.count_qwen_tokens = Mock(return_value=(1200, 4096))
+        budget = ContextBudget(window=4096, output=512)
+        view, _ = budget.request(history, [], 1, 512, None, provider)
+        self.assertEqual(view, history)
+        provider.count_qwen_tokens.assert_called_once()
+
+    def test_vision_reserve_preserves_the_actual_request(self):
+        history = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': [
+            {'type': 'input_text', 'text': 'Inspect'}, {'type': 'input_image', 'image_url': 'data:image/jpeg;base64,AAAA'}]}]
+        provider = ChatProvider('qwen', client=Mock())
+        provider.count_qwen_tokens = Mock(return_value=(100, 8192))
+        view, _ = ContextBudget(window=8192).request(history, [], 1, 100, None, provider)
+        self.assertEqual(view, history)
+        stripped = provider.count_qwen_tokens.call_args.args[0]
+        self.assertIn('Inspect', str(stripped))
+        self.assertNotIn('data:image', str(stripped))
+        with self.assertRaisesRegex(ValueError, 'too large'):
+            ContextBudget(window=4000).request(history, [], 1, 100, None, provider)
+
+    def test_unsupported_tokenizer_uses_conservative_budget_and_malformed_counts_fail(self):
+        messages = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': 'A' * 3000}]
+        provider = ChatProvider('qwen', client=Mock())
+        budget = ContextBudget(window=2400, output=100)
+        for code in (404, 503):
+            provider.client.post.side_effect = status_error(code)
+            with self.assertWarnsRegex(RuntimeWarning, 'conservative'), self.assertRaisesRegex(ValueError, 'too large'):
+                budget.request(messages, [], 1, 100, None, provider)
+        provider.client.post.side_effect = None
+        for response in ({'count': 3, 'tokens': [9], 'max_model_len': 32768},
+                         {'count': 1, 'tokens': [7], 'max_model_len': 0}):
+            provider.client.post.return_value = response
+            with self.assertRaisesRegex(ValueError, 'Malformed'):
+                budget.request(messages, [], 1, 100, None, provider)
+
+
 class TruncatedCallTests(unittest.TestCase):
     """A tool call cut off by the output limit (seen live 2026-09-09: `done` with a whole
     program in it, at 128 tokens) must neither poison the next request nor be retried

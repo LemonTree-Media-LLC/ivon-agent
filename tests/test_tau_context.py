@@ -1,11 +1,12 @@
 # AI_OWNED
 """Capture actual tokenize HTTP payloads; no model or network calls."""
 from copy import deepcopy
-import io
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+from agent_loop.providers import ChatProvider
 
 from evals.tau.context import count_tokens
 
@@ -25,17 +26,19 @@ class TauTokenizerTests(unittest.TestCase):
     def capture(self, model, history):
         captured = []
 
-        def response(request, timeout):
-            captured.append(json.loads(request.data))
-            self.assertEqual(timeout, 30)
-            self.assertTrue(request.full_url.endswith('/v1/tokenize'))
-            return io.BytesIO(json.dumps({'count': 2, 'tokens': [1, 2], 'max_model_len': 32768}).encode())
-
+        client = Mock()
+        def response(path, *, body, cast_to, options):
+            captured.append(body)
+            self.assertEqual(path, "/tokenize")
+            self.assertEqual(options["timeout"], 30)
+            return {"count": 2, "tokens": [1, 2], "max_model_len": 32768}
+        client.post.side_effect = response
+        provider = ChatProvider("qwen", client=client)
         env = {'PROVIDER': 'qwen', 'MODEL': model, 'FALLBACK': 'none',
                'QWEN_BASE_URL': 'https://tokenizer.invalid/v1', 'QWEN_API_KEY': 'test-placeholder'}
         tools = [{'type': 'function', 'name': 'done', 'description': 'Reply',
                   'parameters': {'type': 'object', 'properties': {'answer': {'type': 'string'}}}}]
-        with patch.dict(os.environ, env), patch('evals.tau.context.urlopen', response):
+        with patch.dict(os.environ, env), patch('evals.tau.context.ChatProvider', return_value=provider):
             self.assertEqual(count_tokens(history, tools), (2, 32768))
         return captured[0]
 

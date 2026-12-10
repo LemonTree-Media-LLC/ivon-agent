@@ -4,10 +4,13 @@ from bisect import bisect_left
 import json
 import os
 import re
+import warnings
+
+from openai import APIStatusError
 
 from .providers import (
 	DEFAULT_FALLBACK, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROVIDER,
-	alias_for, default_model, model_spec, resolve_model,
+	ChatProvider, FallbackProvider, alias_for, default_model, image_parts, is_retryable, model_spec, resolve_model,
 )
 
 IMAGE_TOKENS = 4096  # Conservative reserve for converter output at <=512px.
@@ -100,7 +103,7 @@ class ContextBudget:
 		if self.mode != "keep" and usage is not None and usage.input_tokens > 0:
 			self.anchor = (self.size(messages, tools, bytes_per_token=3 if self.mode == "compaction" else 1), usage.input_tokens)
 
-	def request(self, messages, tools, current_start, reserve, generate, provider, reminder=None):
+	def request(self, messages, tools, current_start, reserve, generate, provider, reminder=None, *, thinking=None):
 		view = list(messages) if reminder or self.mode == "compaction" else messages
 		if reminder:
 			view.append(reminder)
@@ -114,9 +117,25 @@ class ContextBudget:
 		system = dict(view[0])
 		checkpoint = system.pop("_handoff", None)
 		view[0] = system
+		primary = provider.primary if isinstance(provider, FallbackProvider) else provider
+		def count_qwen(items):
+			images = len(image_parts(items))
+			# The local text tokenizer rejects image blocks. Count their captions and reserve vision tokens.
+			text = items
+			if images:
+				text = [dict(item, content=[p for p in item["content"] if p["type"] != "input_image"])
+				        if isinstance(item.get("content"), list) else item for item in items]
+			try:
+				count, window = primary.count_qwen_tokens(text, default_model("qwen"), tools, thinking=thinking)
+			except Exception as exc:
+				missing = isinstance(exc, APIStatusError) and exc.status_code in (404, 405, 501)
+				if not (missing or is_retryable(exc)):
+					raise
+				warnings.warn("Qwen /tokenize unavailable; using a conservative byte budget.", RuntimeWarning, stacklevel=2)
+				return self.size(items, tools), self.window
+			return count + images * IMAGE_TOKENS, window
+
 		def summarize(text, limit):
-			# Raw UTF-8 bytes upper-bound text tokens. Leave room for message framing and instructions.
-			text = text.encode("utf-8")[:self.window - limit - 512].decode("utf-8", errors="ignore")
 			turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
 			                          {"role": "user", "content": text}], tools=[], provider=provider,
 			                max_output_tokens=limit, thinking=False)
@@ -124,12 +143,21 @@ class ContextBudget:
 				raise ValueError("Context handoff did not complete")
 			self.summary_calls += 1
 			return turn.text.strip()
-		updated = self._compact(view, tools, current_start, reserve or self.output, checkpoint, summarize)
+		tokenize = count_qwen if isinstance(primary, ChatProvider) and primary.backend.name == "qwen" else None
+		updated = self._compact(view, tools, current_start, reserve or self.output, checkpoint, summarize, tokenize)
 		if updated:
 			messages[0] = {**system, "_handoff": updated}
 		return view, False
 
-	def _compact(self, items, tools, active, reserve, checkpoint, summarize):
+	def _compact(self, items, tools, active, reserve, checkpoint, summarize, tokenize):
+		window = self.window
+		def count(view):
+			nonlocal window
+			if tokenize is None:
+				return self.size(view, tools, bytes_per_token=3)
+			tokens, served = tokenize(view)
+			window = min(window, served)
+			return tokens
 		if active >= len(items) or items[active].get("role") != "user":  # resumed in a tool loop
 			active = next((i for i in range(len(items)-1, 0, -1) if items[i].get("role") == "user"), 0)
 		start, note, seen = checkpoint if checkpoint else (1, "", 1)
@@ -141,8 +169,8 @@ class ContextBudget:
 				head.append(text_history(items[active]) if active < seen else items[active])
 			return head + text_history(items[end:seen]) + items[max(end, seen):]
 		view = retained(start, note) if note else items
-		estimate = self.estimate(view, tools) + reserve
-		if estimate < self.window * 0.9:
+		estimate = (count(view) if tokenize else self.estimate(view, tools)) + reserve
+		if estimate < window * 0.9:
 			items[:] = view
 			return
 		# A cut may begin a new message or a batch of calls, never within a parallel batch.
@@ -153,18 +181,21 @@ class ContextBudget:
 		# Only release images that preceded an assistant response. New attachments still need a first read.
 		seen = next((i for i in range(len(items)-1, 0, -1)
 		             if items[i].get("role") == "assistant" or items[i].get("type") == "function_call"), seen)
-		limit = min(1024, self.window // 4)
+		limit = min(1024, window // 4)
 		def fits(end):
-			return self.size(retained(end, ""), tools, bytes_per_token=3) + reserve + limit <= self.window * 0.8
+			return count(retained(end, "")) + reserve + limit <= window * 0.8
 		position = bisect_left(cuts, True, key=fits)
 		if position == len(cuts):
-			if estimate < self.window:
+			if estimate < window:
 				items[:] = view
 				return
 			raise ValueError("This request is too large for the model's context window.")
 		end = cuts[position]
 		# Bound each handoff request even when importing a transcript several windows long.
-		cap = self.window - limit - 512
+		cap = window - limit - 512
+		def handoff(note, batch):
+			text = "\n".join([note, *batch]).encode("utf-8")[:cap].decode("utf-8", errors="ignore")
+			return summarize(text, limit)
 		batch = []
 		used = 0
 		for item in items[start:end]:
@@ -175,12 +206,12 @@ class ContextBudget:
 			if len(raw) < len(encoded):
 				line += " [entry shortened]"
 			if batch and used + len(raw) > cap - len(note.encode("utf-8")):
-				note = summarize("\n".join([note, *batch]), limit)
+				note = handoff(note, batch)
 				batch, used = [], 0
 			batch.append(line)
 			used += len(raw) + 1
 		if batch:
-			note = summarize("\n".join([note, *batch]), limit)
+			note = handoff(note, batch)
 		# Keep exact lookup handles available even when the model paraphrases its handoff.
 		references = []
 		for item in items[1:end]:
@@ -190,7 +221,7 @@ class ContextBudget:
 		if references:
 			note += "\nSaved results:\n" + "\n".join(dict.fromkeys(references[-8:]))
 		result = retained(end, note)
-		if self.size(result, tools, bytes_per_token=3) + reserve >= self.window:
+		if count(result) + reserve >= window:
 			raise ValueError("Context handoff and active request exceed the model window")
 		items[:] = result
 		self.anchor = None
