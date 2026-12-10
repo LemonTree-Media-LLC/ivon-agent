@@ -116,6 +116,12 @@ def index_run(path: Path, issues: list) -> dict | None:
             'interpretation': 'Retrieval-only: use evidence_in_results, not answer accuracy.' if name.startswith('retrieval/')
                 else 'Search failures are not an isolated model quality score.' if value.get('tool_errors') else 'Agent answer/evidence evaluation.'}
             for name, value in summary.get('summary', {}).items()}
+    partial_path = run / 'partial-summary.json'
+    if partial_path.exists():
+        partial = read_json(partial_path, issues) or {}
+        entry['partial_summary'] = select(partial, ('partial', 'n', 'passed', 'accuracy', 'pass@1',
+            'task_ids', 'source_reviews', 'source_predictions', 'unreviewed_predictions', 'reason'))
+        entry['artifacts']['partial-summary.json'] = str(partial_path)
     return entry
 
 

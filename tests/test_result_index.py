@@ -91,6 +91,16 @@ class ResultIndexTests(unittest.TestCase):
         self.assertEqual(len(data['collection_errors']), 1)
         self.assertFalse(list(output.glob('*.tmp')))
 
+    def test_partial_review_scores_never_mark_an_interrupted_run_final(self):
+        run = self.run_fixture('realworldqa', 'evalscope', status='interrupted')
+        self.save(run / 'partial-summary.json', {'partial': True, 'n': 175, 'passed': 117,
+            'accuracy': 117 / 175, 'unreviewed_predictions': 1})
+        entry = result_index.collect(self.root)['runs'][0]
+        self.assertEqual(entry['partial_summary']['passed'], 117)
+        self.assertFalse(entry['result_is_final'])
+        self.assertEqual(entry['summary'], {})
+        self.assertIn('partial-summary.json', entry['artifacts'])
+
 
 if __name__ == '__main__':
     unittest.main()

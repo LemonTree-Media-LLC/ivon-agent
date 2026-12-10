@@ -16,6 +16,8 @@ The collection scans the main checkout and benchmark checkouts registered by cam
 
 `result_is_final` requires a completed manifest and structured summary. `measurement_kind` distinguishes canonical harness validation, small smoke samples and full configured splits. Prediction counts are progress only. Published references carry their original protocols and are contextual, never silently substituted for a matched local comparison.
 
+An interrupted run may have `partial_summary` derived from already-persisted official per-sample reviews. It remains a partial run, with reviewed and unreviewed counts separate. See the [paused Qwen 3.5 checkpoint](qwen35-paused-2026-12-10.md).
+
 For Harbor, `progress.trials` contains each task's reward, validity, stop reason, steps, diagnostic labels and raw artifact paths. Context-limit failures with valid zero rewards stay in the end-to-end denominator. Ungraded trials, Harbor exceptions, interrupted attempts and failed searches remain visible. Never discard failures to improve a score. Missing price entries can produce zero recorded cost; that does not establish free usage.
 
 For WebQA retrieval-only rows, use `evidence_in_results`; answer accuracy is not meaningful because those rows do not generate answers. Check tool errors before interpreting search-dependent model results. The initial Parallel Search attempts failed billing (HTTP 402); billing was subsequently verified and a rerun is queued.
