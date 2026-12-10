@@ -17,10 +17,10 @@ class ResultIndexTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data))
 
-    def run_fixture(self, suite='humaneval', engine='native', stamp='001', checkout=None, status='completed'):
-        run = (checkout or self.root) / 'evals/runs' / suite / 'qwen35' / stamp
+    def run_fixture(self, suite='humaneval', engine='native', stamp='001', checkout=None, status='completed', profile='qwen35'):
+        run = (checkout or self.root) / 'evals/runs' / suite / profile / stamp
         self.save(run / 'manifest.json', {'status': status, 'created_utc': stamp, 'git_commit': 'fixed',
-            'dirty': False, 'recipe_hash': 'protocol', 'model': {'profile': 'qwen35', 'provider': 'qwen',
+            'dirty': False, 'recipe_hash': 'protocol', 'model': {'profile': profile, 'provider': 'qwen',
                 'model': 'qwen3.5-9b', 'api_key': 'DO_NOT_COPY'},
             'recipe': {'suite': suite, 'engine': engine, 'limit': 0, 'canonical': False}})
         return run
@@ -52,6 +52,43 @@ class ResultIndexTests(unittest.TestCase):
         self.assertEqual((progress['graded'], progress['passed']), (2, 1))
         self.assertEqual(progress['diagnostic_counts']['context_limit_error'], 1)
         self.assertNotIn('ungraded', progress['diagnostic_counts'])
+
+    def test_paired_campaign_resolves_each_models_current_run(self):
+        campaign = self.root / 'evals/runs/campaigns/paired'
+        checkout = campaign / 'checkout'
+        runs = {p: self.run_fixture('terminal-hour', 'harbor', checkout=checkout, status='running', profile=p)
+                for p in ('qwen35', 'qwen4')}
+        self.save(campaign / 'campaign.json', {'checkout': str(checkout), 'models': list(runs),
+            'suites': [{'suite': 'terminal-hour', 'model': p, 'status': 'running'} for p in runs]})
+        data = result_index.collect(self.root)
+        self.assertEqual(data['collection_errors'], [])
+        items = data['campaigns'][0]['suites']
+        self.assertEqual({item['model']: item['current_run_dir'] for item in items},
+                         {p: str(run) for p, run in runs.items()})
+
+    def test_timeout_empty_stdout_is_a_diagnostic_not_a_collection_failure(self):
+        run = self.run_fixture('terminal-hour', 'harbor')
+        trial = run / 'harbor/job/timeout'
+        self.save(trial / 'result.json', {'task_name': 'timeout', 'reward_valid': True,
+            'verifier_result': {'rewards': {'reward': 0}},
+            'exception_info': {'exception_type': 'AgentTimeoutError'}})
+        (trial / 'agent').mkdir()
+        (trial / 'agent/result.json').write_text('')
+        data = result_index.collect(self.root)
+        self.assertEqual(data['collection_errors'], [])
+        progress = data['runs'][0]['progress']
+        self.assertEqual((progress['graded'], progress['passed']), (1, 0))
+        self.assertEqual(progress['diagnostic_counts']['incomplete_agent_output'], 1)
+
+    def test_diagnostic_attempt_is_explicit_in_index(self):
+        run = self.run_fixture(status='interrupted')
+        path = run / 'manifest.json'
+        data = json.loads(path.read_text())
+        data['diagnostic_only'] = True
+        self.save(path, data)
+        entry = result_index.collect(self.root)['runs'][0]
+        self.assertTrue(entry['diagnostic_only'])
+        self.assertFalse(entry['result_is_final'])
 
     def test_incomplete_prediction_writes_do_not_become_scores(self):
         run = self.run_fixture('realworldqa', 'evalscope', status='running')

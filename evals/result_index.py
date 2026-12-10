@@ -40,11 +40,19 @@ def harbor_progress(run: Path, issues: list) -> dict:
         if not trial:
             continue
         agent_path = path.parent / 'agent/result.json'
-        agent = (read_json(agent_path, issues) if agent_path.exists() else {}) or {}
+        agent_issues = []
+        agent = (read_json(agent_path, agent_issues) if agent_path.exists() else {}) or {}
         rewards = (trial.get('verifier_result') or {}).get('rewards') or {}
         reward = rewards.get('reward')
         valid = trial.get('reward_valid', True) and isinstance(reward, (int, float))
         flags = []
+        exception_type = str((trial.get('exception_info') or {}).get('exception_type', '')).lower()
+        expected_incomplete = 'timeout' in exception_type or 'cancel' in exception_type
+        for issue in agent_issues:
+            if expected_incomplete and issue['error'] == 'JSONDecodeError':
+                flags.append('incomplete_agent_output')
+            else:
+                issues.append(issue)
         if agent.get('stop_reason') == 'error':
             flags.append('agent_execution_error')
             if 'maximum context length' in str(agent.get('answer', '')).lower():
@@ -95,7 +103,7 @@ def index_run(path: Path, issues: list) -> dict | None:
     summary_path = run / 'summary.json'
     summary = (read_json(summary_path, issues) if summary_path.exists() else {}) or {}
     entry = select(manifest, ('created_utc', 'git_commit', 'dirty', 'recipe_hash', 'status',
-        'duration_s', 'exit_code', 'error'))
+        'duration_s', 'exit_code', 'error', 'diagnostic_only'))
     entry.update(run_id=str(run), suite=recipe.get('suite'), engine=recipe.get('engine'),
         model=select(model, ('profile', 'provider', 'model')), recipe=recipe,
         response_model=manifest.get('preflight', {}).get('response_model'),
@@ -139,9 +147,9 @@ def collect(root: Path) -> dict:
             roots.add(checkout / 'evals/runs')
         else:
             issues.append({'path': str(path), 'error': 'ExternalCheckoutNotIndexed'})
-        campaigns.append({**select(state, ('status', 'updated_utc', 'revision', 'model',
+        campaigns.append({**select(state, ('status', 'updated_utc', 'revision', 'model', 'models',
             'requested_model', 'reason', 'additional_campaigns')), 'path': str(path),
-            'suites': [select(item, ('suite', 'status', 'reason', 'run_dir', 'external_campaign'))
+            'suites': [select(item, ('suite', 'model', 'status', 'reason', 'run_dir', 'external_campaign'))
                        for item in state.get('suites', [])]})
         handoff = path.with_name('handoff-status.json')
         if handoff.exists():
@@ -151,9 +159,12 @@ def collect(root: Path) -> dict:
     # A restarting controller may retain its previous run_dir until completion.
     for campaign in campaigns:
         for item in campaign['suites']:
-            if item['status'] != 'running':
+            if item.get('status') != 'running':
                 continue
-            matches = [r for r in runs if r['suite'] == item['suite'] and r['model'].get('profile') == campaign['model']
+            profile = item.get('model') or campaign.get('model')
+            if not profile:
+                continue
+            matches = [r for r in runs if r['suite'] == item['suite'] and r['model'].get('profile') == profile
                 and Path(r['run_id']).is_relative_to(Path(campaign['path']).parent)]
             if matches:
                 item['current_run_dir'] = max(matches, key=lambda x: x.get('created_utc', ''))['run_id']
