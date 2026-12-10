@@ -2,7 +2,13 @@
 
 Ivon is an interactive terminal coding agent. Each session runs in a Linux Docker container. The host launcher requires Docker, Bash and Python 3.10 or newer. The release has been tested on Linux. Persistent sessions require Docker to share a host Unix socket with the container.
 
-Install with `uv tool install ivon-agent` or `pipx install ivon-agent`. From a checkout, run `uv build` and install the wheel in `dist/`. Start Docker, configure a model provider, then run Ivon in the directory you want to work in.
+Install the standalone command from the public release wheel. The same wheel URL works with `pipx install`.
+
+```sh
+uv tool install https://github.com/wyddiecurlin/agent-loop/releases/download/ivon-v0.1.0/ivon_agent-0.1.0-py3-none-any.whl
+```
+
+From a checkout, run `uv build` and install the wheel in `dist/`. Start Docker, configure a model provider, then run Ivon in the directory you want to work in.
 
 ```sh
 export PROVIDER=openai
