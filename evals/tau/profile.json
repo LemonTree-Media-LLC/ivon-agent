@@ -10,7 +10,7 @@
   "trials": 1,
   "episode_seconds": 540,
   "task_process_seconds": 590,
-  "lane_seconds": 3540,
+  "lane_seconds": 3000,
   "max_conversation_steps": 200,
   "max_native_steps_per_reply": 60,
   "output_tokens": 2048,
