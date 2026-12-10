@@ -30,7 +30,7 @@ class RepeatedCallTests(unittest.TestCase):
         turns = iter(turns)
 
         def generate(**kwargs):
-            requests.append(deepcopy(kwargs))
+            requests.append({name: deepcopy(kwargs[name]) for name in ('messages', 'tools')})
             calls = next(turns)
             return ModelTurn(None, [ToolCall(f'{len(requests)}-{i}', name, args)
                                     for i, (name, args) in enumerate(calls)], None, 'completed')

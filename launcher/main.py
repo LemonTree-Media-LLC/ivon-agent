@@ -136,6 +136,8 @@ class Session:
                 self.conversation = state
                 return {}
             if op == "mount":
+                if self.metadata.get("ivon_project"):
+                    raise ValueError("This Ivon session is scoped to its trusted folder")
                 if not isinstance(request.get("host_path"), str) or type(request.get("read_only")) is not bool:
                     raise ValueError("Invalid mount request")
                 mount = mount_spec(request["host_path"], request["read_only"], self.protected)
@@ -253,12 +255,23 @@ def launch(args: argparse.Namespace) -> int:
             "session_id": session_id, "owner": owner, "created_at": timestamp(), "mounts": [], "config": {}}
         if metadata["owner"] != owner:
             raise ValueError("Session belongs to another owner")
+        project = os.environ.get("IVON_PROJECT")
+        if args.resume and metadata.get("ivon_project") != project:
+            raise ValueError("This session belongs to a different project")
+        if project:
+            metadata["ivon_project"] = project
         session = Session(directory, metadata, grant_file, args.backend_url)
         config, credentials, env_file = environment()
         if not grant:
             session.local_credentials = credentials
         config = {**metadata["config"], **config}
         protected = [state] + ([grant_file] if grant_file else []) + ([env_file] if env_file else [])
+        if project:
+            config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+            protected.append((config_home / "ivon").resolve())
+            if not args.resume:
+                mount = mount_spec(project, False, protected)
+                session.mounts.append({**mount, "container_path": "/mnt/volumes/project"})
         session.protected = protected
         for path, readonly in [(p, True) for p in args.mount] + [(p, False) for p in args.mount_rw]:
             session.mounts.append(mount_spec(path, readonly, protected))
@@ -295,6 +308,8 @@ def launch(args: argparse.Namespace) -> int:
                     opts.append("--tty")
                 for name, value in config.items():
                     opts.extend(["--env", name + "=" + value])
+                if project:
+                    opts.extend(["--env", "IVON_PROJECT_NAME=" + Path(project).name])
                 if grant:
                     opts.extend(["--env", "AGENT_CREDENTIAL_URL=" + args.backend_url])
                 for mount in session.mounts:
@@ -327,7 +342,8 @@ def launch(args: argparse.Namespace) -> int:
                 if session.pending_mount:
                     raise RuntimeError("Mount was requested but the agent did not checkpoint for restart")
                 local = " --local" if not grant else " --grant-file <fresh-grant.json> --backend-url <url>"
-                print(f"Saved session {session_id}. Resume with agent-loop --resume {session_id}{local}", file=sys.stderr)
+                resume = f"ivon --resume {session_id}" if project else f"agent-loop --resume {session_id}{local}"
+                print(f"Saved session {session_id}. Resume with {resume}", file=sys.stderr)
                 return code
         finally:
             server.shutdown()

@@ -51,6 +51,9 @@ def chat(runtime: DockerRuntime) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--ivon"]:
+        from .ivon_terminal import main as ivon
+        return ivon(argv[1:])
     if not os.getenv("AGENT_CONTROL_SOCKET"):
         load_dotenv()
     if "-p" in argv or "--print" in argv:

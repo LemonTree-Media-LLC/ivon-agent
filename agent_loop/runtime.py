@@ -28,7 +28,8 @@ import re
 import ctypes
 from contextlib import contextmanager
 from functools import wraps
-import pwd
+if os.name == "posix":
+	import pwd
 import shutil
 import signal
 import selectors
@@ -118,10 +119,11 @@ class DockerRuntime:
 		self.in_turn = False
 		self.conversation = {"messages": [], "continue": False, "interactive": False}
 		self.root = Path(root).resolve()
+		self.cwd = self.root
 		self._env_allowlist = tuple(env_allowlist)
 		# On a host with AGENT_UNSAFE_HOST there is no such user and no privilege to drop.
 		try:
-			self._sandbox: pwd.struct_passwd | None = pwd.getpwnam(SANDBOX_USER)
+			self._sandbox: pwd.struct_passwd | None = pwd.getpwnam(SANDBOX_USER) if os.name == "posix" else None
 		except KeyError:
 			self._sandbox = None
 
@@ -166,6 +168,9 @@ class DockerRuntime:
 			if not r.ok:
 				raise RuntimeError(f"could not initialise {self.root}: {r.stderr.strip()}")
 
+		if os.getenv("IVON_PROJECT_NAME") and any(m["container_path"] == "/mnt/volumes/project" and not m["read_only"] for m in self._mounts):
+			self.cwd = Path("/mnt/volumes/project")
+
 	def teardown(self) -> None:
 		if self.credentials:
 			self.credentials.close()
@@ -205,8 +210,8 @@ class DockerRuntime:
 		return result["path"]
 
 	def checkpoint(self, messages: list, *, continuing: bool = False, interactive: bool = False) -> None:
+		self.conversation.update({"messages": messages, "continue": continuing, "interactive": interactive})
 		if self._control_socket:
-			self.conversation = {"messages": messages, "continue": continuing, "interactive": interactive}
 			self._control("checkpoint", state=self.conversation)
 
 	def install_signal_handlers(self) -> None:
@@ -219,7 +224,7 @@ class DockerRuntime:
 
 	@contextmanager
 	def _mount_identity(self, path: str):
-		candidate = Path(path) if os.path.isabs(path) else self.root / path
+		candidate = Path(path) if os.path.isabs(path) else self.cwd / path
 		try:
 			candidate = candidate.resolve()
 		except PermissionError:
@@ -247,7 +252,7 @@ class DockerRuntime:
 
 	@mounted_filesystem
 	def _resolve(self, path: str, *, write: bool = False) -> Path:
-		p = Path(path).resolve() if os.path.isabs(path) else (self.root / path).resolve()
+		p = Path(path).resolve() if os.path.isabs(path) else (self.cwd / path).resolve()
 		if p != self.root and self.root not in p.parents:
 			for mount in self._mounts:
 				root = Path(mount["container_path"])
@@ -264,7 +269,7 @@ class DockerRuntime:
 
 	def _rel(self, p: Path) -> str:
 		try:
-			return str(p.relative_to(self.root)) or "."
+			return str(p.relative_to(self.cwd)) or "."
 		except ValueError:
 			return str(p)
 
@@ -284,12 +289,13 @@ class DockerRuntime:
 
 	def run(self, command: str, *, cwd: str | None = None, timeout_s: float = 30.0,
 	        env: Mapping[str, str] | None = None) -> RunResult:
-		workdir = self._resolve(cwd) if cwd else self.root
+		workdir = self._resolve(cwd) if cwd else self.cwd
 		started = time.perf_counter()
 		proc = subprocess.Popen(
 			command,
 			shell=True,
 			cwd=workdir,
+			stdin=subprocess.DEVNULL,
 			stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE,
 			env=self._env(env),
@@ -352,7 +358,7 @@ class DockerRuntime:
 		                                 prefix="tool-result-", suffix=".txt", delete=False) as out:
 			out.write(text)
 			os.fchmod(out.fileno(), 0o644)
-		return Path(out.name).name
+		return self._rel(Path(out.name))
 
 	@staticmethod
 	def _signal_group(pid: int, sig: int) -> None:
@@ -451,7 +457,7 @@ class DockerRuntime:
 
 	def snapshot(self) -> str:
 		"""Commit the workspace and return the sha. Cheap: git is already in the image."""
-		r = self.run("git add -A && git commit-tree $(git write-tree) -p HEAD -m snapshot")
+		r = self.run("git add -A && git commit-tree $(git write-tree) -p HEAD -m snapshot", cwd=str(self.root))
 		if not r.ok:
 			raise RuntimeError(f"snapshot failed: {r.stderr.strip()}")
 		return r.stdout.strip()
@@ -466,6 +472,6 @@ class DockerRuntime:
 		target = snapshot or "main"
 		if not re.fullmatch(r"main|[0-9a-f]{40,64}", target):
 			raise ValueError("Invalid workspace snapshot")
-		r = self.run(f"git reset -q --hard {target} && git clean -qfdx")
+		r = self.run(f"git reset -q --hard {target} && git clean -qfdx", cwd=str(self.root))
 		if not r.ok:
 			raise RuntimeError(f"reset failed: {r.stderr.strip()}")
