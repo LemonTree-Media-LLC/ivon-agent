@@ -57,7 +57,17 @@ def trial_rows(job, names):
         if name not in names or name in found:
             raise ValueError('Unexpected or duplicate task result: ' + name)
         ap = path.parent / 'agent/result.json'
-        agent = json.loads(ap.read_text()) if ap.exists() else {}
+        agent_status = 'missing'
+        agent = {}
+        if ap.exists():
+            try:
+                agent = json.loads(ap.read_text())
+                if not isinstance(agent, dict):
+                    raise ValueError('Expected an agent result object')
+                agent_status = 'complete'
+            except (ValueError, OSError):
+                agent = {}
+                agent_status = 'empty_or_partial'
         reward = ((d.get('verifier_result') or {}).get('rewards') or {}).get('reward')
         valid = d.get('reward_valid', True) and isinstance(reward, (float, int))
         error = (d.get('exception_info') or {}).get('exception_type', '')
@@ -77,6 +87,7 @@ def trial_rows(job, names):
         found[name] = {'task': name, 'status': status, 'reward': reward, 'reward_valid': bool(valid),
                        'diagnostic': diagnostic, 'total_seconds': elapsed, 'agent_seconds': agent_seconds,
                        'steps': agent.get('steps'), 'usage': agent.get('usage'),
+                       'agent_result_status': agent_status,
                        'tool_calls': agent.get('tool_calls'), 'error': answer if agent.get('stop_reason') == 'error' else error,
                        'result_path': str(path), 'agent_result_path': str(ap) if ap.exists() else None}
     return [found.get(n, {'task': n, 'status': 'unfinished', 'reward': None, 'reward_valid': False}) for n in names]

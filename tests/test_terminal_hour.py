@@ -54,6 +54,22 @@ class TerminalHourTests(unittest.TestCase):
             self.assertTrue(row['reward_valid'])
             self.assertEqual(summarize([row])['passed'], 0)
 
+    def test_timeout_with_empty_or_partial_agent_stdout_is_still_graded(self):
+        for content in ('', '{"ok":', 'null', '[]'):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
+                job = Path(directory)
+                trial = job / 'first'
+                (trial / 'agent').mkdir(parents=True)
+                (trial / 'agent/result.json').write_text(content)
+                (trial / 'result.json').write_text(json.dumps({
+                    'task_name': 'terminal-bench/a', 'verifier_result': {'rewards': {'reward': 0}},
+                    'exception_info': {'exception_type': 'AgentTimeoutError'}}))
+                row = trial_rows(job, ['a'])[0]
+                self.assertEqual(row['status'], 'agent_timeout')
+                self.assertEqual(row['agent_result_status'], 'empty_or_partial')
+                self.assertTrue(row['reward_valid'])
+                self.assertEqual((trial / 'agent/result.json').read_text(), content)
+
 
 if __name__ == '__main__':
     unittest.main()
