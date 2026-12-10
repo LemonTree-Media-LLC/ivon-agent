@@ -1,0 +1,19 @@
+{
+  "id": "terminal-hour-six-v1",
+  "source": "https://github.com/harbor-framework/terminal-bench-2-1",
+  "revision": "12b7565679ce5006230b820666353673a133db93",
+  "tasks": ["fix-git", "raman-fitting", "prove-plus-comm", "constraints-scheduling", "openssl-selfsigned-cert", "cobol-modernization"],
+  "models": ["qwen35", "qwen4"],
+  "agent_seconds": 180,
+  "verifier_seconds": 120,
+  "setup_seconds": 180,
+  "build_seconds": 180,
+  "max_wall_seconds": 3600,
+  "concurrency_per_model": 1,
+  "samples_per_task": 1,
+  "max_steps": 60,
+  "max_output_tokens": 2048,
+  "context_window_tokens": 32768,
+  "requires_oracle_pass": true,
+  "scope": "Custom capped subset, not a full Terminal-Bench leaderboard score"
+}

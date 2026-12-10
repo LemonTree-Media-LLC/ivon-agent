@@ -1,5 +1,44 @@
 # Terminal-Bench 2.0 through Harbor
 
+## One-hour comparison
+
+`evals/profiles/terminal-hour.json` pins six short Terminal-Bench 2.1 tasks and the
+Qwen 3.5/Qwen 4 comparison. The December 10 prepared campaign, including frozen
+task hashes, oracle validation, logs, and comparison JSON, is at
+`evals/runs/campaigns/terminal-hour-20261210/`.
+
+From its clean tested checkout, rerun the prepared comparison with:
+
+```bash
+QWEN_BASE_URL=http://172.17.0.1:9000/v1 doppler run --no-fallback -p workspace -c dev -- \
+  python3 -m evals.tbench.hour \
+  --campaign /home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210 \
+  --oracle-job /home/mdeng/Documents/agent-loop/evals/runs/campaigns/terminal-hour-20261210/oracle/oracle-initial \
+  --harbor /home/mdeng/Documents/agent-loop/evals/runs/campaigns/qwen35-terminal-coding-20261209/bin/harbor
+```
+
+The runner verifies every task hash and all six reference grades before model
+requests. Both model lanes run concurrently, one task at a time per model, with
+180 seconds for execution, 120 seconds for grading, and 180 seconds for setup.
+It reserves the final 90 seconds of the one-hour window for shutdown and evidence
+collection. Each rerun receives a new timestamped results directory; the campaign
+comparison files point to the latest run. Use `--validate-only` for a read-only
+task/oracle check.
+
+For a new campaign, check out the profile's upstream revision, then run
+`python3 -m evals.tbench.prepare_hour --source /path/to/terminal-bench-2-1 --output /path/to/campaign`.
+This copies the six tasks, records every file hash, and creates `oracle-config.json`.
+Run that configuration with Harbor's oracle agent first; all six grades must pass
+before `evals.tbench.hour` will start model calls. Preparation preserves instructions,
+solutions, environments, and verifiers byte for byte and changes only timeouts.
+
+The adapter now passes the model's context budget and output reserve into the loop.
+It preserves the task's history and stops requests that exceed its conservative
+context estimate. It does not perform within-task summarization. Context stops,
+timeouts, failed grades, and unfinished tasks remain visible in the full six-task
+denominator. Different deployment hardware makes this a system comparison, not an
+isolated model-speed measurement.
+
 [Harbor](https://harborframework.com) builds each task's own container, installs an
 agent into it, runs it against the task instruction, then grades the container in a
 place the agent never had. This directory makes our loop that agent.

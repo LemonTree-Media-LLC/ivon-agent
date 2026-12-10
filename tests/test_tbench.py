@@ -21,6 +21,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from agent_loop.loop import AgentRun
+from agent_loop import loop as loop_module
 from agent_loop.providers import Message
 from evals.tbench import common, entry
 
@@ -101,11 +102,11 @@ def test_context_from_result(results: list[bool]) -> None:
 
 # --- entry.py -------------------------------------------------------------------
 
-def fake_loop(*, prompt, runtime, max_steps, tools, system_prompt, **_):
+def fake_loop(*, prompt, runtime, max_steps, tools, system_prompt, **kwargs):
 	"""What a model would do with `write hello.txt`: one tool call, then done. Records the
 	arguments so the test can see what the entry script asked for."""
 	fake_loop.seen = {"prompt": prompt, "root": str(runtime.root), "max_steps": max_steps,
-	                  "tools": list(tools), "system_prompt": system_prompt}
+	                  "tools": list(tools), "system_prompt": system_prompt, **kwargs}
 	runtime.write("hello.txt", "Hello, world!\n")
 	msgs = [Message(role="system", content=system_prompt), Message(role="user", content=prompt),
 	        Message(role="assistant", content="wrote hello.txt")]
@@ -145,6 +146,10 @@ def test_entry(results: list[bool]) -> None:
 		results.append(check("entry: the runtime root is the task directory", seen["root"] == os.path.realpath(root), seen["root"]))
 		results.append(check("entry: the instruction is the prompt", seen["prompt"] == "Create hello.txt"))
 		results.append(check("entry: --max-steps reaches the loop", seen["max_steps"] == 9))
+		results.append(check("entry: reserves the model's answer budget",
+		                     seen["context_budget"].mode == "auto-clear" and
+		                     seen["max_output_tokens"] == seen["context_budget"].output and
+		                     result["context_budget"]["output_reserve"] == seen["max_output_tokens"]))
 		results.append(check("entry: no web or toy tools", seen["tools"] == entry.TOOLS and "web_fetch" not in seen["tools"]
 		                     and "multiply" not in seen["tools"]))
 		results.append(check("entry: the prompt names the working directory", os.path.realpath(root) in seen["system_prompt"]))
@@ -196,9 +201,31 @@ def test_entry(results: list[bool]) -> None:
 		shutil.rmtree(root, ignore_errors=True)
 
 
+def test_entry_context_limit(results: list[bool]) -> None:
+	"""An oversized request must stop locally and still leave a gradeable result."""
+	root = scratch_root()
+	try:
+		with tempfile.TemporaryDirectory() as tmp:
+			ins = os.path.join(tmp, "instruction.md")
+			with open(ins, "w") as f:
+				f.write("x" * 32768)
+			out = io.StringIO()
+			with mock.patch.dict(os.environ, {"CONTEXT_WINDOW_TOKENS": "8192", "MAX_OUTPUT_TOKENS": "2048"}), \
+			     mock.patch.object(loop_module, "generate") as provider, redirect_stdout(out):
+				code = entry.main(["--root", root, "--instruction", ins])
+			result = json.loads(out.getvalue())
+			results.append(check("entry: oversized request never reaches provider",
+			                     provider.call_count == 0 and "too large" in result["answer"]))
+			results.append(check("entry: context stop preserves grading and exact budget",
+			                     code == 0 and result["stop_reason"] == "error" and
+			                     result["context_budget"] == {"mode": "auto-clear", "window": 8192, "output_reserve": 2048}))
+	finally:
+		shutil.rmtree(root, ignore_errors=True)
+
+
 def main() -> int:
 	results: list[bool] = []
-	for t in (test_split_model, test_read_dotenv, test_agent_env, test_context_from_result, test_entry):
+	for t in (test_split_model, test_read_dotenv, test_agent_env, test_context_from_result, test_entry, test_entry_context_limit):
 		t(results)
 	print(f"\n{sum(results)}/{len(results)} passed")
 	return 0 if all(results) else 1

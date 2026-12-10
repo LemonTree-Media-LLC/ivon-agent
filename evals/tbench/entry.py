@@ -31,6 +31,7 @@ import os
 import sys
 from dataclasses import asdict
 
+from agent_loop.context import ContextBudget
 from agent_loop.loop import AgentRun, agent_loop, log
 from agent_loop.providers import TRACKER, default_model
 from agent_loop.runtime import UNSAFE_HOST, DockerRuntime
@@ -89,13 +90,19 @@ def main(argv: list[str] | None = None) -> int:
 	runtime.setup()
 
 	run = AgentRun([], "error", 0, "did not start")
+	budget = None
 	try:
+		# Keep the current task intact and reserve room for the next response. The
+		# existing budget stops oversized single tasks; it does not summarize them.
+		budget = ContextBudget("auto-clear")
 		run = agent_loop(
 			prompt=instruction,
 			runtime=runtime,
 			max_steps=args.max_steps,
 			tools=args.tools.split(",") if args.tools else TOOLS,
 			system_prompt=SYSTEM_PROMPT.format(root=root),
+			context_budget=budget,
+			max_output_tokens=budget.output,
 		)
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
 		log(f"[ERROR] {type(exc).__name__}: {exc}")
@@ -128,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
 		"tool_calls": run.tool_histogram(),
 		"usage": asdict(TRACKER.total),
 		"calls": TRACKER.calls,
+		"context_budget": ({"mode": budget.mode, "window": budget.window,
+		                    "output_reserve": budget.output} if budget is not None else None),
 	}, sys.stdout, indent=2)
 	print()
 	log(f"==> {run.stop_reason} after {run.steps} steps; {TRACKER.summary()}")
