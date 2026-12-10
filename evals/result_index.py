@@ -93,6 +93,43 @@ def prediction_progress(run: Path, issues: list) -> dict:
             'interpretation': 'Predictions processed, not a correctness score.'}
 
 
+def tau_progress(run: Path, summary: dict, issues: list) -> dict:
+    """Expose task state without copying transcripts or inventing official grades."""
+    tasks = []
+    rows = summary.get('tasks', [])
+    if not isinstance(rows, list):
+        issues.append({'path': str(run / 'summary.json'), 'error': 'InvalidTauTasks'})
+        rows = []
+    for row in rows:
+        if not isinstance(row, dict):
+            issues.append({'path': str(run / 'summary.json'), 'error': 'InvalidTauTaskRecord'})
+            continue
+        task = select(row, ('index', 'domain', 'task_id', 'status', 'reward',
+            'bounded_end_to_end_reward', 'termination_reason', 'elapsed_seconds',
+            'agent_calls', 'error', 'reason', 'returncode'))
+        reward = row.get('reward')
+        task['reward_valid'] = isinstance(reward, (int, float)) and not isinstance(reward, bool)
+        task['grading_status'] = ('graded' if task['reward_valid'] else
+            'not_attempted' if row.get('status') == 'not_started' else
+            'awaiting_result' if row.get('status') in ('pending', 'running') else 'ungraded')
+        index = row.get('index')
+        task['artifacts'] = {}
+        if isinstance(index, int) and not isinstance(index, bool) and index >= 0:
+            for kind in ('task_result', 'ungraded_simulation'):
+                path = run / f'task-{index:02d}-{kind}.json'
+                if path.exists():
+                    task['artifacts'][kind] = str(path)
+        tasks.append(task)
+    return {**select(summary, ('n', 'completed_conversations', 'timeouts', 'ungraded',
+                'denominator_policy', 'run_status', 'controller_error')),
+        'recorded_tasks': len(tasks), 'tasks': tasks,
+        'status_counts': dict(Counter(task.get('status', 'unknown') for task in tasks)),
+        'graded': sum(task['reward_valid'] for task in tasks),
+        'passed': sum(task['reward_valid'] and task.get('reward') == 1 for task in tasks),
+        'finished_ungraded': sum(task['grading_status'] == 'ungraded' for task in tasks),
+        'interpretation': 'Official rewards stay null/missing until graded. Bounded end-to-end rewards are separate; pending/running tasks await results and not_started tasks were not attempted. Read error/reason and raw events before attributing a failure to model quality.'}
+
+
 def index_run(path: Path, issues: list) -> dict | None:
     manifest = read_json(path, issues)
     if not manifest or not isinstance(manifest.get('recipe'), dict):
@@ -110,15 +147,21 @@ def index_run(path: Path, issues: list) -> dict | None:
         measurement_kind='canonical_validation' if recipe.get('canonical') else
             ('full_configured_split' if recipe.get('limit') == 0 else 'smoke_subset'),
         summary=select(summary, ('n', 'passed', 'pass@1', 'ungraded', 'duration_s', 'usage',
-            'upstream_reports', 'summary', 'task_ids')),
+            'upstream_reports', 'summary', 'task_ids', 'completed_conversations', 'timeouts',
+            'denominator_policy', 'run_status', 'controller_error')),
         artifacts={'directory': str(run), 'manifest': str(path),
             **{name: str(run / name) for name in ('summary.json', 'stdout.json', 'stderr.log',
-                'network-adapter.json', 'network-attachments.jsonl') if (run / name).exists()}},
-        result_is_final=manifest.get('status') == 'completed' and summary_path.exists())
+                'network-adapter.json', 'network-attachments.jsonl', 'events.jsonl') if (run / name).exists()}},
+        result_is_final=manifest.get('status') == 'completed' and summary_path.exists()
+            and not manifest.get('diagnostic_only', False))
+    if manifest.get('ownership_path'):
+        entry['artifacts']['ownership'] = manifest['ownership_path']
     if recipe.get('engine') == 'harbor':
         entry['progress'] = harbor_progress(run, issues)
     elif recipe.get('engine') == 'evalscope':
         entry['progress'] = prediction_progress(run, issues)
+    elif recipe.get('engine') == 'tau-native':
+        entry['progress'] = tau_progress(run, summary, issues)
     if recipe.get('suite') == 'webqa':
         entry['diagnostics'] = {name: {'tool_errors': value.get('tool_errors', 0),
             'interpretation': 'Retrieval-only: use evidence_in_results, not answer accuracy.' if name.startswith('retrieval/')
@@ -148,7 +191,7 @@ def collect(root: Path) -> dict:
         else:
             issues.append({'path': str(path), 'error': 'ExternalCheckoutNotIndexed'})
         campaigns.append({**select(state, ('status', 'updated_utc', 'revision', 'model', 'models',
-            'requested_model', 'reason', 'additional_campaigns')), 'path': str(path),
+            'requested_model', 'reason', 'additional_campaigns', 'ownership_path')), 'path': str(path),
             'suites': [select(item, ('suite', 'model', 'status', 'reason', 'run_dir', 'external_campaign'))
                        for item in state.get('suites', [])]})
         handoff = path.with_name('handoff-status.json')
@@ -205,8 +248,14 @@ def write_index(output: Path, data: dict) -> None:
             detail = f"{progress['recorded_trials']}/{progress.get('n_total_trials')} trials recorded; {progress['passed']} passed; {progress['diagnostic_counts']}"
         elif run['engine'] == 'evalscope':
             detail = f"{progress['prediction_records']} predictions; consult upstream metrics for accuracy"
+        elif run['engine'] == 'tau-native':
+            score = f"{summary['passed']}/{summary['n']} bounded successes" if 'passed' in summary and 'n' in summary else 'No score recorded'
+            detail = (f"{score}; {summary.get('completed_conversations', '?')} conversations completed; "
+                f"{summary.get('timeouts', '?')} timeouts; {progress['finished_ungraded']} finished attempts ungraded; "
+                f"{progress['status_counts']}")
+        status = str(run['status']) + (' (diagnostic only)' if run.get('diagnostic_only') else '')
         rows.append('| ' + ' | '.join(str(v).replace('|', '/') for v in
-            (run['suite'], run['model'].get('model'), run['status'], run['measurement_kind'], detail)) + ' |')
+            (run['suite'], run['model'].get('model'), status, run['measurement_kind'], detail)) + ' |')
     rows += ['', 'No score is inferred for pending work. Partial results are not final benchmark rankings.',
         f"Collection warnings: {len(data['collection_errors'])}; inspect index.json before relying on completeness."]
     payloads['README.md'] = '\n'.join(rows) + '\n'

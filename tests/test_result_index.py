@@ -138,6 +138,121 @@ class ResultIndexTests(unittest.TestCase):
         self.assertEqual(entry['summary'], {})
         self.assertIn('partial-summary.json', entry['artifacts'])
 
+    def test_tau_progress_keeps_official_zero_ungraded_errors_and_awaiting_tasks_distinct(self):
+        run = self.run_fixture('tau-hour', 'tau-native', status='running')
+        error = 'RuntimeError: Native loop error: RemoteProtocolError: incomplete chunked read'
+        rows = [
+            {'index': 0, 'domain': 'retail', 'task_id': '83', 'status': 'passed',
+             'reward': 1, 'termination_reason': 'user_stop', 'agent_calls': 10},
+            {'index': 1, 'domain': 'airline', 'task_id': '16', 'status': 'failed',
+             'reward': 0, 'termination_reason': 'user_stop'},
+            {'index': 2, 'domain': 'telecom', 'task_id': 'mobile', 'status': 'timeout',
+             'reward': 0, 'termination_reason': 'timeout', 'reason': 'wall_clock_limit'},
+            {'index': 3, 'domain': 'retail', 'task_id': '85', 'status': 'error',
+             'reward': None, 'bounded_end_to_end_reward': 0, 'error': error},
+            {'index': 4, 'domain': 'airline', 'task_id': '40', 'status': 'running', 'reward': None},
+            {'index': 5, 'domain': 'telecom', 'task_id': 'mms', 'status': 'pending', 'reward': None},
+        ]
+        self.save(run / 'summary.json', {'n': 6, 'passed': 1, 'pass@1': 1/6,
+            'completed_conversations': 2, 'timeouts': 1, 'ungraded': 3,
+            'denominator_policy': 'All six frozen tasks.', 'tasks': rows})
+        raw = {'simulation': {'messages': [{'content': 'DO_NOT_COPY_RAW_ANSWER'}]}}
+        self.save(run / 'task-00-task_result.json', raw)
+        self.save(run / 'task-02-ungraded_simulation.json', raw)
+        (run / 'events.jsonl').write_text('DO_NOT_COPY_RAW_EVENT\n{"partial":')
+        (run / 'stderr.log').write_text('DO_NOT_COPY_RAW_STDERR')
+        manifest = json.loads((run / 'manifest.json').read_text())
+        manifest['ownership_path'] = str(run.parent / 'container-ownership.json')
+        self.save(run / 'manifest.json', manifest)
+        data = result_index.collect(self.root)
+        entry = data['runs'][0]
+        self.assertEqual(data['collection_errors'], [])
+        self.assertFalse(entry['result_is_final'])
+        self.assertEqual(entry['summary']['n'], 6)
+        self.assertEqual(entry['summary']['completed_conversations'], 2)
+        self.assertEqual(entry['summary']['timeouts'], 1)
+        progress = entry['progress']
+        self.assertEqual((progress['graded'], progress['passed'], progress['finished_ungraded']), (3, 1, 1))
+        self.assertEqual(progress['status_counts'], dict.fromkeys(
+            ('passed', 'failed', 'timeout', 'error', 'running', 'pending'), 1))
+        timeout, failure, running = progress['tasks'][2:5]
+        self.assertTrue(timeout['reward_valid'])
+        self.assertEqual(timeout['reward'], 0)
+        self.assertEqual(timeout['termination_reason'], 'timeout')
+        self.assertFalse(failure['reward_valid'])
+        self.assertIsNone(failure['reward'])
+        self.assertEqual(failure['bounded_end_to_end_reward'], 0)
+        self.assertEqual(failure['error'], error)
+        self.assertEqual(failure['grading_status'], 'ungraded')
+        self.assertEqual(running['grading_status'], 'awaiting_result')
+        self.assertEqual(progress['tasks'][0]['artifacts']['task_result'], str(run / 'task-00-task_result.json'))
+        self.assertEqual(timeout['artifacts']['ungraded_simulation'], str(run / 'task-02-ungraded_simulation.json'))
+        self.assertEqual(entry['artifacts']['events.jsonl'], str(run / 'events.jsonl'))
+        self.assertEqual(entry['artifacts']['ownership'], manifest['ownership_path'])
+        self.assertNotIn('DO_NOT_COPY_RAW', json.dumps(data))
+        result_index.write_index(self.root / 'index', data)
+        readme = (self.root / 'index/README.md').read_text()
+        self.assertIn('1/6 bounded successes', readme)
+        self.assertIn('2 conversations completed', readme)
+        self.assertIn('1 finished attempts ungraded', readme)
+
+    def test_completed_diagnostic_tau_run_is_not_a_final_quality_result(self):
+        run = self.run_fixture('tau-hour', 'tau-native')
+        manifest = json.loads((run / 'manifest.json').read_text())
+        manifest['diagnostic_only'] = True
+        self.save(run / 'manifest.json', manifest)
+        self.save(run / 'summary.json', {'n': 6, 'passed': 1, 'completed_conversations': 1,
+            'timeouts': 0, 'ungraded': 5, 'tasks': [
+                {'index': 0, 'task_id': '83', 'status': 'passed', 'reward': 1}]})
+        data = result_index.collect(self.root)
+        entry = data['runs'][0]
+        self.assertTrue(entry['diagnostic_only'])
+        self.assertFalse(entry['result_is_final'])
+        self.assertEqual(entry['progress']['passed'], 1)
+        result_index.write_index(self.root / 'index', data)
+        self.assertIn('completed (diagnostic only)', (self.root / 'index/README.md').read_text())
+
+    def test_tau_ungraded_interruption_keeps_denominator_and_missing_artifacts_missing(self):
+        run = self.run_fixture('tau-hour', 'tau-native', status='interrupted')
+        self.save(run / 'summary.json', {'n': 6, 'passed': 0, 'ungraded': 6,
+            'completed_conversations': 0, 'timeouts': 1, 'run_status': 'interrupted',
+            'controller_error': 'Deadline reached', 'tasks': [
+                {'index': 0, 'task_id': '83', 'status': 'timeout', 'reward': None,
+                 'reason': 'wall_clock_limit'},
+                {'index': 1, 'task_id': '16', 'status': 'not_started', 'reward': None,
+                 'reason': 'lane_interrupted'}]})
+        entry = result_index.collect(self.root)['runs'][0]
+        self.assertEqual(entry['summary']['n'], 6)
+        self.assertEqual(entry['summary']['controller_error'], 'Deadline reached')
+        self.assertFalse(entry['result_is_final'])
+        self.assertEqual(entry['progress']['graded'], 0)
+        self.assertEqual(entry['progress']['finished_ungraded'], 1)
+        self.assertEqual(entry['progress']['tasks'][1]['grading_status'], 'not_attempted')
+        self.assertEqual(entry['progress']['tasks'][0]['artifacts'], {})
+        self.assertNotIn('events.jsonl', entry['artifacts'])
+
+    def test_malformed_tau_task_collection_is_visible_without_losing_other_runs(self):
+        broken = self.run_fixture('tau-hour', 'tau-native', stamp='001')
+        valid = self.run_fixture('tau-hour', 'tau-native', stamp='002')
+        self.save(broken / 'summary.json', {'tasks': None})
+        self.save(valid / 'summary.json', {'tasks': [None, {'index': 0, 'task_id': '83',
+                                                        'status': 'passed', 'reward': 1}]})
+        data = result_index.collect(self.root)
+        self.assertEqual(len(data['runs']), 2)
+        self.assertEqual({i['error'] for i in data['collection_errors']},
+                         {'InvalidTauTasks', 'InvalidTauTaskRecord'})
+        self.assertEqual(data['runs'][1]['progress']['passed'], 1)
+
+    def test_tau_without_summary_does_not_invent_a_score(self):
+        self.run_fixture('tau-hour', 'tau-native', status='running')
+        data = result_index.collect(self.root)
+        self.assertEqual(data['runs'][0]['summary'], {})
+        self.assertFalse(data['runs'][0]['result_is_final'])
+        result_index.write_index(self.root / 'index', data)
+        readme = (self.root / 'index/README.md').read_text()
+        self.assertIn('No score recorded', readme)
+        self.assertNotIn('bounded successes', readme)
+
 
 if __name__ == '__main__':
     unittest.main()
