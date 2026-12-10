@@ -61,11 +61,11 @@ doppler run -p workspace -c dev -- ./evals.sh matrix existing --limit 0
 |---|---|---|
 | Image | MMMU-Pro (10 options), MathVista, OCRBench v2, RealWorldQA, CharXiv | Chartography |
 | Video | Video-MME v2, LVBench, TVBench action counting | Original Video-MME |
-| Agent | GAIA through agent-loop; BFCL v4 endpoint capability; internal WebQA and agent regressions | BrowseComp, tau2, tau3, OSWorld 2.1, Agents' Last Exam, AutomationBench |
-| Terminal | Terminal-Bench 2.0 and 4.1.0 through agent-loop | Version-specific official leaderboard |
+| Agent | GAIA and the six-task τ-bench v2.0.0 English pilot through agent-loop; BFCL v4 endpoint capability; internal WebQA and agent regressions | BrowseComp, legacy tau2/tau3 leaderboards, OSWorld 2.1, Agents' Last Exam, AutomationBench |
+| Terminal | Terminal-Bench 2.0 and 4.1.0, plus the short 2.1 subset, through agent-loop | Version-specific official leaderboard |
 | Coding | HumanEval, MBPP, SWE-bench Verified, SWE-bench Pro public Harbor conversion, BigCodeBench Hard through agent-loop; LiveCodeBench v6 endpoint capability | FrontierCode 2.0 |
 
-**Endpoint suites measure the model using the upstream harness.** They do not execute agent-loop's tool-selection scaffold. Harbor and native suites execute agent-loop itself. GAIA enables image, web, filesystem, and shell tools; web search credentials must be supplied. Desktop interaction, tau simulators, and proprietary work environments need dedicated adapters/resources. Their references remain visible without representing those integrations as completed.
+**Endpoint suites measure the model using the upstream harness.** They do not execute agent-loop's tool-selection scaffold. Harbor and native suites execute agent-loop itself. GAIA enables image, web, filesystem, and shell tools; web search credentials must be supplied. The native τ pilot integrates the user simulator and domain environments for six fixed English tasks. Desktop interaction and proprietary work environments still need dedicated adapters/resources. Their references remain visible without representing those integrations as completed.
 
 Terminal-Bench **4.1.0 includes GPU tasks**. The launcher requires `--harbor-environment` selecting separately provisioned capacity. It does not lend the production inference GPU to task containers. A CPU subset is a different benchmark scope; never present its score as the full 66-task result. Terminal-Bench 2.0 is the 89-task historical rerun and is pinned separately.
 

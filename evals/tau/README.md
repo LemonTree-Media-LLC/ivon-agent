@@ -8,9 +8,12 @@ From the repository root:
 
 ```bash
 python3 -m evals.tau.prepare
+TAU_DEADLINE=$(python3 -c "from datetime import datetime, timedelta, timezone; print((datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())")
 doppler run --no-fallback -p workspace -c dev -- \
   env QWEN_BASE_URL=http://172.17.0.1:9000/v1 \
-  python3 -m evals.tau.hour --campaign "$PWD/evals/runs/campaigns/tau-hour-$(date -u +%Y%m%dT%H%M%SZ)"
+  python3 -m evals.tau.hour \
+    --campaign "$PWD/evals/runs/campaigns/tau-hour-$(date -u +%Y%m%dT%H%M%SZ)" \
+    --deadline-utc "$TAU_DEADLINE"
 ```
 
 The internal URL is for the current Lemon server's Docker bridge. Other hosts
@@ -18,9 +21,10 @@ must supply a container-reachable endpoint exposing chat, models and tokenize.
 Use `--check-only` to validate without starting scored conversations. Commit
 tested changes before running: the runner requires a clean revision.
 
-To include setup and preflight in an absolute budget, add a future UTC deadline,
-for example `--deadline-utc 2026-12-10T06:40:01Z`. The controller stops both
-lanes at that deadline and starts no further containers.
+The command above sets a one-hour deadline after source preparation. Container
+setup, tests, preflight and both scored lanes share that budget. The controller
+stops both lanes at the deadline and starts no further containers. For a different
+budget, pass another future timezone-aware value to `--deadline-utc`.
 
 Everything runs through the existing `run.sh` containers. Setup installs the
 pinned upstream `uv.lock` in an isolated environment inside each container.
@@ -39,11 +43,11 @@ launch. Qwen API and OpenAI simulator credentials come from Doppler.
   execution order. The model does not get another decision between those calls.
 - Published English binding/data hashes are verified. Reference actions must run
   successfully and pass state checks before the models start.
-- User: `openai/gpt-5.5`, reasoning low. Seed42, one trial, 200 conversation
-  steps, 60 native steps per reply. Sampling: temperature0.6, top-p0.95,
-  top-k20, seed0, thinking enabled, output2048, context32768.
+- User: `openai/gpt-5.5`, reasoning low. Seed 42, one trial, 200 conversation
+  steps, 60 native steps per reply. Sampling: temperature 0.6, top-p 0.95,
+  top-k 20, seed 0, thinking enabled, output 2048, context 32768.
 - Context counts come from each selected deployment's authenticated chat
-  tokenizer, with128 safety tokens. Native history rollover policy is retained.
+  tokenizer, with 128 safety tokens. Native history rollover policy is retained.
   This avoids treating large tool-schema byte counts as token counts.
 - Nine minutes per simulation, 590 seconds per task process including scoring,
   3000 seconds per model lane. Two lanes run concurrently; one conversation per
@@ -87,7 +91,7 @@ discovers both model lanes through `campaign.json`.
 The bounded end-to-end rate always uses all six tasks. Completed failures,
 timeouts, native errors and ungraded results are separately reported; partial
 success is never presented as an official benchmark score. Current deployment
-hardware differs: Qwen3.5 runs on CPU while Qwen4 runs on GPU. Timing differences
+hardware differs: Qwen 3.5 runs on CPU while Qwen 4 runs on GPU. Timing differences
 and time limits prevent treating this as an isolated model-quality ranking.
 
 Published frontier results are contextual references only. Comparing agent-loop
