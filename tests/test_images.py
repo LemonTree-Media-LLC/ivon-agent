@@ -266,6 +266,7 @@ class ImagesTest(unittest.TestCase):
 				runtime = DockerRuntime()
 				runtime.credentials = Mock()
 				provider = ChatProvider("qwen", client=Mock())
+				provider.client.post.return_value = {"count": 1, "tokens": [42], "max_model_len": 32768}
 				image_tool = Tool("image_view", "View images", {},
 				                  lambda: ToolResult(True, "prepared", {"attachments": [part] * 9}))
 				turns = iter([ModelTurn(None, [ToolCall("a", "image_view", "{}")], None, "completed"),
@@ -282,13 +283,14 @@ class ImagesTest(unittest.TestCase):
 							raise RuntimeError("credential expired")
 						return Mock(text="Image observations")
 					return next(turns)
-				with patch.object(loop, "make_provider", side_effect=make_provider), \
-				     patch.object(loop, "default_model", return_value="qwen3.5-9b"), \
+				with patch.dict(os.environ, {"PROVIDER": "qwen", "MODEL": "qwen3.5-9b", "FALLBACK": "none"}), \
+				     patch.object(loop, "make_provider", side_effect=make_provider), \
 				     patch.object(loop, "generate", side_effect=generate), \
 				     patch.object(loop, "close_provider") as close:
 					run = loop.agent_loop("Inspect", runtime, builtins=False,
 					                      extra_tools=[image_tool], verbose=False)
 				self.assertTrue(run.ok)
+				self.assertEqual([c.args[0] for c in provider.client.post.call_args_list], ["/tokenize"] * 2)
 				self.assertEqual(batches, [4] if fail_batch else [4, 4, 1])
 				self.assertEqual(close.call_count, 3)
 				if fail_batch:
