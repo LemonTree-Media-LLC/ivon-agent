@@ -4,6 +4,8 @@ Start here for **image understanding, video understanding, agent capability, ter
 
 See the [coverage matrix](reports/coverage-2026-12-09.md) and [validation report](reports/readiness-2026-12-09.md).
 
+For saved results and cross-agent consumption, read the [agent handoff](reports/AGENT_HANDOFF.md). The live `runs/index/index.json` includes completed and partial results, provenance, diagnostics, all raw artifact paths, campaign status and frontier references; `runs/index/runs.jsonl` has one record per run. Refresh with `python3 -m evals.result_index` or run the read-only exporter continuously with `--watch 60`.
+
 ## Run from the repository root
 
 ```bash
