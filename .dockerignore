@@ -7,3 +7,15 @@ evals/runs
 evals/data/cache
 evals/data/harbor
 evals/upstream
+
+# Local credentials, checkouts and generated artifacts are not build inputs.
+.env.*
+!.env.example
+.worktrees
+.claude/worktrees
+.cache
+.coverage
+.coverage.*
+htmlcov
+outputs
+tool-result-*.txt

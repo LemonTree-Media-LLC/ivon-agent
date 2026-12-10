@@ -47,3 +47,16 @@ evals/runs/
 evals/data/cache/
 evals/data/harbor/
 evals/upstream/
+
+# Local test and tooling output
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# Generated tool captures and production media. Keep production notes/manifests.
+/tool-result-*.txt
+/outputs/**/*
+!/outputs/**/
+!/outputs/**/*.md
+!/outputs/**/*.json

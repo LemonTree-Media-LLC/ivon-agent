@@ -1,0 +1,72 @@
+{
+  "created_utc": "2026-12-10T06:55:21.499418+00:00",
+  "merged_code_commit": "b4847b093ac9bcf6074684650c902defe11fb140",
+  "previous_main": "70c871827c778f3fcbe973a793638fefe25ebb55",
+  "merged_branch": "review/compaction-recall",
+  "merged_tip": "179b79b83e1e1baea0a3133d78be418a15bc2aea",
+  "validation": {
+    "core_unittest": {
+      "run": 131,
+      "passed": 130,
+      "skipped": 1,
+      "skip_reason": "Opt-in live Qwen test was not enabled.",
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/unit.log"
+    },
+    "tau_compatibility": {
+      "passed": 21,
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/tau.log"
+    },
+    "images_context_compaction_loop": {
+      "passed": 47,
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/images-fixed.log"
+    },
+    "sandbox": {
+      "passed": 16,
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/runtime-configured.log"
+    },
+    "provider_contracts": {
+      "passed": 62,
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/runtime-configured.log"
+    },
+    "grader_integrity": {
+      "passed": 8,
+      "log": "/home/mdeng/Documents/agent-loop/evals/runs/validation/main-integration-20261210/runtime-configured.log"
+    },
+    "voice_bridge": "All assertions passed in runtime-configured.log before the original image-fixture failure.",
+    "lint": "passed",
+    "git_diff_check": "passed",
+    "gitignore": {
+      "ignored_paths_verified": 14,
+      "retained_paths_verified": 8
+    }
+  },
+  "resolved_validation_failures": [
+    "First sandbox invocation omitted required QWEN_API_KEY and QWEN_BASE_URL test variables. Configured rerun passed using a dummy token and a read-only models endpoint.",
+    "Image tests used unconfigured repository-owned registry mocks. Fixtures now exercise the actual registry with real schemas and ModelTurn records; the focused rerun passed."
+  ],
+  "ignored_outputs": [
+    "local coverage/cache files",
+    "generated tool-result text files",
+    "generated media under outputs; Markdown and JSON production records remain trackable",
+    "existing raw benchmark runs, downloads, vendor source and local environments remain ignored"
+  ],
+  "media_preserved_on_disk": [
+    {
+      "path": "outputs/last-heart/LAST_HEART_60s_1080x1920.mp4",
+      "bytes": 49543136,
+      "sha256": "6bca3b83c198106deb0d2b29a155c2cf0d24363f592c8b1916009afe351046c1"
+    },
+    {
+      "path": "outputs/last-heart/contact-sheet.jpg",
+      "bytes": 149085,
+      "sha256": "0c48afcc20182abbeb85cd85d7942088ef71da9e07b73cf208aa49b21ef7da5c"
+    }
+  ],
+  "git_history_rewritten": false,
+  "excluded_branch": {
+    "name": "voice-fix",
+    "reason": "Previously evaluated as obsolete and superseded; retained, not merged."
+  },
+  "production_services_changed": false,
+  "live_model_benchmarks_rerun": false
+}
