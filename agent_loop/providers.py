@@ -1223,8 +1223,8 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	return ChatProvider(backend=backend, timeout=timeout)
 
 
-def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
-                  credential: Callable[[str], str] | None = None) -> Provider:
+def _make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
+                  credential: Callable[[str], str] | None = None, *, platform_fallback: bool = True) -> Provider:
 	"""Build the provider named by `name` (or the PROVIDER env var), and its fallback.
 
 	FALLBACK names the second platform; "none" or "" turns it off. Unset, Fireworks pairs
@@ -1236,7 +1236,7 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	name = (name or os.getenv("PROVIDER", DEFAULT_PROVIDER)).lower()
 	if name in BACKENDS:
 		primary = _chat_provider(name, timeout, credential)
-		requested = os.getenv("FALLBACK")
+		requested = os.getenv("FALLBACK") if platform_fallback else "none"
 		second = (requested if requested is not None else ("" if credential else DEFAULT_FALLBACK.get(name, ""))).lower()
 		if second in ("", "none"):
 			return primary
@@ -1268,8 +1268,64 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	raise ValueError(f"unknown PROVIDER {name!r} (expected one of: {known})")
 
 
+class ModelFallbackProvider:
+	"""An explicitly selected second model, used only before any output of a failed call.
+
+	Retrying generation never repeats tools already executed by the loop. Once any text or
+	tool-call fragment has streamed, raise the original failure instead of mixing responses.
+	"""
+	def __init__(self, primary, secondary, primary_name, secondary_name, model):
+		self.primary, self.secondary = primary, secondary
+		self.primary_name, self.secondary_name, self.model = primary_name, secondary_name, model
+
+	def generate(self, messages, model, tools, **kw):
+		emitted = False
+		def tap(callback):
+			def forward(*args):
+				nonlocal emitted
+				emitted = True
+				if callback:
+					callback(*args)
+			return forward
+		primary_kw = {**kw, "on_text": tap(kw.get("on_text")), "on_tool_call": tap(kw.get("on_tool_call"))}
+		try:
+			return self.primary.generate(messages, model, tools, **primary_kw)
+		except Exception as exc:
+			if emitted or not can_fail_over(exc):
+				raise
+			print(f"[fallback] {self.primary_name}/{model} -> {self.secondary_name}/{self.model} "
+			      f"({type(exc).__name__})", file=sys.stderr, flush=True)
+			# The primary's Qwen on/off switch is not a hosted model's reasoning effort.
+			turn = self.secondary.generate(messages, self.model, tools, **{**kw, "thinking": None})
+			turn.usage = turn.usage or Usage()
+			turn.usage.fallback_calls += 1
+			return turn
+
+
+def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
+                  credential: Callable[[str], str] | None = None) -> Provider:
+	"""FALLBACK_PROVIDER + FALLBACK_MODEL opt in to a different model; otherwise retain platform failover."""
+	primary_name = (name or os.getenv("PROVIDER", DEFAULT_PROVIDER)).lower()
+	secondary_name = os.getenv("FALLBACK_PROVIDER", "").strip().lower()
+	model = os.getenv("FALLBACK_MODEL", "").strip()
+	if not secondary_name and not model:
+		return _make_provider(name, timeout, credential)
+	if not secondary_name or not model:
+		raise ValueError("set both FALLBACK_PROVIDER and FALLBACK_MODEL, or neither")
+	model = resolve_model(model, secondary_name)
+	if (primary_name, default_model(primary_name)) == (secondary_name, model):
+		raise ValueError("fallback must name a different provider or model")
+	primary = _make_provider(primary_name, timeout, credential, platform_fallback=False)
+	try:
+		secondary = _make_provider(secondary_name, timeout, credential, platform_fallback=False)
+	except Exception:
+		close_provider(primary)
+		raise
+	return ModelFallbackProvider(primary, secondary, primary_name, secondary_name, model)
+
+
 def close_provider(provider: Provider) -> None:
-	if isinstance(provider, FallbackProvider):
+	if isinstance(provider, (FallbackProvider, ModelFallbackProvider)):
 		close_provider(provider.primary)
 		close_provider(provider.secondary)
 	elif isinstance(provider, (ChatProvider, OpenAIProvider, AnthropicProvider)):

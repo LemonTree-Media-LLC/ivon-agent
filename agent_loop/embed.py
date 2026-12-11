@@ -27,7 +27,7 @@ from dataclasses import asdict
 from . import mcp
 from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
-from .providers import DEFAULT_PROVIDER, TRACKER, default_model
+from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, TRACKER, default_model
 from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 100
@@ -197,7 +197,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 # ---------------------------------------------------------------------------
 
 def parser() -> argparse.ArgumentParser:
-	p = argparse.ArgumentParser(prog="python -m agent_loop -p",
+	p = argparse.ArgumentParser(prog="ivon runner -p",
 	                            description="Headless, MCP-only: no container, no built-in tools.")
 	p.add_argument("-p", "--print", dest="prompt", nargs="?", const="", required=True,
 	               help="the prompt; empty reads it from stdin")
@@ -213,6 +213,12 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--max-output-tokens", type=int)
 	p.add_argument("--max-tool-output", type=int, help="chars of one MCP result the model sees; default from the window")
 	p.add_argument("--thinking", choices=("on", "off"))
+	p.add_argument("--provider", choices=tuple(DEFAULT_MODELS), help="override the provider for this run")
+	p.add_argument("--model", help="catalog alias or model ID for this run")
+	p.add_argument("--fallback-provider", choices=tuple(DEFAULT_MODELS), help="opt in to a second provider")
+	p.add_argument("--fallback-model", help="explicit fallback model; requires --fallback-provider")
+	p.add_argument("--effort", choices=("off", "on", "none", "low", "medium", "high", "xhigh", "max"))
+	p.add_argument("--qwen-base-url", help="self-hosted Qwen OpenAI-compatible base URL")
 	p.add_argument("--history-in")
 	p.add_argument("--history-out")
 	p.add_argument("--tool-history", choices=TOOL_HISTORY, default="auto",
@@ -220,12 +226,57 @@ def parser() -> argparse.ArgumentParser:
 	return p
 
 
-def cli(argv: list[str]) -> int:
+def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: str | None = None) -> int:
 	"""Exit 0 when the run ended with `done`, 1 when it did not, 2 when it was refused."""
 	try:
 		args = parser().parse_args(argv)
 	except SystemExit as exc:
 		return int(exc.code or 0)
+	provider = args.provider or os.getenv("PROVIDER") or default_provider or DEFAULT_PROVIDER
+	overrides = {"PROVIDER": provider}
+	if args.model:
+		overrides["MODEL"] = args.model
+	elif args.provider and args.provider != os.getenv("PROVIDER"):
+		overrides["MODEL"] = default_qwen if provider == "qwen" and default_qwen else DEFAULT_MODELS[provider]
+	elif provider == "qwen" and default_qwen and not (os.getenv("MODEL") or os.getenv("QWEN_MODEL")):
+		overrides["MODEL"] = default_qwen
+	if args.qwen_base_url:
+		from urllib.parse import urlsplit
+		url = urlsplit(args.qwen_base_url)
+		if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
+			print("ivon runner: --qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment", file=sys.stderr)
+			return 2
+		overrides["QWEN_BASE_URL"] = args.qwen_base_url
+	if args.effort:
+		if provider == "qwen":
+			if args.effort not in ("off", "on", "none", "high"):
+				print("ivon runner: Qwen takes --effort off or on", file=sys.stderr)
+				return 2
+			thinking = "off" if args.effort in ("off", "none") else "on"
+			if args.thinking and args.thinking != thinking:
+				print("ivon runner: --effort and --thinking disagree", file=sys.stderr)
+				return 2
+			args.thinking = thinking
+		else:
+			overrides["REASONING_EFFORT"] = {"off": "none", "on": "high"}.get(args.effort, args.effort)
+	if bool(args.fallback_provider) != bool(args.fallback_model):
+		print("ivon runner: use --fallback-provider and --fallback-model together", file=sys.stderr)
+		return 2
+	if args.fallback_provider:
+		overrides.update(FALLBACK_PROVIDER=args.fallback_provider, FALLBACK_MODEL=args.fallback_model)
+	before = {key: os.environ.get(key) for key in overrides}
+	os.environ.update(overrides)
+	try:
+		return _cli(args)
+	finally:
+		for key, value in before.items():
+			if value is None:
+				os.environ.pop(key, None)
+			else:
+				os.environ[key] = value
+
+
+def _cli(args) -> int:
 	allowed = None
 	if args.allowed_tools is not None:
 		allowed = [p for chunk in args.allowed_tools for p in re.split(r"[,\s]+", chunk) if p]

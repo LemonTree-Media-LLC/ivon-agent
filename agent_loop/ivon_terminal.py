@@ -89,11 +89,19 @@ def save_choice(settings: dict) -> None:
         pass  # The container terminal has no launcher config. The session still keeps the choice.
 
 
-def apply_settings(settings):
+def apply_settings(settings, *, headless=False):
     """Put a session's saved model and reasoning level into effect, within what Ivon offers."""
     settings = settings or {}
-    provider, model = display.supported(settings.get("provider") or os.environ.get("PROVIDER"),
-                                        settings.get("model") or os.environ.get("MODEL"))
+    if headless:
+        from .providers import DEFAULT_MODELS, resolve_model
+        provider = settings.get("provider") or os.getenv("PROVIDER") or "qwen"
+        if provider not in DEFAULT_MODELS:
+            raise ValueError(f"unknown provider {provider!r}")
+        model = resolve_model(settings.get("model") or os.getenv("MODEL") or
+                              ("qwen4" if provider == "qwen" else DEFAULT_MODELS[provider]), provider)
+    else:
+        provider, model = display.supported(settings.get("provider") or os.environ.get("PROVIDER"),
+                                            settings.get("model") or os.environ.get("MODEL"))
     os.environ["PROVIDER"], os.environ["MODEL"] = provider, model
     if provider == "qwen" and not os.environ.get("QWEN_BASE_URL"):
         os.environ["QWEN_BASE_URL"] = display.QWEN_URL
@@ -119,7 +127,15 @@ def set_effort(effort) -> None:
 def apply_flags(runtime, args) -> None:
     """--effort decides this run's reasoning level. --provider and --model must name an offered model."""
     provider, model, effort = (getattr(args, name, None) for name in ("provider", "model", "effort"))
-    if (provider or model) and display.supported(provider or active_provider(), model or active_model()) != (
+    if getattr(args, "prompt", None) is not None and (provider or model):
+        from .providers import DEFAULT_MODELS
+        chosen = provider or active_provider()
+        if chosen not in DEFAULT_MODELS:
+            raise ValueError(f"unknown provider {chosen!r}")
+        chosen_model = model or (active_model() if chosen == active_provider() else
+                                "qwen4" if chosen == "qwen" else DEFAULT_MODELS[chosen])
+        apply_settings({"provider": chosen, "model": chosen_model}, headless=True)
+    if getattr(args, "prompt", None) is None and (provider or model) and display.supported(provider or active_provider(), model or active_model()) != (
             provider or active_provider(), model or active_model()):
         raise ValueError(f"Ivon supports only {display.supported_names()} for now")
     if effort:

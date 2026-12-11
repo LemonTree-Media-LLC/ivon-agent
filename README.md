@@ -14,7 +14,7 @@ From a checkout, run `uv build` and install the wheel in `dist/`. Then run Ivon 
 ivon
 ```
 
-For now Ivon runs one model, Qwen 4, through Ivon's model service. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` signs out, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Scripts using `ivon -p` need a sign-in made beforehand. Naming any other provider or model is an error.
+For now Ivon runs one model, Qwen 4, through Ivon's model service. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` signs out, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Scripts using `ivon -p` need a sign-in made beforehand. The interactive model picker remains Qwen 4; print mode accepts provider/model overrides with your own provider credentials.
 
 To use your own server that serves `qwen4` instead, set `QWEN_BASE_URL` or save it with `ivon config --provider qwen --qwen-base-url URL`; no account is needed then.
 
@@ -30,11 +30,33 @@ printf 'Summarize the README' | ivon -p --output-format json
 ivon -p "Run the unit tests" --max-steps 30 --nudge-steps 18
 ```
 
-Print mode uses the same shell and file tools, and the same model. `--effort off` or `--effort on` sets the reasoning level for one run. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
+Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with optional provider/model overrides. `--effort off` or `--effort on` sets the reasoning level for one run. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
 
 Model credentials stay in the Ivon process. The project worker receives an allowlisted environment. Project tools can read and write the trusted project and scratch files under the platform sandbox policy. The launcher keeps settings and conversation state private. A sandbox setup failure stops the run.
 
 For an execution service that supplies its own tools, `ivon runner -p --output-format stream-json --mcp-config /path/to/runner.json` starts the MCP-only agent. This entry point uses the caller's MCP servers and exposes no built-in filesystem or shell tools.
+
+Both print modes accept `--provider`, `--model` (catalog alias or provider model ID), and `--effort`.
+For MCP callers, `ivon -p --mcp-config ...` is an alias for `ivon runner -p --mcp-config ...`;
+it preserves caller-owned system prompts, tool allowlists, saved history, and step/output limits.
+`python -m ivon` runs the same CLI from a checkout. Provider keys come from the process environment.
+Hosted model overrides do not require an Ivon account.
+
+```sh
+ivon runner -p "Find footage about barbering" --mcp-config /path/to/tools.json \
+  --provider together --model deepseek-v4.1-flash --effort low --output-format stream-json
+ivon runner -p "Find footage about barbering" --mcp-config /path/to/tools.json \
+  --provider qwen --model qwen4 --qwen-base-url http://localhost:9000/v1 \
+  --fallback-provider together --fallback-model deepseek-v4.1-flash --output-format stream-json
+```
+
+A different fallback model is opt-in: pass both `--fallback-provider` and `--fallback-model`, or set
+`FALLBACK_PROVIDER` and `FALLBACK_MODEL`. DeepSeek V4.1 Flash is the recommended fallback for Ask Ivon;
+GPT-6 Luna (`openai` / `gpt-6-luna`) is another supported option. The fallback's credentials must be present.
+Fallback retries only an unavailable provider before any text or tool-call fragment has streamed;
+invalid requests and partially streamed responses stay failures. It never re-executes completed tools.
+Each fallback is reported on stderr and counted in `usage.fallback_calls` in MCP runner results.
+Without an explicit model fallback, the original same-model platform failover policy remains in effect.
 
 The repository's original agent-loop launchers, evaluations and MCP-only embedding API are documented under `docs/`.
 

@@ -148,7 +148,15 @@ def run(folder, args):
                         execute = partial(web_search, web)
                     session.project_tools.append(Tool(name, entry["description"], entry["inputSchema"], execute))
                 args.version = version("ivon-agent")
-                ivon_terminal.apply_settings(session.conversation.get("settings", {}))
+                settings = dict(session.conversation.get("settings", {}))
+                if args.provider:
+                    if args.provider != settings.get("provider"):
+                        settings.pop("model", None)
+                        settings.pop("effort", None)
+                    settings["provider"] = args.provider
+                if args.model:
+                    settings["model"] = args.model
+                ivon_terminal.apply_settings(settings, headless=args.prompt is not None)
                 print(f"Session {session_id}", file=sys.stderr)
                 try:
                     return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
