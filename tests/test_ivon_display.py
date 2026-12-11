@@ -317,9 +317,11 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(seen[-1], ("qwen", "qwen4", "high"))
         with self.assertRaisesRegex(ValueError, "qwen4 takes these reasoning levels: off, on"):
             headless("go", "text", effort="low")
-        for flags in ({"provider": "openai"}, {"model": "qwen3.5-9b"}, {"provider": "fireworks", "model": "kimi-k3"}):
-            with self.assertRaisesRegex(ValueError, "Ivon supports only qwen4 for now"):
-                headless("go", "text", **flags)
+        for flags, expected in (({"provider": "openai", "model": "gpt-6-luna"}, ("openai", "gpt-6-luna")),
+                                ({"provider": "qwen", "model": "qwen3.5-9b"}, ("qwen", "qwen3.5-9b")),
+                                ({"provider": "fireworks", "model": "kimi-k3"}, ("fireworks", "accounts/fireworks/models/kimi-k3"))):
+            self.assertEqual(headless("go", "text", **flags)[0], 0)
+            self.assertEqual(seen[-1][:2], expected)
 
 
 if __name__ == "__main__":

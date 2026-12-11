@@ -53,9 +53,9 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["runner"]:
+    if argv[:1] == ["runner"] or any(a.split("=", 1)[0] == "--mcp-config" for a in argv):
         from agent_loop.embed import cli
-        return cli(argv[1:])
+        return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4")
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
                         help="revisit folder trust, configure model defaults, or sign in to or out of your Ivon account")
@@ -67,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nudge-steps", type=int)
     parser.add_argument("--provider", choices=["openai", "anthropic", "qwen", "fireworks", "together"])
     parser.add_argument("--model", help="model ID or catalog alias")
+    parser.add_argument("--fallback-provider", choices=["openai", "anthropic", "qwen", "fireworks", "together"])
+    parser.add_argument("--fallback-model", help="explicit fallback model; requires --fallback-provider")
     parser.add_argument("--effort", choices=["off", "on", "low", "medium", "high", "xhigh", "max"],
                         help="reasoning level for this run; the model decides which levels it takes")
     parser.add_argument("--qwen-base-url", help="self-hosted Qwen API URL reachable from this machine")
@@ -80,6 +82,15 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("invalid Ivon settings")
         overrides = {k: v for k, v in (("PROVIDER", args.provider), ("MODEL", args.model),
                                        ("QWEN_BASE_URL", args.qwen_base_url)) if v is not None}
+        if bool(args.fallback_provider) != bool(args.fallback_model):
+            parser.error("use --fallback-provider and --fallback-model together")
+        if args.fallback_provider:
+            if args.prompt is None:
+                parser.error("fallback flags apply to print mode (-p)")
+            overrides.update(FALLBACK_PROVIDER=args.fallback_provider, FALLBACK_MODEL=args.fallback_model)
+        if args.provider and args.provider != (os.environ.get("PROVIDER") or defaults.get("PROVIDER")) and not args.model:
+            from agent_loop.providers import DEFAULT_MODELS
+            overrides["MODEL"] = "qwen4" if args.provider == "qwen" else DEFAULT_MODELS[args.provider]
         if args.qwen_base_url is not None:
             url = urlsplit(args.qwen_base_url)
             if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
@@ -141,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         for key, value in defaults.items():
             os.environ.setdefault(key, value)
         os.environ.update(overrides)
-        if ivon_account.required():
+        if active_provider in (None, "qwen") and ivon_account.required():
             # Ivon's model service runs as the signed-in account. A Qwen server named by the user needs none.
             account = ivon_account.load()
             if account is None:
