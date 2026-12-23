@@ -13,8 +13,9 @@ import json
 import os
 import re
 import sys
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime
+from hashlib import sha256
 from dataclasses import asdict, dataclass
 from typing import Callable, Iterable, Literal
 
@@ -44,7 +45,7 @@ from .providers import (
 
 from .context import IMAGE_TOKENS, ContextBudget, model_limits
 from .runtime import DockerRuntime
-from .tools import DONE_TOOL, MAX_OUTPUT_CHARS, Tool, ToolResult, build_registry
+from .tools import DONE_TOOL, MAX_OUTPUT_CHARS, Tool, ToolResult, build_registry, preview_result
 
 
 
@@ -162,6 +163,44 @@ def stream_tool_calls(t: str, kind: Literal["function_call", "function_args"]) -
 
 OnEvent = Callable[[dict], None]
 EVENT_CONTENT_CHARS = 2000  # a tool_result event's content; the model still gets it all
+
+
+class ReadHistory:
+	"""Compare fresh results, never skip a shell command based on its spelling."""
+
+	def __init__(self, save):
+		self.save = save
+		self.latest = {}
+		self.large = deque()
+		self.size = 0
+
+	def shorten(self, name, arguments, result):
+		if not self.save or not result.ok or result.metadata.get("session_id") is not None:
+			return
+		if name not in ("fs_read", "exec_command", "shell_run") or result.metadata.get("changed_files"):
+			return
+		key = (name, arguments)
+		text = result.output
+		version = sha256(text.encode()).digest()
+		previous = self.latest.get(key)
+		self.latest[key] = version
+		if previous == version and len(text) > 512:
+			header = text.splitlines()[0] if result.metadata.get("truncated") and text.startswith("[truncated ") else (
+				preview_result(text, 512, self.save).splitlines()[0])
+			result.output = f"Unchanged output. {header} Try a narrower search or test a change."
+
+	def remember(self, item):
+		# Share a rolling allowance across steps. Keep short results and recent detail.
+		if not self.save or len(item["output"]) <= 512 or item["output"].startswith(("error: ", "[truncated ")):
+			return
+		self.large.append(item)
+		self.size += len(item["output"])
+		while self.size > 4 * MAX_OUTPUT_CHARS:
+			old = self.large.popleft()
+			self.size -= len(old["output"])
+			preview = preview_result(old["output"], 512, self.save)
+			if "Could not save" not in preview.splitlines()[0]:
+				old["output"] = preview
 
 
 class AnswerStream:
@@ -379,6 +418,7 @@ def agent_loop(
 
 	stalled = 0
 	seen_results = set()
+	reads = ReadHistory(registry.save_result if runtime is not None else None)
 	repeated = 0
 	recovery = False
 	recovery_turns = 0
@@ -471,6 +511,7 @@ def agent_loop(
 				result = registry.execute(call)
 			if changed := result.metadata.get("changed_files"):
 				result.output = f"Observed file changes: {json.dumps(changed)}\n{result.output}"
+			reads.shorten(call.name, arguments, result)
 			attachments.extend(result.metadata.get("attachments", []))
 			if call.name != DONE_TOOL:
 				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,
@@ -486,6 +527,8 @@ def agent_loop(
 				call_id=str(call.id),
 				output=result.to_model_output(),
 			))
+			if call.name != DONE_TOOL:
+				reads.remember(messages[-1])
 			# `done` hands back the final answer as its output. A malformed call fails like
 			# any other tool, so the model reads the error and gets another turn. Every
 			# call in the turn still runs, so no function_call is left without an output.

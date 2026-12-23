@@ -74,6 +74,10 @@ class NativeIvonTests(unittest.TestCase):
                     failed = call("exec_command", cmd="echo changed > scene.js && exit 1")
                     self.assertFalse(failed["ok"])
                     self.assertEqual(failed["metadata"]["changed_files"], ["scene.js"])
+                    large = call("exec_command", cmd="printf '%030000d needle' 1")
+                    ref = large["output"].split("Saved to ")[1].split("]")[0]
+                    self.assertIn("needle", call("search_result", ref=ref, query="needle")["output"])
+                    self.assertFalse(call("search_result", ref=str(outside), query="keep")["ok"])
                     running = call("exec_command", cmd="read value; echo got:$value", tty=True, yield_time_ms=250)
                     session = running["metadata"]["session_id"]
                     result = call("write_stdin", session_id=session, chars="hi\n", yield_time_ms=5000)

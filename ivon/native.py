@@ -44,7 +44,7 @@ class Session:
         return Path(path).is_file()
 
     def save_tool_result(self, text):
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.scratch, delete=False) as stream:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.scratch, prefix="tool-result-", suffix=".txt", delete=False) as stream:
             stream.write(text)
             return stream.name
 

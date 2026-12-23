@@ -146,7 +146,7 @@ def coding_tools(runtime):
     limits = {"yield_time_ms": number, "max_output_tokens": number}
     step = schema({"step": string, "status": {"type": "string", "enum": STATUSES}}, "step", "status")
     return [
-        Tool("exec_command", "Run a command in the workspace. Use ls, rg and sed to inspect files. "
+        Tool("exec_command", "Run a command in the workspace. Start with rg and read only relevant lines with sed. "
              "Returns output or a session ID. Set tty=true for interactive input.",
              schema({"cmd": string, "workdir": string, "tty": boolean, "shell": string, "login": boolean, **limits}, "cmd"),
              commands.exec_command),
