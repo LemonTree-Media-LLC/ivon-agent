@@ -33,6 +33,7 @@ from openai import OpenAI
 from PIL import Image
 
 from agent_loop import embed
+from agent_loop.loop import TurnControl
 from agent_loop.providers import (
 	CATALOG, RETRY_WAIT, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, RetryWait, Stopped, ToolCall, Usage, compute_cost, with_retries, _httpx as httpx,
 )
@@ -298,6 +299,20 @@ class UsageEventTests(unittest.TestCase):
 		with self.assertRaises(Stopped):
 			with_retries(ask)
 		self.assertEqual(ask.call_count, 1)
+
+	def test_an_interrupt_from_the_caller_ends_the_wait_for_a_rate_limit(self):
+		control, seen = TurnControl(), []
+
+		def limited(_):
+			seen.append(time.monotonic())
+			threading.Timer(0.2, control.send, (control.task_id, "interrupt")).start()
+			return httpx.Response(429, headers={"Retry-After": "60"}, json={})
+		client = OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(limited)))
+		with patch("agent_loop.loop.make_provider", lambda *_, **__: ChatProvider("together", client=client)), redirect_stderr(io.StringIO()), \
+		     patch.dict(os.environ, {"PROVIDER": "together", "MODEL": "kimi-k3"}):
+			result = embed.run_headless("hi", control=control)
+		self.assertEqual((result["stop_reason"], len(seen)), ("interrupted", 1))
+		self.assertLess(time.monotonic() - seen[0], 5)
 
 	def test_a_turn_stopped_during_a_failing_request_asks_no_second_provider(self):
 		for pair in (FallbackProvider, lambda a, b: ModelFallbackProvider(a, b, "fireworks", "together", "moonshotai/Kimi-K3")):

@@ -27,7 +27,7 @@ from dataclasses import asdict
 from . import ivon_account, mcp
 from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, TurnControl, agent_loop, log
-from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, CostTracker, default_model, without_keys
+from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, RETRY_WAIT, CostTracker, RetryWait, default_model, without_keys
 from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 100
@@ -171,6 +171,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		emit(event)
 
 	run: AgentRun | None = None
+	waits = RETRY_WAIT.set(RETRY_WAIT.get() or (RetryWait(lambda: control.interrupted) if control else None))
 	try:
 		cap = max_tool_output or tool_output_cap()
 		can_search = allowed_tools is None or any(fnmatch.fnmatchcase(saved.name, p) for p in allowed_tools)
@@ -189,6 +190,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
 	finally:
+		RETRY_WAIT.reset(waits)
 		if control:
 			control.close()
 	messages = list(run.messages) if run else history
