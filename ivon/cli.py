@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         from agent_loop import ivon_account
         if args.command in ("login", "logout"):
             if args.command == "logout":
-                print("Signed out." if ivon_account.forget() else "Not signed in.")
+                print(ivon_account.sign_out() or "Not signed in.")
             else:
                 ivon_account.sign_in()
             return 0
