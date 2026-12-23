@@ -13,9 +13,11 @@ Run Ivon in the directory you want to work in. The first launch opens your brows
 
 The unrelated `ivon-cli` package (Meta Ads) also installs a command named `ivon`. Install only one of them per tool directory or environment; `ivon --help` says which one you have.
 
+On an Intel Mac, installing builds `rawpy` from source, which takes several minutes and needs Apple's Command Line Tools (`xcode-select --install`).
+
 Ivon runs Qwen 4 by default, through Ivon's model service. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` signs out, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Scripts using `ivon -p` or `ivon runner -p` need a sign-in made beforehand.
 
-Other models run on your own provider key, taken from the environment, and need no Ivon account. The model picker lists the providers whose key is present.
+Other models run on your own provider key, taken from the environment, and need no Ivon account. The model picker lists the providers whose key is present. If the key of the saved provider is missing, the terminal opens on Qwen 4 with a notice, and nothing is sent until you type.
 
 | Provider | Key | Models |
 | --- | --- | --- |
@@ -51,7 +53,8 @@ Both print modes accept `--provider`, `--model` (catalog alias or provider model
 For MCP callers, `ivon -p --mcp-config ...` is an alias for `ivon runner -p --mcp-config ...`;
 it preserves caller-owned system prompts, tool allowlists, saved history, and step/output limits.
 `python -m ivon` runs the same CLI from a checkout. Provider keys come from the process environment.
-Hosted model overrides do not require an Ivon account.
+Hosted model overrides do not require an Ivon account. `ivon runner` ignores the saved provider and
+model, and a `PROVIDER` in `IVON_ENV_FILE`: name them with the flags, or with `PROVIDER` and `MODEL`.
 
 ```sh
 ivon runner -p "Find footage about barbering" --mcp-config /path/to/tools.json \
