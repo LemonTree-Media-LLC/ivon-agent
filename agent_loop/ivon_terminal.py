@@ -7,13 +7,15 @@ and only the live part (running tool, streaming line, status, composer, popups) 
 """
 import argparse
 import asyncio
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, suppress
+from contextvars import copy_context
 import json
 import math
 import os
 import platform
 import re
 import sys
+import threading
 import time
 
 from . import ivon_display as display
@@ -44,7 +46,9 @@ def active_model() -> str:
 
 
 def place(provider, server) -> str:
-    name = "Ivon's service" if ivon_account.is_gateway(server) else provider
+    if server == ivon_account.SERVICE or ivon_account.is_service(server):
+        return ivon_account.SERVICE
+    name = ivon_account.SERVICE if ivon_account.is_gateway(server) else provider
     return f"{name} at {server}"
 
 
@@ -62,7 +66,8 @@ def settings_now() -> dict:
     url = server_url(provider)
     server = ivon_account.without_login(url)
     keyed = provider == "qwen" and os.environ.get("QWEN_API_KEY", "EMPTY") not in ("", "EMPTY") and not ivon_account.is_gateway(server)
-    return {"provider": provider, "model": active_model(), "effort": STATE["effort"], "server": server,
+    return {"provider": provider, "model": active_model(), "effort": STATE["effort"],
+            "server": ivon_account.SERVICE if ivon_account.is_service(url) else server,
             **({"server_login": True} if server != url else {}), **({"server_key": True} if keyed else {})}
 
 
@@ -91,7 +96,8 @@ def check_saved(conversation) -> None:
     for name in ("provider", "model", "effort", "server"):
         value = settings.get(name)
         if value is not None and (not isinstance(value, str) or (name == "provider" and value not in ADDRESSES)
-                                  or (name == "server" and not (settings.get("provider") and ivon_account.server_parts(value)))):
+                                  or (name == "server" and not (
+                                      settings.get("provider") and (value == ivon_account.SERVICE or ivon_account.server_parts(value))))):
             raise ValueError(f"the saved session is damaged: it names the {name} {value!r}")
 
 
@@ -128,6 +134,8 @@ def open_session(conversation, args) -> None:
 def return_to(settings) -> None:
     """Name the server a session ran on again, whatever the environment or the saved settings name now."""
     provider, server = settings["provider"], settings["server"]
+    if server == ivon_account.SERVICE:
+        server = ivon_account.gateway({})
     variable, _ = ADDRESSES[provider]
     if ivon_account.is_gateway(server):  # the account signs in there
         os.environ.pop(ivon_account.key_of(variable), None)
@@ -798,22 +806,43 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         if said:
             leave()
 
+    async def beside(work):
+        """Run `work` in a thread that the end of the program does not wait for."""
+        loop, context = asyncio.get_running_loop(), copy_context()
+        done = loop.create_future()
+
+        def settle_done(result, error):
+            if not done.done():
+                done.set_exception(error) if error else done.set_result(result)
+
+        def thread():
+            try:
+                result, error = context.run(work), None
+            except Exception as failure:  # noqa: BLE001
+                result, error = None, failure
+            with suppress(RuntimeError):  # the terminal has closed
+                loop.call_soon_threadsafe(settle_done, result, error)
+        threading.Thread(target=thread, daemon=True).start()
+        return await done
+
     async def ask_side(task, question):
         side = {"stopped": False}
         sides.append(side)
         watch(lambda: side["stopped"])
         try:
-            reply = await asyncio.to_thread(task.send, task.task_id, "side", question)
+            reply = await beside(lambda: task.send(task.task_id, "side", question))
+            if side["stopped"]:
+                return
             emit([[(display.BOLD, "Side answer")]] + display.markdown(reply, columns()))
         except asyncio.CancelledError:
             side["stopped"] = True
             raise
-        except Stopped:
-            emit(display.notice("The side question was stopped.", columns()))
         except Exception as error:  # noqa: BLE001
-            failed(describe(error), offer=not busy)
+            if not side["stopped"]:
+                failed(describe(error), offer=not busy)
         finally:
-            sides.remove(side)
+            if side in sides:
+                sides.remove(side)
 
     def dispatch(text):
         nonlocal shortcuts
@@ -1033,8 +1062,11 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     def interrupt():
         nonlocal user_interrupted, busy_label
-        for side in sides:
+        for side in sides:  # a request on its way is left alone, and its answer is not shown
             side["stopped"] = True
+        if sides:
+            emit(display.notice("The side question was stopped.", columns()))
+            sides.clear()
         if busy:
             user_interrupted = runtime.stop_requested = True
             busy_label = "Stopping"
@@ -1096,10 +1128,10 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     @keys.add("c-d", filter=Condition(lambda: picker is None and not composer.text))
     def end_of_input(event):
-        if busy or sides:
+        if busy:
             interrupt()
         else:
-            app.exit()
+            leave()
 
     # ----- layout ------------------------------------------------------------
 

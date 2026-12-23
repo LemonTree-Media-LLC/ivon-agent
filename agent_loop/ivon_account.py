@@ -25,7 +25,10 @@ PROFILE = "https://ivon.ai/profile"
 ENDED = "Your Ivon sign-in has ended; run ivon login"
 SAVED = "credentials.json"
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
+SIGN_OUT_S = 5  # for the server's whole answer; httpx limits each read on its own
+SERVICE = "Ivon's service"  # in a saved session instead of the address, which may change
 RUNNER = False  # the launcher sets it for `ivon runner`, where Qwen 4 runs as the signed-in account
+CONNECTED = None  # the account whose token this process put into its environment
 
 
 def api_url(env=None) -> str:
@@ -160,12 +163,19 @@ def save(token: str, email: str, env=None) -> dict:
 
 def revoke(account: dict, http=None) -> str:
     """End a sign-in at the backend that issued it. Returns what the user must still know, or ''."""
-    try:
-        response = (http or httpx).post(account["api_url"] + "/cli/auth/logout", timeout=5, follow_redirects=False,
-                                        headers={"Authorization": f"Bearer {account['api_token']}"})
-        body = response.json() if response.status_code == 200 else None
-    except (httpx.HTTPError, ValueError):
-        body = None
+    answers = []
+
+    def ask():
+        try:
+            response = (http or httpx).post(account["api_url"] + "/cli/auth/logout", timeout=SIGN_OUT_S, follow_redirects=False,
+                                            headers={"Authorization": f"Bearer {account['api_token']}"})
+            answers.append(response.json() if response.status_code == 200 else None)
+        except (httpx.HTTPError, ValueError):
+            pass
+    asking = threading.Thread(target=ask, daemon=True)
+    asking.start()
+    asking.join(SIGN_OUT_S)
+    body = answers[0] if answers else None
     if not isinstance(body, dict) or "revoked" not in body:
         return f"The server did not confirm that the sign-in ended. You can end it at {PROFILE}."
     if body.get("reason") == "account_token":
@@ -185,8 +195,18 @@ def sign_out(http=None) -> str | None:
 
 def connect(account: dict, env=None) -> None:
     """Send this process's Qwen requests to the gateway as the account."""
+    global CONNECTED
     env = os.environ if env is None else env
     env["QWEN_BASE_URL"], env["QWEN_API_KEY"] = gateway(env), account["api_token"]
+    CONNECTED = account
+
+
+def follow_sign_in() -> None:
+    """Take the new token when the connected account has signed in again elsewhere, which ended the one in use."""
+    if CONNECTED and in_use() and os.environ.get("QWEN_API_KEY") == CONNECTED["api_token"]:
+        account = load()
+        if account and account.get("email") and account["email"] == CONNECTED.get("email") and account != CONNECTED:
+            connect(account)
 
 
 def connect_for(providers, *, ask: bool) -> None:
@@ -207,6 +227,11 @@ def in_use(env=None) -> bool:
     """Whether Qwen requests go to Ivon's own model service."""
     url = named_server(env)
     return RUNNER and bool(gateway(env)) if url is None else is_gateway(url, env)
+
+
+def is_service(url: str) -> bool:
+    """Whether an address is the model service of Ivon itself, not of a backend that IVON_API_URL names."""
+    return url == gateway({})
 
 
 def runner_needs_account(env=None) -> bool:

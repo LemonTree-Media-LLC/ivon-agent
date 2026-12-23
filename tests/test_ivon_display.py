@@ -387,6 +387,23 @@ class TerminalTests(unittest.TestCase):
                 self.assertLess(time.monotonic() - began, 8)
                 self.assertNotIn("Model changed", screen)
 
+    def test_a_stopped_side_question_shows_no_late_answer_and_holds_nobody(self):
+        for key in ("\x1b", "\x03", "\x04", "/quit\r"):
+            with self.subTest(key=key):
+                asked, release = threading.Event(), threading.Event()
+                self.addCleanup(release.set)
+
+                def generate(**_):
+                    asked.set()
+                    release.wait(8)
+                    return ModelTurn("Late answer", None, None, "completed")
+                stopped = [lambda text: "side question was stopped" in text, lambda _: release.set() or True, lambda _: time.sleep(0.3) or True, "\x04"]
+                began = time.monotonic()
+                with patch("agent_loop.loop.generate", side_effect=generate):
+                    screen = self.drive(Runtime(self.base), ["/btw why?\r", lambda _: asked.is_set(), key, *(stopped if key in "\x1b\x03" else [])], ivon_terminal.run)
+                self.assertNotIn("Late answer", screen)
+                self.assertLess(time.monotonic() - began, 5)
+
     def test_messages_an_interrupt_returned_are_not_sent_after_a_model_change(self):
         runtime, started, release, asked = Runtime(self.base), threading.Event(), threading.Event(), []
 

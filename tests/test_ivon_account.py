@@ -171,7 +171,39 @@ class SignInTests(unittest.TestCase):
         self.terminal(session, steps=["/logout\r", lambda text: "Signed out." in text])
         self.assertEqual((self.revoked, ivon_account.stored()), ([("ivon_token", None)], None))
 
+    def test_a_server_that_answers_slowly_does_not_hold_the_sign_out(self):
+        class Slow:
+            post = staticmethod(lambda *_, **__: time.sleep(3))
+        began = time.monotonic()
+        with patch.object(ivon_account, "SIGN_OUT_S", 0.2):
+            self.assertIn("did not confirm", ivon_account.sign_out(Slow))
+        self.assertLess(time.monotonic() - began, 2)
+        self.assertIsNone(ivon_account.stored())
+
     # ----- a sign-in that has ended --------------------------------------------
+
+    def test_an_open_window_takes_the_new_sign_in_of_the_same_account_only(self):
+        for email, backend, expected in (("a@b.c", None, ("cloud", "Bearer ivon_new")), ("d@e.f", None, ("ended", "ivon_token")),
+                                         ("a@b.c", {"IVON_API_URL": "https://elsewhere.example"}, ("ended", "ivon_token"))):
+            with self.subTest(email=email, backend=backend):
+                self.ended = set()
+                ivon_account.save("ivon_token", "a@b.c")
+                session, _ = self.start()
+
+                def sign_in_elsewhere(_):
+                    self.ended = {"ivon_token"}
+                    return ivon_account.save("ivon_new", email, backend)
+                _, _, _, hits = self.terminal(session, steps=[sign_in_elsewhere, "more\r", lambda _: expected in self.hits, lambda _: time.sleep(0.3) or True,
+                                                              *([] if expected[0] == "cloud" else ["\x1b"])])
+                self.assertEqual(hits, [expected])
+
+    def test_an_ended_sign_in_does_not_move_the_request_to_another_provider(self):
+        self.ended = {"ivon_token"}
+        for fallback in ({"FALLBACK_PROVIDER": "together", "FALLBACK_MODEL": "kimi-k3"}, {"FALLBACK": "together"}):
+            with self.subTest(fallback), patch.dict(os.environ, {**self.key, **fallback}):
+                code, _, err = self.command("-p", "hi")
+                self.assertEqual((code, set(self.hits)), (1, {("ended", "ivon_token")}))
+                self.assertIn(ivon_account.ENDED, err)
 
     def test_an_ended_sign_in_gives_one_sentence_in_every_mode(self):
         self.ended = {"ivon_token"}

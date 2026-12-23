@@ -406,6 +406,18 @@ class ResumeTests(unittest.TestCase):
                     code, err, hits = self.ivon(*command, IVON_ENV_FILE=str(file), **env)
                     self.assertEqual((code, hits), (0, [expected]), err)
 
+    def test_a_session_on_ivons_service_follows_its_address(self):
+        os.environ.pop("IVON_API_URL")
+        with patch.object(ivon_account, "API_URL", self.cloud.url.removesuffix("/v1")):
+            ivon_account.save("ivon_token", "a@b.c")
+            session, server = self.start()
+        self.assertEqual((server, json.loads(self.saved(session).read_text())["settings"]["server"]), ("cloud", "Ivon's service"))
+        with patch.object(ivon_account, "API_URL", self.other.url.removesuffix("/v1")):
+            ivon_account.save("ivon_second", "a@b.c")
+            code, err, hits = self.ivon("-p", "more", "--resume", session)
+        self.assertEqual((code, hits), (0, [("other", "Bearer ivon_second")]), err)
+        self.assertNotIn("It now goes to", err)
+
     def test_another_signed_in_account_is_announced(self):
         session, _ = self.start()
         self.assertNotIn("It now goes to", self.ivon("-p", "more", "--resume", session)[1])

@@ -1287,6 +1287,8 @@ def can_fail_over(exc: Exception) -> bool:
 	for the same rejection and hides the bug. A 503, a 429, a timeout, a dead key or a
 	model that is not there are all "ask someone else", and are what this exists for.
 	"""
+	if service_sentence(exc) == ivon_account.ENDED:  # the user signs in again; another provider would be a surprise
+		return False
 	if is_retryable(exc):  # 5xx, timeouts, transport, and RateLimitError
 		return True
 	# By status rather than by exception class, so this does not quietly depend on the SDK
@@ -1417,6 +1419,8 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 		if (account := ivon_account.load()) is None:
 			raise ValueError("not signed in; run ivon login")
 		return ChatProvider(backend=backend, timeout=timeout, api_key=account["api_token"])
+	else:
+		ivon_account.follow_sign_in()
 	return ChatProvider(backend=backend, timeout=timeout)
 
 
