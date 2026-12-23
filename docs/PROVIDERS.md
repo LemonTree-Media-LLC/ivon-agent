@@ -127,6 +127,29 @@ stop. This is why the catalog carries a `reasoning` tuple per model rather than 
 global default — the loop sends each model the cheapest effort it will actually accept,
 and `./test.sh providers` asserts that "none" never reaches the two that reject it.
 
+### What a failed request costs
+
+Read on 2026-12-23. **No provider says outright that a refused serverless request is free.** What they say:
+
+- Together charges serverless inference for "tokens, images, or seconds of audio or video processed"
+  ([how billing works](https://docs.together.ai/docs/administration/billing)). A 429 means it "is limiting
+  serverless requests during high demand" ([error codes](https://docs.together.ai/docs/error-codes)).
+  "Failed requests in the error file aren't billed" is about
+  [batch jobs](https://docs.together.ai/docs/inference/batch/overview#billing) only.
+- Fireworks calls the `usage` object of each response the source of truth for what was billed
+  ([overview](https://docs.fireworks.ai/serverless/overview)), and a 429 has none. A serverless 429 is a
+  request or token limit ([error codes](https://docs.fireworks.ai/guides/inference-error-codes)).
+- [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) and
+  [Anthropic](https://platform.claude.com/docs/en/api/errors) list the same refusals and say nothing about billing them.
+
+So `refused_attempts` counts 400, 401, 402, 403, 404, 405, 412, 413, 422 and 429, whose documented causes
+are all refusals before the model runs. That these cost nothing is our inference. 408, 500, 502, 503, 504, 524
+and 529 are left out: nothing says they are free, and a timeout can follow real work.
+
+For a 429, Fireworks, OpenAI and Anthropic say to follow `Retry-After`; Together's
+[rate limit page](https://docs.together.ai/docs/serverless/rate-limits) names no header and asks for
+exponential backoff.
+
 ## The fallback
 
 ```

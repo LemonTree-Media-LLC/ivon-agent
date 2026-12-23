@@ -123,9 +123,11 @@ class SavedResults:
 
 
 def totals(tracker: CostTracker) -> dict:
-	"""What a run has used so far. `failed_attempts` are requests whose tokens and cost nobody reported."""
+	"""What a run has used so far. `failed_attempts` are requests whose tokens and cost nobody reported;
+	`refused_attempts` are those among them that a provider turned away."""
 	usage = {k: round(v, 8) if isinstance(v, float) else v for k, v in asdict(tracker.total).items()}
-	return {"usage": usage, "calls": tracker.calls, "failed_attempts": tracker.failed_attempts}
+	return {"usage": usage, "calls": tracker.calls, "failed_attempts": tracker.failed_attempts,
+	        "refused_attempts": tracker.refused_attempts}
 
 
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,

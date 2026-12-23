@@ -23,16 +23,18 @@ import time
 import unittest
 from contextlib import nullcontext, redirect_stderr
 from dataclasses import asdict
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from openai import OpenAI
 from PIL import Image
 
 from agent_loop import embed
 from agent_loop.providers import (
-	CATALOG, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, ToolCall, Usage, compute_cost,
+	CATALOG, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, ToolCall, Usage, compute_cost, _httpx as httpx,
 )
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
@@ -236,6 +238,73 @@ class UsageEventTests(unittest.TestCase):
 		with patch.dict(os.environ, {"PROVIDER": "fireworks", "MODEL": "kimi-k3"}):
 			end, seen = self.attempts(pair, retries="0")
 		self.assertEqual((end["ok"], end["failed_attempts"], seen), (False, 2, [(0, 2)]))
+
+	def wire(self, backend, *replies):
+		"""The provider on the real SDK, over a transport that gives each request the next reply:
+		an HTTP status, (status, headers), an exception, or a stream that ends well or breaks off."""
+		replies = list(replies)
+		def event(delta, finish=None):
+			return f"data: {json.dumps({'id': 'x', 'object': 'chat.completion.chunk', 'created': 0, 'model': 'm', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]})}\n\n".encode()
+		def body(whole):
+			call = {"index": 0, "id": "c1", "type": "function", "function": {"name": "done", "arguments": '{"answer": "ok"}'}}
+			yield event({"role": "assistant", "tool_calls": [call]})
+			if not whole:
+				raise httpx.RemoteProtocolError("peer closed connection")
+			yield event({}, "tool_calls") + b"data: [DONE]\n\n"
+		def answer(_request):
+			reply = replies.pop(0)
+			if isinstance(reply, Exception):
+				raise reply
+			if reply in ("ok", "broken"):
+				return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body(reply == "ok"))
+			status, headers = reply if isinstance(reply, tuple) else (reply, {})
+			return httpx.Response(status, headers=headers, json={"error": {"message": "no"}})
+		client = OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(answer)))
+		return ChatProvider(backend, client=client)
+
+	def counts(self, provider, retries="0", name="together"):
+		with patch.dict(os.environ, {"PROVIDER": name, "MODEL": "kimi-k3"}):
+			end, seen = self.attempts(provider, retries)
+		self.assertEqual(seen[-1], (end["calls"], end["failed_attempts"]))
+		return end["calls"], end["failed_attempts"], end["refused_attempts"]
+
+	def test_only_a_request_the_provider_turned_away_is_a_refused_attempt(self):
+		slow, dropped = httpx.ReadTimeout("slow"), httpx.ConnectError("reset")
+		for reply, refused in ((429, 1), (400, 1), (401, 1), (404, 1), (413, 1), (408, 0), (500, 0), (503, 0), (529, 0), (slow, 0), (dropped, 0), ("broken", 0)):
+			with self.subTest(reply=reply):
+				self.assertEqual(self.counts(self.wire("together", reply)), (0, 1, refused))
+		self.assertEqual(self.counts(self.wire("together", 429, 503, "broken", "ok"), "3"), (1, 3, 1))
+
+	def test_refused_attempts_are_counted_through_a_fallback(self):
+		for first, second, expected in ((429, "ok", (1, 1, 1)), (503, "ok", (1, 1, 0)), (429, 429, (0, 2, 2)), (429, 503, (0, 2, 1)), (503, 429, (0, 2, 1)),
+		                                (httpx.ReadTimeout("slow"), 429, (0, 2, 1))):
+			for pair in (FallbackProvider, lambda a, b: ModelFallbackProvider(a, b, "fireworks", "together", "moonshotai/Kimi-K3")):
+				with self.subTest(first=first, second=second):
+					provider = pair(self.wire("fireworks", first), self.wire("together", second))
+					self.assertEqual(self.counts(provider, name="fireworks"), expected)
+
+	def waits(self, *replies, retries="3"):
+		with patch.dict(os.environ, {"PROVIDER": "together", "MODEL": "kimi-k3", "AGENT_MAX_RETRIES": retries}), \
+		     patch("agent_loop.providers.time.sleep") as sleep, patch("agent_loop.providers.random.uniform", return_value=0):
+			got, _ = self.run_with(self.wire("together", *replies))
+		return got[-1]["ok"], [call.args[0] for call in sleep.call_args_list]
+
+	def test_a_rate_limit_is_waited_out(self):
+		ok, waited = self.waits(429, 429, 429, "ok")
+		self.assertTrue(ok and sum(waited) >= 60, waited)  # providers count requests and tokens by the minute
+		self.assertEqual(self.waits(503, 503, "ok"), (True, [1, 2]))
+		self.assertEqual(self.waits((429, {"Retry-After": "42"}), "ok"), (True, [42]))
+		self.assertEqual(self.waits((503, {"Retry-After": "7"}), "ok"), (True, [7]))
+		self.assertEqual(self.waits((429, {"Retry-After-Ms": "2500", "Retry-After": "9"}), "ok"), (True, [2.5]))
+		self.assertEqual(self.waits((429, {"Retry-After": "0"}), (429, {"Retry-After": "0"}), "ok"), (True, [1, 2]))
+		self.assertEqual(self.waits((429, {"Retry-After": "soon"}), "ok"), (True, [5]))
+		at = formatdate(time.time() + 30, usegmt=True)
+		ok, waited = self.waits((429, {"Retry-After": at}), "ok")
+		self.assertTrue(ok and 28 <= waited[0] <= 31, waited)
+
+	def test_a_limit_that_waiting_will_not_lift_ends_the_run_at_once(self):
+		for headers in ({"Retry-After": "3600"}, {"x-should-retry": "false"}):
+			self.assertEqual(self.waits((429, headers), "ok"), (False, []))
 
 	def test_overlapping_runs_keep_their_own_totals_and_events(self):
 		both, got, before = threading.Barrier(2, timeout=10), {}, (TRACKER.calls, asdict(TRACKER.total))
