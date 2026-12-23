@@ -96,7 +96,7 @@ def sdk_client(connection: str, lookup: Callable[[str], str], *, base_url: str |
     return OpenAI(api_key="container-managed", base_url=base_url, timeout=timeout, max_retries=0, http_client=http)
 
 
-def anthropic_client(lookup: Callable[[str], str], *, timeout: float = 180):
+def anthropic_client(lookup: Callable[[str], str], *, base_url: str | None = None, timeout: float = 180):
     from anthropic import Anthropic, DefaultHttpxClient
 
     def authorize(request):
@@ -108,5 +108,5 @@ def anthropic_client(lookup: Callable[[str], str], *, timeout: float = 180):
 
     http = DefaultHttpxClient(timeout=timeout, follow_redirects=False, trust_env=False,
                              event_hooks={"request": [authorize], "response": [forget]})
-    return Anthropic(api_key="container-managed", auth_token=None, timeout=timeout,
+    return Anthropic(api_key="container-managed", auth_token=None, base_url=base_url, timeout=timeout,
                      max_retries=0, http_client=http)
