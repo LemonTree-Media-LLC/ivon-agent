@@ -41,6 +41,10 @@ def active_model() -> str:
         return os.getenv("MODEL", "")
 
 
+FILE_TOOLS = {"fs_list", "fs_read", "fs_search", "fs_write", "fs_patch", "shell_run"}
+SERVER_TOOLS = {"exec_command", "write_stdin", "apply_patch"}
+
+
 def permissions(runtime):
     if hasattr(runtime, "project_tools"):
         return "Codex sandbox, workspace and scratch writes, no escalation"
@@ -57,7 +61,9 @@ def run(runtime, prompt, args, emit=None, control=None):
         names = {t.name for t in extra}
         if native_tools is None:
             names.update({"web_search", "web_fetch"})
-        names.difference_update({"fs_list", "fs_read", "fs_search", "fs_write", "fs_patch", "shell_run", "image_view"})
+        # Codex's sandbox without network blocks its own command server on Linux, where every call would hang.
+        served = native_tools is None or sys.platform != "linux"
+        names.difference_update({"image_view"} | (FILE_TOOLS if served else SERVER_TOOLS))
         model = model_spec(default_model(), active_provider())
         if not model or not model.vision:
             names.discard("view_image")
