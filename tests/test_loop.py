@@ -9,11 +9,80 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from agent_loop.context import ContextBudget
+from agent_loop import embed
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import Tool, ToolRegistry, ToolResult, done
 
 loop = importlib.import_module('agent_loop.loop')
+
+
+class DirectAnswerTests(unittest.TestCase):
+    def test_budget_followup_uses_previous_steps_without_more_work(self):
+        runtime = DockerRuntime()
+        events = []
+        edit = ToolCall("1", "dim", "{}")
+        turns = [ModelTurn("Checking", [edit], None, "completed"),
+                 ModelTurn(None, [ToolCall("2", "done", '{"answer":"Dimmed"}')], None, "completed"),
+                 ModelTurn("Steps remaining.", None, None, "completed")]
+        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
+            first = loop.agent_loop("Can you dim it?", runtime, allow_text=True, max_steps=3,
+                                    builtins=False, extra_tools=[Tool("dim", "", {}, lambda: "saved")])
+            run = loop.agent_loop("What do you mean remaining budget is tight?", runtime,
+                                  history=first.messages, allow_text=True, on_event=events.append)
+        self.assertEqual(first.answer, "Dimmed")
+        request = generate.call_args.kwargs
+        self.assertEqual(request["tool_choice"], "auto")
+        self.assertIn("2 of 3 model steps used", request["messages"][0]["content"])
+        self.assertEqual(run.answer, "Steps remaining.")
+        self.assertEqual([e["type"] for e in events], ["text", "result"])
+        self.assertEqual(run.tool_histogram(), first.tool_histogram())
+
+    def test_truncated_text_is_never_an_answer(self):
+        with patch.object(loop, "generate", return_value=ModelTurn("partial", None, None, "incomplete")):
+            run = loop.agent_loop("why?", None, builtins=False, allow_text=True, max_steps=1)
+        self.assertFalse(run.ok)
+        self.assertEqual(run.answer, "")
+
+
+class ReadHistoryTests(unittest.TestCase):
+    def test_repeat_then_changed_and_reverted_lines(self):
+        saved = {}
+        def save(text):
+            saved["copy"] = text
+            return "Saved to copy"
+
+        reads = loop.ReadHistory(save)
+        for name in ("fs_read", "exec_command"):
+            outputs = []
+            for text in ("a", "a", "b", "a"):
+                result = ToolResult(True, text * 4000)
+                reads.shorten(name, "same range", result)
+                outputs.append(result.output)
+            self.assertIn("Unchanged output", outputs[1])
+            self.assertEqual(saved["copy"], outputs[0])
+            self.assertEqual(outputs[2:], ["b" * 4000, "a" * 4000])
+
+    def test_repeat_leaves_tools_available_and_refreshes_changed_lines(self):
+        contents = iter(["before" * 500, "before" * 500, "after" * 500])
+        read = Tool("fs_read", "", {}, lambda: next(contents))
+        turns = [ModelTurn(None, [ToolCall(str(i), "fs_read", "{}")], None, "completed") for i in range(3)]
+        turns.append(ModelTurn(None, [ToolCall("end", "done", '{"answer":"ok"}')], None, "completed"))
+        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
+            run = loop.agent_loop("check", DockerRuntime(), builtins=False, extra_tools=[read],
+                                  save_tool_result=lambda text: "Saved to file")
+        outputs = [m["output"] for m in run.messages if "output" in m]
+        self.assertIn("Unchanged output", outputs[1])
+        self.assertEqual(outputs[2], "after" * 500)
+        self.assertIn("fs_read", [t["name"] for t in generate.call_args_list[2].kwargs["tools"]])
+
+    def test_rolling_limit_archives_older_outputs(self):
+        reads = loop.ReadHistory(lambda text: "Saved to copy")
+        items = [{"output": "x" * 20000} for _ in range(6)]
+        for item in items:
+            reads.remember(item)
+        self.assertIn("Saved to copy", items[0]["output"])
+        self.assertEqual(len(items[-1]["output"]), 20000)
 
 
 class RepeatedCallTests(unittest.TestCase):
@@ -131,13 +200,14 @@ class RereadTests(unittest.TestCase):
                 return ModelTurn('Read some files; the task goes on.', [], None, 'completed')
             visible = {name for name, body in text.items() if any(body in str(m.get('output')) for m in messages)}
             path = act(visible, reads) if len(tools) > 1 else None
-            call = ToolCall(str(len(events)), 'read', json.dumps({'path': path})) if path else ToolCall(f'd{len(events)}', 'done', '{"answer":"finished"}')
+            call = ToolCall(str(len(events)), 'fs_read', json.dumps({'path': path})) if path else ToolCall(f'd{len(events)}', 'done', '{"answer":"finished"}')
             return ModelTurn(None, [call], None, 'completed')
 
-        read = Tool('read', '', {}, lambda path: reads.append(path) or text[path])
+        read = Tool('fs_read', '', {}, lambda path: reads.append(path) or text[path])
         with patch.object(loop, 'generate', side_effect=generate), patch.dict('os.environ', {'PROVIDER': 'together', 'MODEL': 'kimi-k3', 'FALLBACK': 'none'}), \
              redirect_stderr(io.StringIO()):
-            run = loop.agent_loop('read the files', None, builtins=False, extra_tools=[read], verbose=False, max_steps=max_steps,
+            run = loop.agent_loop('read the files', DockerRuntime(), builtins=False, extra_tools=[read], verbose=False,
+                                  save_tool_result=lambda text: 'Saved to copy', max_steps=max_steps,
                                   on_event=events.append, context_budget=ContextBudget(window=16_000, output=512))
         return run, reads, summaries, events[-1]
 
@@ -161,6 +231,67 @@ class RereadTests(unittest.TestCase):
         self.assertGreater(len(summaries), loop.MAX_REREADS)
         self.assertEqual(run.stop_reason, 'tools_withdrawn')
         self.assertEqual(len(reads), 6 * (1 + loop.MAX_REREADS) + loop.MAX_REPEATED_TURNS)
+
+
+class SteeringTests(unittest.TestCase):
+    def test_corrections_during_compaction_reach_the_same_step_once(self):
+        control = loop.TurnControl()
+        history = [{"role": "system", "content": "rules"}, {"role": "user", "content": "x" * 15000}]
+        budget = loop.ContextBudget(window=4096, output=256)
+        requests = []
+
+        def generate(messages, tools, **kwargs):
+            if not tools:
+                if not control.pending:
+                    for text in ("night", "glow"):
+                        control.send(control.task_id, "steer", text)
+                return ModelTurn("old work", [], None, "completed")
+            requests.append(messages)
+            return ModelTurn(None, [ToolCall("d", "done", '{"answer":"ok"}')], None, "completed")
+
+        with patch.object(loop, "generate", side_effect=generate):
+            run = loop.agent_loop("scene", None, history=history, builtins=False, control=control,
+                                  context_budget=budget, max_steps=1, verbose=False)
+        self.assertTrue(run.ok, run.error)
+        self.assertGreater(budget.summary_calls, 0)
+        self.assertEqual([m["content"] for m in requests[0] if m.get("role") == "user"],
+                         ["scene", "night", "glow"])
+
+    def test_new_input_supersedes_completion_and_stays_with_its_task(self):
+        control = embed.TurnControl()
+        events = []
+
+        def generate(**kwargs):
+            if events[-1]["type"] != "steer":
+                control.send(events[0]["session"], "steer", "night")
+                control.send(control.task_id, "queue", "docs")
+                return ModelTurn(None, [ToolCall("d", "done", '{"answer":"day"}')], None, "completed")
+            return ModelTurn(None, [ToolCall("d", "done", '{"answer":"night"}')], None, "completed")
+
+        with patch.object(loop, "generate", side_effect=generate):
+            result = embed.run_headless("scene", control=control, on_event=events.append, max_steps=2)
+        self.assertEqual((result["steps"], result["answer"]), (2, "night"))
+        self.assertEqual(control.queued, ["docs"])
+        self.assertEqual([e["messages"] for e in events if e["type"] == "steer"], [["night"]])
+        with self.assertRaises(ValueError):
+            control.send(control.task_id, "steer", "too late")
+
+    def test_interrupt_preserves_completed_work_and_skips_remaining_calls(self):
+        control = loop.TurnControl()
+        writes = []
+
+        def edit():
+            writes.append(1)
+            control.send(control.task_id, "interrupt")
+            return "saved"
+
+        calls = [ToolCall(str(i), "edit", "{}") for i in range(2)]
+        with patch.object(loop, "generate", return_value=ModelTurn(None, calls, None, "completed")):
+            run = loop.agent_loop("scene", None, control=control, builtins=False, verbose=False,
+                                  extra_tools=[Tool("edit", "edit", {}, edit)])
+        self.assertEqual((run.stop_reason, writes), ("interrupted", [1]))
+        self.assertEqual(run.messages[-2]["output"], "saved")
+        self.assertIn("Skipped", run.messages[-1]["output"])
 
 
 if __name__ == '__main__':

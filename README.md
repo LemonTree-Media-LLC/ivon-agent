@@ -35,7 +35,7 @@ The first interactive launch asks whether to trust the current folder. Trust ope
 
 A resumed conversation goes back to the provider and server it ran on, whatever the environment or the saved settings name now. If that is no longer possible, Ivon says why and stops. Only `--provider`, `--qwen-base-url` or `/model` sends it elsewhere, and the screen says where. The session file keeps the server's address without a user name, password or key; if the address named with your key is another one, set both to the session's server to continue there. A session from an earlier version does not say where it ran: the terminal sends nothing until you type, and `ivon -p` asks for one of the flags. [docs/PROVIDERS.md](https://github.com/LemonTree-Media-LLC/ivon-agent/blob/main/docs/PROVIDERS.md#where-a-prompt-goes) lists every address Ivon sends to.
 
-The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. Enter sends a message, or queues it while a turn is running. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. A wait for a provider's rate limit counts down on the screen and ends at once. Ctrl-D exits an idle session. Press `?` for the shortcuts.
+The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. While Ivon is working, Enter steers the current task at the next safe step. Tab queues a new turn in the same chat. Use `/btw question` or `/side question` to ask separately using the earlier context, without tools or changes to the main conversation. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. A wait for a provider's rate limit counts down on the screen and ends at once. Ctrl-D exits an idle session. Press `?` for the shortcuts.
 
 Type `/` to filter the commands. `/model` (or F2) chooses the provider, model and reasoning level. Alt-, and Alt-. step the level, and `/model off` or `/model kimi-k3 low` sets it directly. The choice is kept for the session and becomes the default for later launches. `/status` shows the configuration and token usage, `/diff` shows the git diff, `/new` starts a new chat, and a line that starts with `!` runs a shell command in the project.
 
@@ -45,7 +45,7 @@ printf 'Summarize the README' | ivon -p --output-format json
 ivon -p "Run the unit tests" --max-steps 30 --nudge-steps 18
 ```
 
-Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with optional provider/model overrides. `--effort` sets the reasoning level for one run: `off` or `on` for Qwen 4, and one of the model's own levels for the others. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
+Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with optional provider/model overrides. `--effort` sets the reasoning level for one run: `off` or `on` for Qwen 4, and one of the model's own levels for the others. Use `ivon --cwd path/to/project -p "task"` to run in a new folder without saving a trust decision. A saved refusal still blocks access. Without `--cwd`, print mode requires recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
 
 Model credentials stay in the Ivon process. The project worker receives an allowlisted environment. Project tools can read and write the trusted project and scratch files under the platform sandbox policy. The launcher keeps settings and conversation state private. A sandbox setup failure stops the run.
 
@@ -73,6 +73,12 @@ Fallback retries only an unavailable provider before any text or tool-call fragm
 invalid requests and partially streamed responses stay failures. It never re-executes completed tools.
 Each fallback is reported on stderr and counted in `usage.fallback_calls` in MCP runner results.
 Without an explicit model fallback, the original same-model platform failover policy remains in effect.
+
+### Static site previews
+
+Ask Ivon to preview a site folder with an `index.html` and relative, local scripts. It checks the page and scripts before sharing a loopback link. Each refresh replaces the snapshot (up to 512 web assets and 10 MiB). The preview stops on request, at terminal exit or after 30 minutes. Print mode leaves the link available until it expires. Remote hosts can set `IVON_PREVIEW_ORIGIN=https://{port}.example.com` to use an existing HTTPS port forwarder that preserves the path and response headers.
+
+For browser checks, install `.[preview]` from the checkout and run `playwright install chromium` in the same environment. Ask Ivon to check before and after an edit or click a control. It returns screenshots and browser errors for inspection.
 
 The repository's original agent-loop launchers, evaluations and MCP-only embedding API are documented under `docs/`.
 

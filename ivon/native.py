@@ -44,7 +44,7 @@ class Session:
         return Path(path).is_file()
 
     def save_tool_result(self, text):
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.scratch, delete=False) as stream:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.scratch, prefix="tool-result-", suffix=".txt", delete=False) as stream:
             stream.write(text)
             return stream.name
 
@@ -93,6 +93,7 @@ def project_tools(folder, scratch, sandbox_home, private_roots):
 
 
 def run(folder, args):
+    from .preview import Preview
     from agent_loop import ivon_terminal, mcp
     from agent_loop.tools import Tool, ToolResult, web_fetch, web_search
     from agent_loop.web import WebClient
@@ -150,12 +151,16 @@ def run(folder, args):
                     elif name == "web_search":
                         execute = partial(web_search, web)
                     session.project_tools.append(Tool(name, entry["description"], entry["inputSchema"], execute))
-                args.version = version("ivon-agent")
                 ivon_terminal.open_session(session.conversation, args)
-                print(f"Session {session_id}", file=sys.stderr)
+                preview = Preview(server, session.conversation)
+                session.project_tools.append(preview.tool())
+                args.version = version("ivon-agent")
+                print(f"Session {session_id} · Workspace {folder} · {ivon_terminal.permissions(session)}", file=sys.stderr)
                 try:
                     return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
                 finally:
+                    if args.prompt is None:
+                        preview.stop()
                     if history.exists():
                         print(f"Resume with ivon --resume {session_id}", file=sys.stderr)
             except mcp.McpError as error:

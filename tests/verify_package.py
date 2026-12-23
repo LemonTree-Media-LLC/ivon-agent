@@ -203,7 +203,9 @@ def drive(bin_dir: Path, version: str, url: str, home: Path, sandbox: bool) -> l
         (home / "cfg/ivon/projects" / key).write_text("trusted\n")
         for args, extra in (((), {"QWEN_BASE_URL": url}), (("--provider", "together", "--model", "kimi-k3", "--effort", "low"), {**keys, **hosts})):
             Model.requests.clear()
-            done = ivon("-p", 'call shell_run {"command": "cat marker.txt; env"}', "--output-format", "json", *args, extra=extra, cwd=project)
+            tool, arg = ("shell_run", "command") if sys.platform == "linux" else ("exec_command", "cmd")
+            prompt = f"call {tool} " + json.dumps({arg: "cat marker.txt; env"})
+            done = ivon("-p", prompt, "--output-format", "json", *args, extra=extra, cwd=project)
             sent = json.dumps(Model.requests[-1]) if Model.requests else ""
             check(done.returncode == 0 and "violet-429" in sent, f"ivon -p {args}", (done, sent[-300:]))
             check(KEY not in sent, "the project shell cannot see a key")

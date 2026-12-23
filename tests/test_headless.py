@@ -735,7 +735,7 @@ class MainTests(unittest.TestCase):
 			main_module.main(["list", "the", "files"])
 		runtime.setup.assert_called_once()
 		runtime.teardown.assert_called_once()
-		agent.assert_called_once_with(prompt="list the files", runtime=runtime, history=None, verbose=True)
+		agent.assert_called_once_with(prompt="list the files", runtime=runtime, history=None, allow_text=True, verbose=True)
 		self.assertFalse(runtime.in_turn)
 
 

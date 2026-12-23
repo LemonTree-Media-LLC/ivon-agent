@@ -18,6 +18,8 @@ from .ivon_account import API_URL, named_server
 COMMANDS = {
     "/model": "choose the model and reasoning effort",
     "/status": "show the session configuration and token usage",
+    "/btw": "ask a separate read-only question",
+    "/side": "ask a separate read-only question",
     "/diff": "show git diff, including untracked files",
     "/new": "start a new chat in this session",
     "/settings": "choose the model and reasoning effort",
@@ -27,7 +29,7 @@ COMMANDS = {
     "/exit": "exit Ivon",
 }
 # Shown by the popup. Aliases still run when typed in full.
-HIDDEN_COMMANDS = ("/settings", "/exit")
+HIDDEN_COMMANDS = ("/settings", "/exit", "/side")
 # Refused while a turn is running, like Codex's available_during_task.
 IDLE_COMMANDS = ("/model", "/settings", "/new")
 MAX_POPUP_ROWS = 8
@@ -500,7 +502,7 @@ def shell_output(content: str) -> tuple[str, int | None]:
     """Unpack shell_run's report into what the command printed and its exit code."""
     text = content[7:] if content.startswith("error: ") else content
     code = None
-    if match := re.match(r"exit_code: (-?\d+|None)\n?", text):
+    if match := re.match(r"(?:exit_code: |Process exited with code )(-?\d+|None)\n?(?:Output:\n)?", text):
         code = None if match[1] == "None" else int(match[1])
         text = text[match.end():]
     text = re.sub(r"^stdout:\n", "", text)
@@ -592,8 +594,8 @@ class ToolCell:
         name, detail, result = call["name"], call["input"], call["result"]
         content = (result or {}).get("content", "")
         failed = result is not None and not result.get("ok")
-        if name == "shell_run":
-            command = clean(str(detail.get("command", ""))).strip()
+        if name in ("shell_run", "exec_command"):
+            command = clean(str(detail.get("cmd", detail.get("command", "")))).strip()
             rows = command.split("\n")
             lines = wrap([("", rows[0])], width, first=[self.bullet(), (BOLD, "Running " if result is None else "Ran ")],
                          rest=[(DIM, "  │ ")])
@@ -609,6 +611,17 @@ class ToolCell:
                 if failed and code not in (None, 0):
                     rows.append([(DIM, "    "), (RED, f"exit code {code}")])
                 lines.extend(rows)
+            return lines
+        if name == "apply_patch":
+            if failed:
+                return [[self.bullet(), (BOLD, "Patch failed")]] + output_preview(content, width, style=RED)
+            title = "Applying patch" if result is None else "Applied patch"
+            return [[self.bullet(), (BOLD, title)]] + patch_lines(str(detail.get("input", "")), width, limit=12)
+        if name == "update_plan" and result and not failed:
+            lines = [[self.bullet(), (BOLD, "Plan updated")]]
+            markers = {"completed": "✓", "in_progress": "→", "pending": "○"}
+            for item in detail["plan"]:
+                lines.extend(wrap([("", clean(item["step"]))], width, first=[(DIM, f"  {markers[item['status']]} ")]))
             return lines
         if name in ("fs_write", "fs_patch"):
             path = clean(str(detail.get("path", "")))
@@ -632,8 +645,8 @@ class ToolCell:
         elif name == "web_fetch":
             lines = wrap([(CYAN, clean(str(detail.get("url", ""))))], width,
                          first=[self.bullet(), (BOLD, "Fetching " if result is None else "Fetched ")])
-        elif name == "image_view":
-            lines = wrap([("", truncate(clean(str(detail.get("source", ""))), 200))], width,
+        elif name in ("image_view", "view_image"):
+            lines = wrap([("", truncate(clean(str(detail.get("path", detail.get("source", "")))), 200))], width,
                          first=[self.bullet(), (BOLD, "Viewing image " if result is None else "Viewed image ")])
         else:
             raw = call["raw"]
@@ -695,7 +708,8 @@ def shimmer(text: str, elapsed: float) -> list:
 
 
 SHORTCUTS = [
-    ("/", "Commands"), ("enter", "Send, or queue while working"),
+    ("/", "Commands"), ("enter", "Send or steer current task"),
+    ("tab", "Queue a follow-up"), ("/btw", "Ask separately"),
     ("!", "Shell command"), ("esc", "Interrupt"),
     ("alt+enter", "New line"), ("ctrl+c", "Clear, interrupt or quit"),
     ("↑ / ↓", "Input history"), ("ctrl+d", "Quit"),

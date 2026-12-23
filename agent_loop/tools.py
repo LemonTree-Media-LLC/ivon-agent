@@ -120,7 +120,8 @@ class Tool:
 class ToolRegistry:
 	"""Name -> Tool map. Produces the schema list for the model and dispatches its tool calls."""
 
-	def __init__(self, tools: list[Tool] | None = None, *, save_result=None):
+	def __init__(self, tools: list[Tool] | None = None, *, save_result=None, file_versions=None):
+		self.file_versions = file_versions
 		self.save_result = save_result
 		self.output_limit = MAX_OUTPUT_CHARS
 		self._tools: dict[str, Tool] = {}
@@ -173,12 +174,18 @@ class ToolRegistry:
 			return finish(False, f"arguments for {call.name!r} must be a JSON object, got {type(args).__name__}")
 
 		try:
+			track = self.file_versions and call.name in ("shell_run", "exec_command", "write_stdin")
+			before = self.file_versions() if track else None
 			result = tool.execute(**args)
 			if not isinstance(result, ToolResult):
 				result = ToolResult(True, _serialize(result))
 		except Exception as exc:  # noqa: BLE001 - surface any tool failure to the model
 			return finish(False, f"{call.name} raised {type(exc).__name__}: {exc}", {"exception": type(exc).__name__})
 
+		if before is not None and (after := self.file_versions()) is not None:
+			changed = [p for p in before.keys() | after.keys() if before.get(p) != after.get(p)]
+			if changed:
+				result.metadata["changed_files"] = sorted(changed)[:30]
 		return finish(result.ok, result.output, result.metadata)
 
 	def __contains__(self, name: str) -> bool:
@@ -509,7 +516,7 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 	done_tool = Tool(
 		name=DONE_TOOL,
 		description=(
-			"End the task and submit the final answer. This is the only way to finish, and it "
+			"End the task and submit the final answer. This tool "
 			"covers BOTH outcomes: if the task succeeded, `answer` is the complete reply for "
 			"the user; if it cannot be completed, call this anyway and use `answer` to say what "
 			"was tried and why it failed. `answer` must stand on its own - state the actual "
@@ -554,7 +561,9 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 		if digest not in saved_paths or runtime.stat(saved_paths[digest]) is None:
 			saved_paths[digest] = runtime.save_tool_result(text)
 		return "Saved to " + saved_paths[digest]
-	return ToolRegistry(tools, save_result=save_result if runtime and any(t.name in ("fs_search", "fs_read", "shell_run") for t in tools) else None)
+	can_save = any(t.name in ("fs_search", "fs_read", "shell_run", "exec_command") for t in tools)
+	return ToolRegistry(tools, file_versions=getattr(runtime, "file_versions", None) if builtins else None,
+	                    save_result=save_result if runtime and can_save else None)
 
 
 def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:

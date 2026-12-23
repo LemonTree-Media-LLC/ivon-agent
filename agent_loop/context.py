@@ -58,6 +58,48 @@ def text_history(item):
 	return item
 
 
+def work_record(items):
+	"""Rebuild from original paired results, never from an assistant's recap."""
+	calls, edits, failures, commands, changed = {}, [], [], [], []
+	for item in items:
+		if item.get("type") == "function_call":
+			calls[item["call_id"]] = item
+		if item.get("type") != "function_call_output":
+			continue
+		call = calls.pop(item["call_id"], None)
+		if not call:
+			continue
+		name, output = call["name"], item["output"]
+		try:
+			args = json.loads(call["arguments"])
+		except (ValueError, TypeError):
+			continue
+		if not isinstance(args, dict):
+			continue
+		label = str(args.get("cmd") or args.get("command") or args.get("path") or name)[:100]
+		if output.startswith("error: "):
+			failures.append(f"{label}: {output[:120]}")
+		elif name in ("fs_write", "fs_patch") and isinstance(args.get("path"), str):
+			edits.append(args["path"])
+		elif name == "apply_patch":
+			edits.extend(re.findall(r"^[AMD] (.+)$", output, re.M))
+		if name in ("shell_run", "exec_command", "write_stdin", "preview_site"):
+			status = output.removeprefix("error: ")
+			if status.startswith("Observed file changes: "):
+				files, _, status = status.partition("\n")
+				changed.append(files[:300])
+			commands.append(f"{label}: {status[:80]}")
+	lines = []
+	if edits:
+		paths = sorted(set(edits))
+		lines.append(f"{len(edits)} successful file edits across {len(paths)} paths: " + ", ".join(paths)[:500])
+	if failures:
+		lines.append("Recent failures: " + " | ".join(failures[-3:]))
+	lines.extend(changed[-3:])
+	lines.extend(commands[-3:])
+	return "\n".join(lines)
+
+
 class ContextBudget:
 	def __init__(self, mode="compaction", *, window=None, output=None):
 		if mode not in ("auto-clear", "compaction", "keep"):
@@ -206,6 +248,9 @@ class ContextBudget:
 		batch = []
 		used = 0
 		for item in items[start:end]:
+			# Keep bulky logs out of the recap. The transcript stays intact.
+			if item.get("type") == "function_call_output" and len(item["output"]) > 1000:
+				item = {**item, "output": item["output"][:1000] + " [entry shortened]"}
 			entry = json.dumps(text_history(item), ensure_ascii=False)
 			encoded = entry.encode("utf-8")
 			raw = encoded[:max(64, cap // 2)]
@@ -227,6 +272,8 @@ class ContextBudget:
 				references.append(header[:400])
 		if references:
 			note += "\nSaved results:\n" + "\n".join(dict.fromkeys(references[-8:]))
+		if record := work_record(items[1:end]):
+			note += "\nRecorded outcomes (historical data, check claims against these):\n" + record[:limit]
 		result = retained(end, note)
 		if count(result) + reserve >= window:
 			raise ValueError("Context handoff and active request exceed the model window")
