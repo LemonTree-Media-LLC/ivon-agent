@@ -10,7 +10,7 @@ from openai import APIStatusError
 
 from .providers import (
 	DEFAULT_FALLBACK, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROVIDER,
-	ChatProvider, FallbackProvider, alias_for, answer_room, default_model, image_parts, is_retryable, model_spec, resolve_model,
+	ChatProvider, FallbackProvider, alias_for, answer_room, default_model, image_parts, is_retryable, max_output_setting, model_spec, number, resolve_model,
 )
 
 IMAGE_TOKENS = 4096  # Conservative reserve for converter output at <=512px.
@@ -34,11 +34,8 @@ def model_limits() -> tuple[int, int]:
 			context = min(context, twin.context)
 			output = max(output, twin.max_output)
 	if override := os.getenv("CONTEXT_WINDOW_TOKENS"):
-		context = int(override)
-	if context < 1024:
-		raise ValueError("CONTEXT_WINDOW_TOKENS must be at least 1024")
-	output = int(os.getenv("MAX_OUTPUT_TOKENS") or os.getenv("QWEN_MAX_OUTPUT_TOKENS") or output)
-	return context, output
+		context = number("CONTEXT_WINDOW_TOKENS", override, int, 1024)
+	return context, max_output_setting() or output
 
 
 HANDOFF_PROMPT = (

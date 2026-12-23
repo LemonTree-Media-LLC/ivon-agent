@@ -52,7 +52,7 @@ from typing import Callable
 from dotenv import load_dotenv
 
 from agent_loop.loop import PERSONA, SYSTEM_PROMPT, agent_loop, stamp
-from agent_loop.providers import BACKENDS, TRACKER, ChatProvider, Message, default_model, make_provider
+from agent_loop.providers import BACKENDS, TRACKER, ChatProvider, Message, default_model, make_provider, server_url
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import DONE_TOOL, build_registry
 from agent_loop.context import ContextBudget
@@ -160,8 +160,7 @@ def preamble_provider(runtime: DockerRuntime | None = None):
 		client = None
 		if credential:
 			from agent_loop.credentials import sdk_client
-			backend = BACKENDS[name]
-			client = sdk_client(name, credential, base_url=os.getenv(backend.base_url_env, backend.base_url), timeout=PREAMBLE_TIMEOUT_S)
+			client = sdk_client(name, credential, base_url=server_url(name), timeout=PREAMBLE_TIMEOUT_S)
 		return ChatProvider(backend=name, client=client, timeout=PREAMBLE_TIMEOUT_S,
 		                    max_output_tokens=PREAMBLE_MAX_TOKENS, thinking=False)
 	return make_provider(timeout=PREAMBLE_TIMEOUT_S, credential=credential)

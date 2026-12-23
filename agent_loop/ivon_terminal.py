@@ -50,7 +50,9 @@ def place(provider, server) -> str:
 def destination(provider=None) -> str:
     """Where this process's model requests go, in words."""
     provider = provider or active_provider()
-    return place(provider, ivon_account.without_login(server_url(provider)))
+    where = place(provider, ivon_account.without_login(server_url(provider)))
+    account = ivon_account.active() if provider == "qwen" else ""
+    return f"{where} as {account}" if account else where
 
 
 def settings_now() -> dict:
@@ -58,21 +60,40 @@ def settings_now() -> dict:
     provider = active_provider()
     url = server_url(provider)
     server = ivon_account.without_login(url)
+    keyed = provider == "qwen" and os.environ.get("QWEN_API_KEY", "EMPTY") not in ("", "EMPTY") and not ivon_account.is_gateway(server)
     return {"provider": provider, "model": active_model(), "effort": STATE["effort"], "server": server,
-            **({"server_login": True} if server != url else {})}
+            **({"server_login": True} if server != url else {}), **({"server_key": True} if keyed else {})}
 
 
 def new_place(conversation) -> str | None:
     """A sentence for a conversation whose next message goes somewhere it has not run, else None."""
     ran_on, here = conversation.get("ran_on"), destination()
+    ran_on = ran_on if isinstance(ran_on, str) else None
     if not conversation.get("messages") or ran_on == here:
         return None
     origin = f"This conversation ran on {ran_on}." if ran_on else "Ivon did not record where this conversation ran."
     return f"{origin} It now goes to {here}."
 
 
+def check_saved(conversation) -> None:
+    """Refuse a session file that something else has written or damaged."""
+    if not isinstance(conversation, dict):
+        raise ValueError("the saved session is damaged: it holds no conversation")
+    messages, settings = conversation.get("messages", []), conversation.get("settings", {})
+    if not isinstance(messages, list) or not all(isinstance(message, dict) for message in messages):
+        raise ValueError("the saved session is damaged: its messages cannot be read")
+    if not isinstance(settings, dict):
+        raise ValueError("the saved session is damaged: its settings cannot be read")
+    for name in ("provider", "model", "effort", "server"):
+        value = settings.get(name)
+        if value is not None and (not isinstance(value, str) or (name == "provider" and value not in ADDRESSES)
+                                  or (name == "server" and not (settings.get("provider") and ivon_account.server_parts(value)))):
+            raise ValueError(f"the saved session is damaged: it names the {name} {value!r}")
+
+
 def open_session(conversation, args) -> None:
     """Choose a native session's provider, model and server. A conversation stays where it ran until a flag moves it."""
+    check_saved(conversation)
     settings, headless = dict(conversation.get("settings") or {}), args.prompt is not None
     if args.resume:
         provider = args.provider or settings.get("provider") or os.environ.get("PROVIDER") or "qwen"
@@ -102,15 +123,25 @@ def return_to(settings) -> None:
     """Name the server a session ran on again, whatever the environment or the saved settings name now."""
     provider, server = settings["provider"], settings["server"]
     variable, _ = ADDRESSES[provider]
+    if ivon_account.is_gateway(server):  # the account signs in there
+        os.environ.pop(ivon_account.key_of(variable), None)
     try:
-        named = ivon_account.named_address(variable)
+        if ivon_account.same_server(server_url(provider), server):
+            return
     except ValueError:
-        named = None
-    if named and ivon_account.without_login(named) == server:
-        return
+        pass  # an address that cannot be used is not the session's
     if settings.get("server_login"):
         raise ValueError(f"this session ran on {place(provider, server)} with a login in the address, which Ivon does not save; "
                          f"set {variable} to the whole address, or pass --provider to send it elsewhere")
+    key = ivon_account.key_of(variable)
+    if os.environ.get(key):
+        # The key was given for another address. Qwen's default one is Ivon's service, which takes no key from the environment.
+        own = provider == "qwen" and settings.get("server_key") and not os.environ.get(variable)
+        if provider != "qwen" or (settings.get("server_key") and not own):
+            raise ValueError(f"this session ran on {place(provider, server)}, and {key} was given for another address; "
+                             f"set {variable}={server} and its key together, or pass another --provider")
+        if not own:
+            os.environ.pop(key)
     os.environ[variable] = server
 
 
@@ -189,6 +220,7 @@ def apply_settings(settings, *, headless=False):
             ivon_account.connect(account)
         elif not os.environ.get("QWEN_BASE_URL"):
             os.environ["QWEN_BASE_URL"] = ivon_account.gateway()
+            os.environ.pop("QWEN_API_KEY", None)
     if headless and (reason := retirement(model, provider)):
         raise ValueError(reason)
     effort = settings.get("effort")
@@ -570,7 +602,12 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         if reason := display.refusal(provider, model):
             emit(display.error_cell(reason, columns()))
             return
-        settings, before = {"provider": provider, "model": model, "effort": effort}, destination()
+        try:
+            before, _ = destination(), server_url(provider)
+        except ValueError as error:
+            emit(display.error_cell(f"{error}.", columns()))
+            return
+        settings = {"provider": provider, "model": model, "effort": effort}
         apply_settings(settings)
         runtime.conversation["settings"] = settings_now()
         runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)

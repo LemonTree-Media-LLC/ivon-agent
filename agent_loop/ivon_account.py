@@ -9,6 +9,7 @@ the model server itself stays on the backend.
 
 import json
 import os
+import sys
 import time
 from urllib.parse import urlsplit, urlunsplit
 import webbrowser
@@ -72,6 +73,33 @@ def without_login(url: str) -> str:
     """The address without a user name, password, query or fragment, which may hold a secret."""
     parts = urlsplit(url)
     return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path.rstrip("/"), "", ""))
+
+
+def key_of(variable: str) -> str:
+    """The variable with the key for the server that a *_BASE_URL variable names."""
+    return variable.replace("_BASE_URL", "_API_KEY")
+
+
+def same_server(one: str, other: str) -> bool:
+    return bool(server_parts(one) and server_parts(other)) and without_login(one) == without_login(other)
+
+
+def own_keys(values: dict[str, str]) -> dict[str, str]:
+    """`values` of a settings file, less each key that belongs to an address the environment replaces with another one."""
+    replaced = {key_of(name) for name, url in values.items()
+                if name.endswith("_BASE_URL") and url and os.environ.get(name) and not same_server(url, os.environ[name])}
+    return {name: value for name, value in values.items() if name not in replaced}
+
+
+def flagged_server(url: str) -> dict[str, str]:
+    """What --qwen-base-url sets. A key that was given for another server stays behind."""
+    given = os.environ.get("QWEN_BASE_URL", "").strip()
+    if not given or not os.environ.get("QWEN_API_KEY") or same_server(given, url):
+        return {"QWEN_BASE_URL": url}
+    owner = without_login(given) if server_parts(given) else "another address"
+    print(f"ivon: QWEN_API_KEY was given for {owner}, so it is not sent to {url}; "
+          f"set QWEN_BASE_URL={url} and its key together if it needs one", file=sys.stderr, flush=True)
+    return {"QWEN_BASE_URL": url, "QWEN_API_KEY": ""}
 
 
 def check_server_flag(url: str | None, *providers) -> None:

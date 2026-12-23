@@ -73,11 +73,30 @@ DEFAULT_MAX_RETRIES = 3
 # either, so the environment is the only way in. voice/bridge.py uses it.
 
 
-def _env(name: str, default, cast=float):
+def number(name: str, text: str, cast=float, least=0):
 	try:
-		return cast(os.environ[name])
-	except (KeyError, ValueError):  # unset, or a typo in .env: the default still runs
+		value = cast(text)
+	except ValueError:
+		raise ValueError(f"{name} must be a number, not {text!r}") from None
+	if not least <= value < float("inf"):  # NaN fails this too
+		raise ValueError(f"{name} must be a finite number of at least {least}, not {text!r}")
+	return value
+
+
+def _env(name: str, default, cast=float):
+	text = os.getenv(name)
+	try:
+		cast(text)
+	except (TypeError, ValueError):  # unset, or a typo in .env: the default still runs
 		return default
+	return number(name, text, cast)
+
+
+def max_output_setting() -> int | None:
+	for name in ("MAX_OUTPUT_TOKENS", "QWEN_MAX_OUTPUT_TOKENS"):
+		if text := os.getenv(name):
+			return number(name, text, int, 1)
+	return None
 
 # Provider selection: PROVIDER=fireworks (default) | together | openai | qwen
 # Fireworks is the default because it is the only one of the two hosted platforms that
@@ -579,7 +598,21 @@ class Provider(Protocol):
 	) -> ModelTurn: ...
 
 
-class OpenAIProvider:
+class ProviderClient:
+	"""Every request of a provider goes through its `client`, so a stopped turn sends no more of them."""
+
+	@property
+	def client(self):
+		if wait := RETRY_WAIT.get():
+			wait.check()
+		return self._client
+
+	@client.setter
+	def client(self, client):
+		self._client = client
+
+
+class OpenAIProvider(ProviderClient):
 	covering = False  # set on the second of a fallback pair
 
 	def __init__(self, client: OpenAI | None = None, timeout: float = DEFAULT_TIMEOUT_S):
@@ -748,7 +781,7 @@ def _parses(arguments: str) -> bool:
 	return True
 
 
-class ChatProvider:
+class ChatProvider(ProviderClient):
 	"""Any OpenAI-compatible Chat Completions endpoint, hosted or self-hosted.
 
 	The rest of the loop speaks the Responses API shapes (Message / FunctionCallItem /
@@ -783,7 +816,7 @@ class ChatProvider:
 			# "EMPTY" is what vLLM wants and what a hosted platform will reject with a
 			# 401 - which is the right failure: a missing key should not look like a
 			# model error 200 requests into an eval.
-			api_key=api_key or os.getenv(b.api_key_env, "EMPTY"),
+			api_key=api_key or os.getenv(b.api_key_env) or "EMPTY",
 			timeout=timeout,
 			max_retries=0,
 		)
@@ -792,11 +825,10 @@ class ChatProvider:
 		self.thinking = thinking if thinking is not None else (
 			os.getenv("QWEN_THINKING", "1") == "1" if b.reasoning_style == "chat_template" else True)
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
-		self.temperature = temperature if temperature is not None else float(
-			os.getenv("QWEN_TEMPERATURE", DEFAULT_TEMPERATURE))
-		self.seed = seed if seed is not None else int(os.getenv("QWEN_SEED", DEFAULT_SEED))
-		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else (
-			int(env) if (env := os.getenv("MAX_OUTPUT_TOKENS") or os.getenv("QWEN_MAX_OUTPUT_TOKENS")) else None)
+		self.temperature = temperature if temperature is not None else number(
+			"QWEN_TEMPERATURE", os.getenv("QWEN_TEMPERATURE", DEFAULT_TEMPERATURE))
+		self.seed = seed if seed is not None else number("QWEN_SEED", os.getenv("QWEN_SEED", DEFAULT_SEED), int, float("-inf"))
+		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else max_output_setting()
 
 	# -- Responses-style input -> Chat Completions messages --------------------
 
@@ -1056,7 +1088,7 @@ def _claude_image(part: dict) -> dict:
 	return {"type": "image", "source": {"type": "url", "url": url}}
 
 
-class AnthropicProvider:
+class AnthropicProvider(ProviderClient):
 	"""Claude through the official SDK's Messages API, speaking the loop's Responses shapes.
 
 	The loop's history (Message / FunctionCallItem / FunctionCallOutputItem) becomes a
@@ -1285,15 +1317,15 @@ def refused_attempts(exc: Exception) -> int:
 ON_COVER: ContextVar[Callable[[str, str, str], None] | None] = ContextVar("ON_COVER", default=None)
 
 
-def announce_cover(first: str, second: str, exc: Exception) -> None:
-	if tell := ON_COVER.get():
-		status = getattr(exc, "status_code", None)
-		tell(first, second, f"HTTP {status}" if status else type(exc).__name__)
-
-
-def cover(first: Exception, generate: Callable[[], ModelTurn]) -> ModelTurn:
-	"""Ask the second provider, and count the request the first one failed on the turn or on the error."""
+def cover(first: Exception, names: tuple[str, str], line: str, generate: Callable[[], ModelTurn]) -> ModelTurn:
+	"""Say so, ask the second provider, and count the request the first one failed on the turn or on the error."""
 	try:
+		if wait := RETRY_WAIT.get():
+			wait.check()
+		print(f"[fallback] {line}", file=sys.stderr, flush=True)
+		if tell := ON_COVER.get():
+			status = getattr(first, "status_code", None)
+			tell(*names, f"HTTP {status}" if status else type(first).__name__)
 		turn = generate()
 	except Exception as exc:
 		exc.failed_attempts = 1 + min(1, failed_attempts(exc))
@@ -1341,10 +1373,9 @@ class FallbackProvider:
 			twin = self._twin(model)
 			if twin is None or not can_fail_over(exc):
 				raise
-			print(f"[fallback] {self.primary.backend.name} -> {self.secondary.backend.name} "
-			      f"({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}", file=sys.stderr, flush=True)
-			announce_cover(self.primary.backend.name, self.secondary.backend.name, exc)
-			return cover(exc, lambda: self.secondary.generate(messages, twin, tools, **kw))
+			names = self.primary.backend.name, self.secondary.backend.name
+			line = f"{names[0]} -> {names[1]} ({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}"
+			return cover(exc, names, line, lambda: self.secondary.generate(messages, twin, tools, **kw))
 
 
 # Who covers for whom when the primary will not serve. Fireworks and Together carry the
@@ -1418,7 +1449,7 @@ def _make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	if name == "anthropic":
 		if credential is not None:
 			from .credentials import anthropic_client
-			return AnthropicProvider(client=anthropic_client(credential, timeout=timeout))
+			return AnthropicProvider(client=anthropic_client(credential, base_url=server_url("anthropic"), timeout=timeout))
 		require_key("ANTHROPIC_API_KEY")
 		return AnthropicProvider(timeout=timeout)
 	if name == "openai":
@@ -1460,16 +1491,14 @@ class ModelFallbackProvider:
 		except Exception as exc:
 			if emitted or not can_fail_over(exc):
 				raise
-			print(f"[fallback] {self.primary_name}/{model} -> {self.secondary_name}/{self.model} "
-			      f"({type(exc).__name__})", file=sys.stderr, flush=True)
-			announce_cover(self.primary_name, self.secondary_name, exc)
 			# Off stays off. Qwen's "on" is not a level, so the second model keeps its own.
 			off = kw.get("thinking") is False or (kw.get("thinking") is None and (
 				getattr(self.primary, "thinking", None) is False or os.getenv("REASONING_EFFORT") == "none"))
 			kw["thinking"] = False if off else None
 			if not tools and kw.get("max_output_tokens"):  # a summary or an image batch, sized for the first model
 				kw["max_output_tokens"] = answer_room(kw["max_output_tokens"], self.model, self.secondary_name)
-			return cover(exc, lambda: self.secondary.generate(messages, self.model, tools, **kw))
+			line = f"{self.primary_name}/{model} -> {self.secondary_name}/{self.model} ({type(exc).__name__})"
+			return cover(exc, (self.primary_name, self.secondary_name), line, lambda: self.secondary.generate(messages, self.model, tools, **kw))
 
 
 def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
@@ -1505,7 +1534,7 @@ def close_provider(provider: Provider) -> None:
 		close_provider(provider.primary)
 		close_provider(provider.secondary)
 	elif isinstance(provider, (ChatProvider, OpenAIProvider, AnthropicProvider)):
-		provider.client.close()
+		provider._client.close()  # a stopped turn still closes it
 
 
 # The model each platform gets when the caller names none. Not the best model on the
@@ -1597,6 +1626,7 @@ def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: floa
 
 class Stopped(Exception):
 	"""The user ended the turn, so it sends no more requests."""
+	failed_attempts = 0  # nothing was sent
 
 
 class RetryWait:
