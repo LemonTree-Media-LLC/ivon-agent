@@ -2,14 +2,34 @@
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
+
+from agent_loop import embed, ivon_terminal
+from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.runtime import DockerRuntime
 from ivon.cli import choose_workspace, project_record, write_config
 from ivon.native import project_tools, session_lock
 
 
 class NativeIvonTests(unittest.TestCase):
+    def test_project_tool_menu_and_mcp_isolation(self):
+        args = SimpleNamespace(max_steps=1, nudge_steps=None)
+        turn = ModelTurn(None, [ToolCall("1", "done", '{"answer":"ok"}')], None, "completed")
+        coding = {"exec_command", "write_stdin", "apply_patch", "update_plan", "view_image"}
+        for model in ("kimi-k3", "deepseek-v4-pro"):
+            with patch.dict(os.environ, PROVIDER="fireworks", MODEL=model), patch("agent_loop.loop.generate", return_value=turn) as generate:
+                self.assertTrue(ivon_terminal.run(DockerRuntime(), "hello", args).ok)
+                names = {t["name"] for t in generate.call_args.kwargs["tools"]}
+                expected = coding if model == "kimi-k3" else coding - {"view_image"}
+                self.assertEqual(names, expected | {"done", "web_fetch", "web_search"})
+        for name in coding:
+            with self.assertRaises(embed.Refused):
+                embed.check_allowed([name])
+
     def test_concurrent_session_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
             lock = Path(temp) / "lock"
@@ -39,6 +59,32 @@ class NativeIvonTests(unittest.TestCase):
                 server = project_tools(project, scratch, cfg, [cfg])
                 try:
                     server.start()
+                    def call(name, **kwargs):
+                        return server.call_tool(name, kwargs)["structuredContent"]
+
+                    add = "*** Begin Patch\n*** Add File: a.txt\n+Hello\n*** End Patch"
+                    self.assertIn("A a.txt", call("apply_patch", input=add)["output"])
+                    self.assertFalse(call("apply_patch", input=add.replace("a.txt", "../outside"))["ok"])
+                    bad = "*** Begin Patch\n*** Update File: a.txt\n@@\n-oops\n+World\n*** End Patch"
+                    self.assertFalse(call("apply_patch", input=bad)["ok"])
+                    self.assertTrue(call("apply_patch", input=bad.replace("oops", "Hello"))["ok"])
+                    self.assertIn("World", call("exec_command", cmd="cat a.txt")["output"])
+                    self.assertFalse(call("exec_command", cmd="echo denied > ../outside")["ok"])
+                    self.assertEqual(outside.read_text(), "keep")
+                    running = call("exec_command", cmd="read value; echo got:$value", tty=True, yield_time_ms=250)
+                    session = running["metadata"]["session_id"]
+                    result = call("write_stdin", session_id=session, chars="hi\n", yield_time_ms=5000)
+                    self.assertIn("got:hi", result["output"])
+                    self.assertEqual(result["metadata"]["exit_code"], 0)
+                    self.assertFalse(call("write_stdin", session_id=session)["ok"])
+
+                    Image.new("RGB", (16, 16), "blue").save(project / "shot.png")
+                    image = call("view_image", path="shot.png")
+                    self.assertEqual(image["metadata"]["attachments"][-1]["type"], "input_image")
+                    plan = [{"step": "inspect", "status": "in_progress"}]
+                    self.assertTrue(call("update_plan", plan=plan)["ok"])
+                    self.assertFalse(call("update_plan", plan=plan * 2)["ok"])
+
                     result = server.call_tool("fs_write", {"path": "proof.txt", "content": "safe"})
                     self.assertTrue(result["structuredContent"]["ok"])
                     self.assertEqual((project / "proof.txt").read_text(), "safe")
