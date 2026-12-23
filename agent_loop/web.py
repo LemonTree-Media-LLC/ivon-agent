@@ -362,24 +362,22 @@ class WebClient:
 		raise ValueError(f"{url} redirected more than {MAX_REDIRECTS} times")
 
 	def extract(self, page: str, prompt: str) -> str:
-		"""Ask the small model `prompt` about `page`. Thinking off, no tools."""
+		"""Ask the session's own model `prompt` about `page`. Thinking off, no tools."""
 		# Imported here, not at the top: providers imports tools, and tools imports this.
-		from .providers import QWEN_MODEL, TRACKER, ChatProvider
+		from .providers import DEFAULT_PROVIDER, TRACKER, answer_room, close_provider, default_model, make_provider, with_retries
 
-		if self._extractor is None:
-			client = None
-			if self.credential:
-				from .credentials import sdk_client
-				from .providers import BACKENDS
-				client = sdk_client("qwen", self.credential, base_url=os.getenv("QWEN_BASE_URL", BACKENDS["qwen"].base_url))
-			self._extractor = ChatProvider("qwen", client=client, thinking=False, max_output_tokens=MAX_ANSWER_TOKENS)
-		turn = self._extractor.generate(
-			[
-				{"role": "system", "content": EXTRACT_SYSTEM},
-				{"role": "user", "content": f"Question: {prompt}\n\nPage:\n{page[:MAX_PAGE_CHARS]}"},
-			],
-			os.getenv("QWEN_MODEL", QWEN_MODEL),
-			None,
-		)
+		model = default_model()
+		limit = answer_room(MAX_ANSWER_TOKENS, model, os.getenv("PROVIDER", DEFAULT_PROVIDER).lower())
+		messages = [
+			{"role": "system", "content": EXTRACT_SYSTEM},
+			{"role": "user", "content": f"Question: {prompt}\n\nPage:\n{page[:MAX_PAGE_CHARS]}"},
+		]
+		extractor = self._extractor or make_provider(credential=self.credential)
+		try:
+			turn = with_retries(lambda: extractor.generate(messages, model, None, thinking=False, max_output_tokens=limit),
+			                    on_failure=TRACKER.record_failure)
+		finally:
+			if extractor is not self._extractor:
+				close_provider(extractor)
 		TRACKER.record(turn)
 		return (turn.text or "").strip() or "the extraction model returned nothing; fetch without `prompt` to read the page"
