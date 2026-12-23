@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Callable, Literal, Protocol, TypedDict
 
 from openai import (
@@ -449,6 +450,7 @@ class CostTracker:
 	# Requests that failed, whether retried, served by a fallback or given up on. A provider may
 	# still bill what they did, and reports no usage for it.
 	failed_attempts: int = 0
+	refused_attempts: int = 0  # the part of failed_attempts that no provider worked on
 	on_record: Callable[[], None] | None = None  # sees the totals right after each call or failure
 	_lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
@@ -460,12 +462,14 @@ class CostTracker:
 			if turn.usage is not None:
 				self.total = self.total + turn.usage
 				self.failed_attempts += turn.usage.fallback_calls
+			self.refused_attempts += getattr(turn, "refused_attempts", 0)
 			if self.on_record is not None:
 				self.on_record()
 
-	def record_failure(self, attempts: int) -> None:
+	def record_failure(self, attempts: int, refused: int = 0) -> None:
 		with self._lock:
 			self.failed_attempts += attempts
+			self.refused_attempts += refused
 			if self.on_record is not None:
 				self.on_record()
 
@@ -548,6 +552,7 @@ class ModelTurn:
 	tool_calls: list[ToolCall] | None
 	usage: Usage | None
 	stop_reason: str | None
+	refused_attempts: int = 0  # requests turned away before a fallback gave this turn
 
 
 OnText = Callable[[str], None]
@@ -1247,15 +1252,31 @@ def failed_attempts(exc: Exception) -> int:
 	return getattr(exc, "failed_attempts", 1)
 
 
-def cover(generate: Callable[[], ModelTurn]) -> ModelTurn:
+# Statuses with which a provider turns a request away unprocessed; docs/PROVIDERS.md has the sources.
+# 408 and every 5xx stay out: the model may have started, and no provider says that is free.
+REFUSED_STATUSES = frozenset((400, 401, 402, 403, 404, 405, 412, 413, 422, 429))
+
+
+def turned_away(exc: Exception) -> bool:
+	return getattr(getattr(exc, "response", None), "status_code", None) in REFUSED_STATUSES
+
+
+def refused_attempts(exc: Exception) -> int:
+	"""How many of `failed_attempts(exc)` a provider turned away."""
+	return getattr(exc, "refused_attempts", int(turned_away(exc)))
+
+
+def cover(first: Exception, generate: Callable[[], ModelTurn]) -> ModelTurn:
 	"""Ask the second provider, and count the request the first one failed on the turn or on the error."""
 	try:
 		turn = generate()
 	except Exception as exc:
 		exc.failed_attempts = 1 + min(1, failed_attempts(exc))
+		exc.refused_attempts = turned_away(first) + turned_away(exc)
 		raise
 	turn.usage = turn.usage or Usage()  # a turn without usage must still count
 	turn.usage.fallback_calls += 1
+	turn.refused_attempts = int(turned_away(first))
 	return turn
 
 
@@ -1297,7 +1318,7 @@ class FallbackProvider:
 				raise
 			print(f"[fallback] {self.primary.backend.name} -> {self.secondary.backend.name} "
 			      f"({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}", file=sys.stderr, flush=True)
-			return cover(lambda: self.secondary.generate(messages, twin, tools, **kw))
+			return cover(exc, lambda: self.secondary.generate(messages, twin, tools, **kw))
 
 
 # Who covers for whom when the primary will not serve. Fireworks and Together carry the
@@ -1421,7 +1442,7 @@ class ModelFallbackProvider:
 			kw["thinking"] = False if off else None
 			if not tools and kw.get("max_output_tokens"):  # a summary or an image batch, sized for the first model
 				kw["max_output_tokens"] = answer_room(kw["max_output_tokens"], self.model, self.secondary_name)
-			return cover(lambda: self.secondary.generate(messages, self.model, tools, **kw))
+			return cover(exc, lambda: self.secondary.generate(messages, self.model, tools, **kw))
 
 
 def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
@@ -1515,27 +1536,62 @@ def is_retryable(exc: Exception) -> bool:
 	return isinstance(exc, APIStatusError) and exc.status_code >= 500
 
 
+RATE_LIMIT_DELAY = 5.0  # then 15 and 45: the default retries outlast a limit counted by the minute
+MAX_RETRY_AFTER = 120.0  # a longer wait is a spent quota or a daily limit, not a busy minute
+
+
+def retry_after(headers) -> float | None:
+	"""The seconds a provider asks us to wait, or None when it does not say."""
+	for name, unit in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+		value = headers.get(name)
+		try:
+			wait = float(value) * unit
+		except (TypeError, ValueError):
+			try:
+				wait = parsedate_to_datetime(value).timestamp() - time.time()
+			except (TypeError, ValueError):
+				continue
+		if 0 <= wait < float("inf"):
+			return wait
+	return None
+
+
+def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: float) -> float | None:
+	"""Seconds to wait before the next attempt, or None when waiting will not help."""
+	response = getattr(exc, "response", None)
+	headers = getattr(response, "headers", {})
+	delay, asked = min(max_delay, base_delay * 2 ** attempt), retry_after(headers)
+	if headers.get("x-should-retry") == "false" or (asked or 0) > MAX_RETRY_AFTER:
+		return None
+	if asked is not None:
+		return max(delay, asked)
+	return RATE_LIMIT_DELAY * 3 ** min(attempt, 2) if getattr(response, "status_code", None) == 429 else delay
+
+
 def with_retries(
 	fn: Callable[[], ModelTurn],
 	max_retries: int = DEFAULT_MAX_RETRIES,
 	base_delay: float = 1.0,
 	max_delay: float = 30.0,
-	on_failure: Callable[[int], None] | None = None,
+	on_failure: Callable[[int, int], None] | None = None,
 ) -> ModelTurn:
-	"""Call fn, retrying transient failures with exponential backoff + jitter. `on_failure` hears of
-	every failure as it happens, with the number of provider requests behind it."""
+	"""Call fn, retrying transient failures with exponential backoff + jitter, or after the wait the provider
+	asks for. `on_failure` hears of every failure as it happens: the provider requests behind it, and how many
+	of those were turned away."""
 	max_retries = _env("AGENT_MAX_RETRIES", max_retries, int)
 	for attempt in range(max_retries + 1):
 		try:
 			return fn()
 		except Exception as exc:
 			if on_failure is not None and (attempts := failed_attempts(exc)):
-				on_failure(attempts)
-			if not is_retryable(exc) or attempt == max_retries:
+				on_failure(attempts, refused_attempts(exc))
+			delay = retry_delay(exc, attempt, base_delay, max_delay)
+			if not is_retryable(exc) or attempt == max_retries or delay is None:
 				exc.args = tuple(without_keys(arg) if isinstance(arg, str) else arg for arg in exc.args)
 				raise
-			delay = min(max_delay, base_delay * (2 ** attempt)) + random.uniform(0, 1)
-			time.sleep(delay)
+			if delay >= RATE_LIMIT_DELAY:
+				print(f"[retry] {type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
+			time.sleep(delay + random.uniform(0, 1))
 	raise AssertionError("unreachable")
 
 
