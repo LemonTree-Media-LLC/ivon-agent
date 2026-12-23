@@ -208,6 +208,18 @@ class RequestTests(unittest.TestCase):
              self.assertRaisesRegex(ValueError, "together no longer serves deepseek-v4-pro; use "):
             providers.make_provider()
 
+    def test_no_offered_model_is_given_more_input_than_its_provider_accepts(self):
+        # From each provider's model page, 2026-12-23. Fireworks publishes no limit for Qwen 3.8 Max.
+        published = {("openai", "gpt-5.4-nano"): 272_000, ("openai", "gpt-6-luna"): 922_000, ("anthropic", "claude-haiku-5-5"): 1_000_000,
+                     ("together", "deepseek-v4.1-flash"): 1_000_000, ("together", "glm-5.3"): 1_048_575, ("together", "glm-5.3-flash"): 1_048_575,
+                     ("together", "kimi-k3"): 1_048_576, ("fireworks", "glm-5.3"): 1_048_576, ("fireworks", "glm-5.3-flash"): 1_048_576,
+                     ("fireworks", "kimi-k3"): 1_048_576, ("fireworks", "nemotron-lightning-3.5"): 262_144, ("qwen", "qwen4"): 32_768}
+        offered = {(provider, model) for provider, models in display.SUPPORTED.items() for model in models}
+        self.assertEqual(offered - set(published), {("fireworks", "qwen-3.8-max")})
+        for (provider, model), limit in published.items():
+            with self.subTest(provider=provider, model=model), patch.dict(os.environ, {"PROVIDER": provider, "MODEL": model, "FALLBACK": "none"}):
+                self.assertEqual(context.model_limits()[0], limit)
+
     def test_a_long_prompt_is_priced_at_the_long_rate(self):
         for provider, model, short, long, limit in (("anthropic", "claude-haiku-5-5", (0.10, 0.01, 0.50), (0.50, 0.05, 2.50), 100_000),
                                                     ("openai", "gpt-6-luna", (0.10, 0.01, 0.50), (0.20, 0.02, 0.75), 272_000)):

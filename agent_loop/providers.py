@@ -213,7 +213,7 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, ("none", "low", "high", "xhigh", "max"), 1_000_000, vision=True, image_batch=8),
 		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.26, 0.234, 3.96, ("low", "medium", "high", "max"), 1_048_575, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
-		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  _M, 32_768, vision=True, image_batch=8,
+		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  1_048_575, 32_768, vision=True, image_batch=8,
 		                         image_formats=_RASTER_IMAGES, rejected_image_formats=("heif", "heic", "avif", "pdf")),
 		"kimi-k3":          Model("moonshotai/Kimi-K3",                 3.00, 0.30, 15.00, _ALWAYS_ON, _M, 32_768, vision=True, image_batch=8,
 		                         image_formats=_RASTER_IMAGES, rejected_image_formats=("heif", "heic", "avif", "pdf")),
@@ -239,12 +239,13 @@ CATALOG: dict[str, dict[str, Model]] = {
 	# (Claude's pricing page, 2026-12-23). Effort low..max, medium when unset; thinking is
 	# adaptive and can be turned off at high or below.
 	"anthropic": {
-		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), _M, 32_768,
+		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), 1_000_000, 32_768,
 		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES, cache_write=1.25, long_prompt=(100_000, 5, 5)),
 	},
 	"openai": {
 		# OpenAI shuts gpt-5.4-nano down on 2027-04-01 and names gpt-6-luna as its replacement.
-		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, ("none", "low", "medium", "high", "xhigh"), 400_000, max_images=1500, vision=True, image_batch=8,
+		# Of its 400,000-token window, input may take 272,000.
+		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, ("none", "low", "medium", "high", "xhigh"), 272_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 		"gpt-5-nano":   Model("gpt-5-nano",   0.05, 0.005, 0.40, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
