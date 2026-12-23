@@ -58,6 +58,12 @@ invalid requests and partially streamed responses stay failures. It never re-exe
 Each fallback is reported on stderr and counted in `usage.fallback_calls` in MCP runner results.
 Without an explicit model fallback, the original same-model platform failover policy remains in effect.
 
+### Static site previews
+
+Ask Ivon to preview a site folder with an `index.html` and relative, local scripts. It checks the page and scripts before sharing a loopback link. Each refresh replaces the snapshot (up to 512 web assets and 10 MiB). The preview stops on request, at terminal exit or after 30 minutes. Print mode leaves the link available until it expires. Remote hosts can set `IVON_PREVIEW_ORIGIN=https://{port}.example.com` to use an existing HTTPS port forwarder that preserves the path and response headers.
+
+For browser checks, install `.[preview]` from the checkout and run `playwright install chromium` in the same environment. Ask Ivon to check before and after an edit or click a control. It returns screenshots and browser errors for inspection.
+
 The repository's original agent-loop launchers, evaluations and MCP-only embedding API are documented under `docs/`.
 
 The terminal adapts selected [OpenAI Codex](https://github.com/openai/codex) widgets to Ivon. The upstream license, notices and list of adaptations are in `agent_loop/licenses/codex/`.
