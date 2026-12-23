@@ -3,17 +3,26 @@
 
 Run with python -m unittest tests.test_ivon_models. Nothing here reaches a network.
 """
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
 import os
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from openai import APIStatusError
 
-from agent_loop import context, ivon_account, ivon_terminal, providers
+from agent_loop import context, embed, ivon_account, ivon_terminal, providers
 from agent_loop import ivon_display as display
 from agent_loop.loop import AgentRun, attach_images
 from agent_loop.providers import CATALOG, ChatProvider, FallbackProvider, ModelFallbackProvider, ModelTurn, _httpx as httpx
+from ivon.cli import config_dir, main, write_config
 from tests import test_ivon_display as terminal_tests
+from tests.test_headless import ROOT, Stub
 from tests.test_providers import FailingClient, FakeClient, status_error
 
 Runtime = terminal_tests.Runtime
@@ -44,7 +53,7 @@ class OfferTests(unittest.TestCase):
     def test_models_their_platform_dropped_are_not_offered(self):
         for provider, model in (("together", "deepseek-v4-pro"), ("openai", "gpt-5"), ("fireworks", "qwen-3.7-plus")):
             self.assertNotIn(model, display.SUPPORTED[provider])
-            self.assertIn("Choose one of", display.refusal(provider, model, {**KEYS, "OPENAI_API_KEY": "k"}))
+            self.assertRegex(display.refusal(provider, model, {**KEYS, "OPENAI_API_KEY": "k"}), f"{provider} no longer serves {model}; use .+[.]$")
 
     def test_a_refusal_is_one_sentence_that_names_the_fix(self):
         missing = display.refusal("together", "kimi-k3", {})
@@ -142,8 +151,80 @@ class RequestTests(unittest.TestCase):
         second = FakeClient()
         pair = FallbackProvider(ChatProvider("fireworks", client=FailingClient(status_error(503))), ChatProvider("together", client=second))
         with self.assertRaises(APIStatusError) as raised:
-            pair.generate("hi", CATALOG["fireworks"]["deepseek-v4-pro"].id, None)
+            pair.generate("hi", CATALOG["fireworks"]["qwen-3.8-max"].id, None)
         self.assertEqual((raised.exception.status_code, second.seen), (503, {}))
+
+    def test_images_reach_a_model_whose_twin_is_retired(self):
+        model, image = CATALOG["fireworks"]["qwen-3.8-max"].id, {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}
+        client, messages = FakeClient(), []
+        pair = FallbackProvider(ChatProvider("fireworks", client=client), ChatProvider("together", client=FakeClient()))
+        with patch.dict(os.environ, {"PROVIDER": "fireworks", "MODEL": "qwen-3.8-max"}):
+            attach_images(messages, [image], "look", provider=pair)
+        self.assertEqual(messages[0]["content"], [image])
+        pair.generate(messages, model, None)
+        self.assertEqual(client.seen["model"], model)
+
+    def fall_over(self, provider, model, primary=None, tools=None, env=(), **kw):
+        """The request a second model gets after the first is unavailable."""
+        with patch.dict(os.environ, dict(env)):
+            client = FakeClient()
+            secondary = ChatProvider(provider, client=client)
+            wrapped = ModelFallbackProvider(primary or ChatProvider("qwen", client=FailingClient(status_error(503))), secondary,
+                                            "qwen", provider, CATALOG[provider][model].id)
+            with redirect_stderr(io.StringIO()):
+                wrapped.generate("hi", "qwen4", tools, **kw)
+        return client.seen
+
+    def test_the_second_model_reasons_as_much_as_the_run_asked_for(self):
+        for model, off, on in (("kimi-k3", "low", "high"), ("deepseek-v4.1-flash", "none", "high")):
+            for thinking, level in ((False, off), (True, on), (None, on)):
+                self.assertEqual(self.fall_over("together", model, thinking=thinking)["reasoning_effort"], level, (model, thinking))
+            self.assertEqual(self.fall_over("together", model, env={"QWEN_THINKING": "0"})["reasoning_effort"], off)
+            self.assertEqual(self.fall_over("together", model, env={"REASONING_EFFORT": "max"})["reasoning_effort"], "max")
+        seen = self.fall_over("qwen", "qwen4", ChatProvider("together", client=FailingClient(status_error(503))), env={"REASONING_EFFORT": "none"})
+        self.assertFalse(seen["extra_body"]["chat_template_kwargs"]["enable_thinking"])
+
+    def test_a_second_model_that_always_reasons_has_room_for_a_short_answer(self):
+        tool = {"name": "done", "description": "", "parameters": {}}
+        self.assertGreaterEqual(self.fall_over("together", "kimi-k3", thinking=False, max_output_tokens=1024)["max_tokens"], 8192)
+        self.assertEqual(self.fall_over("together", "deepseek-v4.1-flash", thinking=False, max_output_tokens=1024)["max_tokens"], 1024)
+        self.assertEqual(self.fall_over("together", "kimi-k3", tools=[tool], thinking=False, max_output_tokens=1024)["max_tokens"], 1024)
+
+    def test_a_retired_model_is_never_sent_and_names_its_replacement(self):
+        for provider, models in CATALOG.items():
+            for alias, spec in models.items():
+                if spec.retired:
+                    sentence = providers.retirement(spec.id, provider)
+                    self.assertRegex(sentence, f"^{provider} no longer serves {alias}; use [^ ]+( from [a-z]+)?$")
+                    name, _, other = sentence.rpartition("; use ")[2].partition(" from ")
+                    self.assertFalse(CATALOG[other or provider][name].retired, sentence)
+                else:
+                    self.assertIsNone(providers.retirement(spec.id, provider))
+        for provider, name in (("fireworks", "deepseek-v4-flash"), ("fireworks", CATALOG["fireworks"]["deepseek-v4-flash"].id), ("openai", "gpt-5-nano")):
+            with patch.dict(os.environ, {**KEYS, "OPENAI_API_KEY": "k", "PROVIDER": provider, "MODEL": name}), \
+                 self.assertRaisesRegex(ValueError, f"{provider} no longer serves .+; use "):
+                providers.make_provider()
+        with patch.dict(os.environ, {**KEYS, "PROVIDER": "qwen", "MODEL": "qwen4", "FALLBACK_PROVIDER": "together", "FALLBACK_MODEL": "deepseek-v4-pro"}), \
+             self.assertRaisesRegex(ValueError, "together no longer serves deepseek-v4-pro; use "):
+            providers.make_provider()
+
+    def test_a_long_prompt_is_priced_at_the_long_rate(self):
+        for provider, model, short, long, limit in (("anthropic", "claude-haiku-5-5", (0.10, 0.01, 0.50), (0.50, 0.05, 2.50), 100_000),
+                                                    ("openai", "gpt-6-luna", (0.10, 0.01, 0.50), (0.20, 0.02, 0.75), 272_000)):
+            for prompt, (fresh, cached, out) in ((limit, short), (limit + 1, long)):
+                expected = ((prompt - 50_000 - 1000) * fresh + 50_000 * cached + 1000 * fresh * 1.25 + 2000 * out) / 1e6
+                self.assertAlmostEqual(providers.compute_cost(model, prompt, 50_000, 2000, provider, cache_write_tokens=1000), expected, 12)
+        self.assertAlmostEqual(providers.compute_cost("moonshotai/Kimi-K3", 900_000, 0, 0, "together", cache_write_tokens=1000), 2.7)
+
+    def test_each_wire_prices_its_cache_writes_and_long_prompts(self):
+        details = SimpleNamespace(cached_tokens=100_000, cache_write_tokens=200_000)
+        response = SimpleNamespace(output=[], output_text="ok", status="completed", usage=SimpleNamespace(
+            input_tokens=300_000, input_tokens_details=details, output_tokens=1000, output_tokens_details=None))
+        turn = providers.OpenAIProvider._to_turn(response, "gpt-6-luna")
+        self.assertAlmostEqual(turn.usage.cost_usd, (100_000 * 0.02 + 200_000 * 0.25 + 1000 * 0.75) / 1e6, 12)
+        turn = providers.AnthropicProvider(client=Mock())._to_turn("ok", [], {
+            "input_tokens": 1000, "cache_read_input_tokens": 60_000, "cache_creation_input_tokens": 50_000, "output_tokens": 1000}, "end_turn", "claude-haiku-5-5")
+        self.assertAlmostEqual(turn.usage.cost_usd, (1000 * 0.50 + 60_000 * 0.05 + 50_000 * 0.625 + 1000 * 2.50) / 1e6, 12)
 
     def test_a_provider_error_never_repeats_a_key(self):
         key = "sk-secret-value-123"
@@ -184,6 +265,7 @@ class RunnerAccountTests(unittest.TestCase):
 
     def client(self):
         os.environ.pop("QWEN_API_KEY", None)
+        os.environ["MODEL"] = "qwen4"
         return providers.make_provider("qwen").client
 
     def test_the_saved_account_serves_the_runner_without_entering_the_environment(self):
@@ -196,6 +278,139 @@ class RunnerAccountTests(unittest.TestCase):
             self.assertNotIn("ivon_token", str(dict(os.environ)))
             os.environ["QWEN_BASE_URL"] = "http://box:9000/v1"  # a named server never sees the token
             self.assertNotEqual(self.client().api_key, "ivon_token")
+
+    def ivon(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def save_settings(self, **values):
+        write_config(config_dir() / "settings.json", json.dumps(values))
+
+    def test_a_saved_server_beats_the_sign_in_in_every_mode(self):
+        os.environ.update(PROVIDER="qwen", MODEL="qwen4")
+        self.save_settings(QWEN_BASE_URL="http://box.example:9000/v1")
+        env_file = self.base / "keys.env"
+        env_file.write_text("QWEN_BASE_URL=http://filed.example/v1\nTOGETHER_API_KEY=unused\n")
+        ivon_account.save("ivon_token", "a@b.c")
+        for extra, server in (({}, "http://box.example:9000/v1"), ({"QWEN_BASE_URL": ""}, "http://box.example:9000/v1"),
+                              ({"IVON_ENV_FILE": str(env_file)}, "http://filed.example/v1")):
+            for argv in (["runner", "-p", "q"], ["-p", "q", "--mcp-config", '{"mcpServers": {}}'], ["-p", "q"]):
+                seen = []
+
+                def look(*_, **__):
+                    client = providers.make_provider("qwen").client
+                    seen.append((str(client.base_url), client.api_key))
+                    return {"ok": True, "messages": []} if len(argv) != 2 else 0
+                with patch.dict(os.environ, extra), patch.object(ivon_account, "RUNNER", False), patch("ivon.cli.choose_workspace", return_value=True), \
+                     patch("ivon.native.run", look), patch.object(embed, "run_headless", look):
+                    self.assertEqual(self.ivon(*argv)[0], 0)
+                self.assertEqual(seen, [(server + "/", "EMPTY")], argv)
+
+    def test_the_prompt_reaches_the_saved_server_and_not_ivon(self):
+        with Stub() as private, Stub() as gateway:
+            self.save_settings(QWEN_BASE_URL=private.url)
+            env = {**os.environ, "PYTHONPATH": str(ROOT), "PROVIDER": "qwen", "AGENT_MAX_RETRIES": "0", "IVON_API_URL": gateway.url.removesuffix("/v1")}
+            ivon_account.save("ivon_token", "a@b.c", env)
+            for server, saved in ((private, True), (gateway, False)):
+                if not saved:
+                    (config_dir() / "settings.json").unlink()
+                port = server.httpd.server_port
+                hits = []
+                handler = server.httpd.RequestHandlerClass
+                with patch.object(handler, "do_POST", lambda request, real=handler.do_POST: (
+                        hits.append((request.server.server_port, request.headers["Authorization"])), real(request))[1]):
+                    done = subprocess.run([sys.executable, "-m", "ivon", "runner", "-p", "hello"], env=env, cwd=tempfile.gettempdir(),
+                                          capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertTrue(hits)
+                self.assertEqual(set(hits), {(port, "Bearer EMPTY" if saved else "Bearer ivon_token")})
+
+    def test_the_runner_refuses_at_once_without_a_sign_in_or_a_server(self):
+        os.environ.update(PROVIDER="qwen", MODEL="", TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        sentence = "ivon: not signed in; run ivon login\n"
+        second = ("--provider", "together", "--fallback-provider", "qwen", "--fallback-model", "qwen4")
+        with patch.object(ivon_account, "RUNNER", False), patch("ivon.cli.choose_workspace", return_value=True), \
+             patch("ivon.native.run", side_effect=AssertionError("started")), patch.object(embed, "run_headless", side_effect=AssertionError("started")):
+            self.assertEqual(self.ivon("-p", "q"), (1, "", sentence))
+            self.assertEqual(self.ivon("-p", "q", *second), (1, "", sentence))
+            self.assertEqual(self.ivon("runner", "-p", "q"), (2, "", sentence))
+            self.assertEqual(self.ivon("runner", "-p", "q", *second), (2, "", sentence))
+            self.save_settings(QWEN_BASE_URL=3)
+            self.assertEqual(self.ivon("runner", "-p", "q"), (2, "", "ivon: invalid Ivon settings\n"))
+        with patch.object(ivon_account, "RUNNER", False), patch.object(embed, "run_headless", side_effect=lambda *_, **__: {"ok": True, "messages": []}):
+            (config_dir() / "settings.json").unlink()
+            os.environ.pop("FALLBACK_PROVIDER"), os.environ.pop("FALLBACK_MODEL")
+            self.assertEqual(self.ivon("runner", "-p", "q", "--provider", "together")[0], 0)
+            with patch.dict(os.environ, {"QWEN_BASE_URL": ivon_account.gateway(), "QWEN_API_KEY": "ivon_given"}):
+                self.assertEqual(self.ivon("runner", "-p", "q")[0], 0)
+                self.assertEqual(providers.make_provider("qwen").client.api_key, "ivon_given")
+
+    def test_a_sign_out_during_a_run_does_not_send_the_prompt_elsewhere(self):
+        with patch.object(ivon_account, "RUNNER", True), self.assertRaisesRegex(ValueError, "^not signed in; run ivon login$"):
+            self.client()
+        os.environ["FALLBACK_PROVIDER"] = " Qwen"  # as make_provider reads it
+        with patch.object(ivon_account, "RUNNER", False), patch.object(embed, "run_headless", side_effect=AssertionError("started")):
+            self.assertEqual(self.ivon("runner", "-p", "q", "--provider", "together")[0], 2)
+
+    def test_qwen4_covers_for_another_model_as_the_signed_in_account(self):
+        ivon_account.save("ivon_token", "a@b.c")
+        os.environ.update(PROVIDER="together", TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        seen = []
+
+        def look(*_, **__):
+            client = providers.make_provider().secondary.client
+            seen.append((str(client.base_url), client.api_key))
+            return 0
+        with patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", look):
+            self.assertEqual(self.ivon("-p", "q", "--model", "kimi-k3", "--fallback-provider", "qwen", "--fallback-model", "qwen4")[0], 0)
+        self.assertEqual(seen, [(ivon_account.gateway() + "/", "ivon_token")])
+
+    def test_a_token_a_server_quotes_is_never_printed(self):
+        token = "ivon_" + "s3cretvalue" * 3
+        ivon_account.save(token, "a@b.c")
+        os.environ.update(PROVIDER="qwen", MODEL="qwen4", AGENT_MAX_RETRIES="0")
+
+        def refuse(*_, **__):
+            raise APIStatusError(f"Invalid key {token}", response=httpx.Response(401, request=httpx.Request("POST", "https://x.example")), body={"message": token})
+        client = Mock(post=refuse)
+        client.chat.completions.with_raw_response.create = refuse
+        long = [{"role": role, "content": f"{n} " + "word " * 3000} for n in range(12) for role in ("user", "assistant")]
+        with patch.object(ivon_account, "RUNNER", True), patch.object(providers, "OpenAI", return_value=client):
+            for history in ([], long):  # the second fails while counting tokens, before any generation
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    result = embed.run_headless("hi", history=history, on_event=lambda event: print(json.dumps(event)))
+                self.assertIn("Invalid key [sign-in token]", result["error"])
+                self.assertNotIn(token, out.getvalue() + err.getvalue() + str(result))
+
+    def test_a_saved_retired_model_is_explained_and_not_sent(self):
+        os.environ.update(KEYS)
+        sentence = "fireworks no longer serves deepseek-v4-flash; use "
+        self.save_settings(PROVIDER="fireworks", MODEL="deepseek-v4-flash")
+        for name in ("PROVIDER", "MODEL"):
+            os.environ.pop(name)
+        with patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", lambda folder, args: ivon_terminal.apply_settings({}, headless=True)):
+            code, out, err = self.ivon("-p", "q")
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith("ivon: " + sentence) and err.count("\n") == 1, err)
+        os.environ.update(PROVIDER="fireworks", MODEL="deepseek-v4-flash")
+        ivon_terminal.apply_settings({})
+        self.assertIn(sentence, ivon_terminal.STATE["notice"])
+        os.environ.update(PROVIDER="fireworks", MODEL="deepseek-v4-flash", FIREWORKS_BASE_URL="http://127.0.0.1:9/v1", TOGETHER_BASE_URL="http://127.0.0.1:9/v1")
+        with patch.object(ivon_account, "RUNNER", False):
+            code, out, err = self.ivon("runner", "-p", "q")
+        self.assertEqual((code, json.loads(out)["failed_attempts"]), (1, 0))
+        self.assertTrue(json.loads(out)["error"].startswith("ValueError: " + sentence), out)
+
+    def test_ivons_own_service_no_longer_serves_the_older_qwen(self):
+        ivon_account.save("ivon_token", "a@b.c")
+        with self.assertRaisesRegex(ValueError, "Ivon no longer serves qwen3.5-9b; use qwen4"):
+            ivon_terminal.apply_settings({"provider": "qwen", "model": "qwen3.5-9b"}, headless=True)
+        os.environ["QWEN_BASE_URL"] = "http://box.example:9000/v1"  # a user's own server may serve any model
+        ivon_terminal.apply_settings({"provider": "qwen", "model": "qwen3.5-9b"}, headless=True)
+        self.assertEqual(os.environ["MODEL"], "qwen3.5-9b")
 
 
 if __name__ == "__main__":
