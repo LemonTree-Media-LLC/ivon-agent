@@ -1,6 +1,8 @@
 # AI_OWNED
 import os
 from pathlib import Path
+import socket
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -24,6 +26,22 @@ class NativeIvonTests(unittest.TestCase):
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home/".config")}):
                 write_config(project_record(home), "trusted\n")
                 self.assertTrue(choose_workspace(home, ask=False))
+
+    @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
+    def test_a_shell_command_has_no_network(self):
+        with tempfile.TemporaryDirectory(dir=os.environ["IVON_TEST_NATIVE_ROOT"]) as temp, socket.create_server(("127.0.0.1", 0)) as listener:
+            project, scratch, private = (Path(temp) / name for name in ("project", "scratch", "private"))
+            for directory in (project, scratch, private):
+                directory.mkdir()
+            (project / "call.py").write_text(f"import socket\ntry:\n    socket.create_connection(('127.0.0.1', {listener.getsockname()[1]}), 5)\n"
+                                             "    print('connected')\nexcept OSError:\n    print('refused')\n")
+            server = project_tools(project, scratch, private, [private])
+            try:
+                server.start()
+                result = server.call_tool("shell_run", {"command": f'"{os.path.realpath(sys.executable)}" -I call.py'})["structuredContent"]
+                self.assertIn("refused", result["output"], result)
+            finally:
+                server.close()
 
     @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
     def test_packaged_sandbox_project_access(self):
