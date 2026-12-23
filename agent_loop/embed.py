@@ -242,10 +242,9 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 		overrides["MODEL"] = default_qwen if provider == "qwen" and default_qwen else DEFAULT_MODELS[provider]
 	elif provider == "qwen" and default_qwen and not (os.getenv("MODEL") or os.getenv("QWEN_MODEL")):
 		overrides["MODEL"] = default_qwen
-	if args.qwen_base_url:
-		from urllib.parse import urlsplit
-		url = urlsplit(args.qwen_base_url)
-		if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
+	if args.qwen_base_url is not None:
+		url = ivon_account.server_parts(args.qwen_base_url)
+		if url is None or url.username or url.password or url.query or url.fragment:
 			print("ivon runner: --qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment", file=sys.stderr)
 			return 2
 		overrides["QWEN_BASE_URL"] = args.qwen_base_url
@@ -270,8 +269,11 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 	os.environ.update(overrides)
 	try:
 		asked = provider.lower(), os.getenv("FALLBACK_PROVIDER", "").strip().lower()
-		if "qwen" in asked and ivon_account.runner_needs_account() and not ivon_account.load():
-			print("ivon: not signed in; run ivon login", file=sys.stderr)
+		try:
+			if "qwen" in asked and ivon_account.runner_needs_account() and not ivon_account.load():
+				raise Refused("not signed in; run ivon login")
+		except ValueError as refusal:
+			print(f"ivon: {refusal}", file=sys.stderr)
 			return 2
 		return _cli(args)
 	finally:
