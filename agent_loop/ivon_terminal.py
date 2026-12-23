@@ -19,7 +19,7 @@ from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
 from .loop import SYSTEM_PROMPT, agent_loop
 from . import ivon_account
-from .providers import ADDRESSES, DEFAULT_PROVIDER, RETRY_WAIT, TRACKER, RetryWait, default_model, retirement, server_url
+from .providers import ADDRESSES, DEFAULT_PROVIDER, ON_COVER, RETRY_WAIT, TRACKER, RetryWait, default_model, retirement, server_url
 from .runtime import DockerRuntime
 from .tools import BUILTIN_TOOLS
 
@@ -47,9 +47,9 @@ def place(provider, server) -> str:
     return f"{name} at {server}"
 
 
-def destination() -> str:
+def destination(provider=None) -> str:
     """Where this process's model requests go, in words."""
-    provider = active_provider()
+    provider = provider or active_provider()
     return place(provider, ivon_account.without_login(server_url(provider)))
 
 
@@ -714,6 +714,14 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         loop = asyncio.get_running_loop()
         wait = RetryWait(lambda: runtime.stop_requested)
         RETRY_WAIT.set(wait)
+        covered = set()
+
+        def on_cover(first, second, reason):
+            text = f"{first} could not take a request ({reason}). Ivon sent it to {destination(second)}."
+            if text not in covered:  # a provider that is down is asked again at every step
+                covered.add(text)
+                emit(display.warning_cell(text, columns()))
+        ON_COVER.set(lambda *said: loop.call_soon_threadsafe(on_cover, *said))
         try:
             # The loop also logs provider output to stderr. The TUI renders structured events.
             with redirect_stderr(Quiet()):

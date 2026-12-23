@@ -79,14 +79,20 @@ class ResumeTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
-        self.own, self.other, self.cloud, self.together = (self.enterContext(Stub()) for _ in range(4))
-        self.hits, real = [], Model.do_POST
+        self.own, self.other, self.cloud, self.together, self.fireworks = (self.enterContext(Stub()) for _ in range(5))
+        self.hits, self.down, real = [], set(), Model.do_POST
 
         def record(request):
             names = {server.httpd.server_port: name for name, server in self.servers.items()}
             self.hits.append((names[request.server.server_port], request.headers["Authorization"]))
-            real(request)
-        self.servers = {"own": self.own, "other": self.other, "cloud": self.cloud, "together": self.together}
+            if names[request.server.server_port] in self.down:
+                request.rfile.read(int(request.headers["Content-Length"]))
+                request.send_response(503)
+                request.send_header("Content-Length", "0")
+                request.end_headers()
+            else:
+                real(request)
+        self.servers = {"own": self.own, "other": self.other, "cloud": self.cloud, "together": self.together, "fireworks": self.fireworks}
         self.enterContext(patch.object(Model, "do_POST", record))
         env = {key: value for key, value in os.environ.items()
                if not key.endswith(("_API_KEY", "_BASE_URL")) and not key.startswith(("PROVIDER", "MODEL", "FALLBACK", "IVON_"))}
@@ -100,6 +106,7 @@ class ResumeTests(unittest.TestCase):
         self.enterContext(patch("ivon.native.project_tools", return_value=tools))
         ivon_account.save("ivon_token", "a@b.c")
         self.key = {"TOGETHER_API_KEY": "together-key", "TOGETHER_BASE_URL": self.together.url}
+        self.pair = {**self.key, "FIREWORKS_API_KEY": "fireworks-key", "FIREWORKS_BASE_URL": self.fireworks.url, "FALLBACK": "together"}
 
     def ivon(self, *argv, **env):
         """Run the command. Returns its exit status, stderr and the requests it made."""
@@ -187,6 +194,41 @@ class ResumeTests(unittest.TestCase):
         code, _, err, hits = self.terminal(session)
         self.assertEqual((code, hits), (1, []))
         self.assertIn("TOGETHER_API_KEY is not set", err)
+
+    def test_a_covered_turn_says_so_and_the_session_stays_with_the_provider_the_user_chose(self):
+        self.down.add("fireworks")
+        both = [("fireworks", "Bearer fireworks-key"), ("together", "Bearer together-key")]
+        flags = ("--provider", "fireworks", "--model", "kimi-k3")
+        for command in (("-p", "q"), ("-p", "q", "--output-format", "json"), ("runner", "-p", "q")):
+            with self.subTest(command):
+                code, err, hits = self.ivon(*command, *flags, **self.pair)
+                self.assertEqual((code, hits), (0, both), err)
+                self.assertRegex(err, r"(?m)^\[fallback\] fireworks -> together \(.*503")
+        session = re.search(r"ivon --resume (\S+)", self.ivon("-p", SECRET, *flags, **self.pair)[1])[1]
+        said = f"fireworks could not take a request (HTTP 503). Ivon sent it to together at {self.together.url}."
+        code, screen, _, hits = self.terminal(session, env=self.pair, steps=[
+            "more\r", lambda text: said in text and text.count("Nothing to do.") > 1])
+        self.assertEqual((code, hits, screen.count(said)), (0, both, 1))
+        saved = json.loads(self.saved(session).read_text())
+        self.assertEqual((saved["settings"]["provider"], saved["settings"]["server"], saved["ran_on"]),
+                         ("fireworks", self.fireworks.url, f"fireworks at {self.fireworks.url}"))
+        self.down.clear()
+        code, err, hits = self.ivon("-p", "more", "--resume", session, **self.pair)
+        self.assertEqual((code, hits), (0, both[:1]), err)
+        self.assertNotIn("It now goes to", err)
+        code, err, hits = self.ivon("-p", "more", "--resume", session, **self.key)  # no key for the chosen one
+        self.assertEqual((code, hits), (1, []))
+        self.assertIn("FIREWORKS_API_KEY is not set", err)
+
+    def test_a_second_model_is_announced_in_the_terminal_once_a_turn(self):
+        self.down.add("own")
+        session, _ = self.start("--provider", "together", "--model", "kimi-k3", **self.key)
+        env = {**self.key, "FALLBACK_PROVIDER": "together", "FALLBACK_MODEL": "kimi-k3"}
+        said = f"qwen could not take a request (HTTP 503). Ivon sent it to together at {self.together.url}."
+        _, screen, _, hits = self.terminal(session, "--provider", "qwen", "--qwen-base-url", self.own.url, env=env, steps=[
+            "more\r", lambda text: text.count(said) == 1 and text.count("Nothing to do.") > 1,
+            "again\r", lambda text: text.count(said) == 2 and text.count("Nothing to do.") > 2])
+        self.assertEqual({name for name, _ in hits}, {"own", "together"})
 
     def test_a_session_on_ivons_service_stays_there(self):
         session, server = self.start()

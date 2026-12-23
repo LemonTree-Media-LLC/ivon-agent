@@ -1281,6 +1281,16 @@ def refused_attempts(exc: Exception) -> int:
 	return getattr(exc, "refused_attempts", int(turned_away(exc)))
 
 
+# How a caller that hides stderr hears of a cover: called with the first provider, the second, and why.
+ON_COVER: ContextVar[Callable[[str, str, str], None] | None] = ContextVar("ON_COVER", default=None)
+
+
+def announce_cover(first: str, second: str, exc: Exception) -> None:
+	if tell := ON_COVER.get():
+		status = getattr(exc, "status_code", None)
+		tell(first, second, f"HTTP {status}" if status else type(exc).__name__)
+
+
 def cover(first: Exception, generate: Callable[[], ModelTurn]) -> ModelTurn:
 	"""Ask the second provider, and count the request the first one failed on the turn or on the error."""
 	try:
@@ -1333,6 +1343,7 @@ class FallbackProvider:
 				raise
 			print(f"[fallback] {self.primary.backend.name} -> {self.secondary.backend.name} "
 			      f"({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}", file=sys.stderr, flush=True)
+			announce_cover(self.primary.backend.name, self.secondary.backend.name, exc)
 			return cover(exc, lambda: self.secondary.generate(messages, twin, tools, **kw))
 
 
@@ -1451,6 +1462,7 @@ class ModelFallbackProvider:
 				raise
 			print(f"[fallback] {self.primary_name}/{model} -> {self.secondary_name}/{self.model} "
 			      f"({type(exc).__name__})", file=sys.stderr, flush=True)
+			announce_cover(self.primary_name, self.secondary_name, exc)
 			# Off stays off. Qwen's "on" is not a level, so the second model keeps its own.
 			off = kw.get("thinking") is False or (kw.get("thinking") is None and (
 				getattr(self.primary, "thinking", None) is False or os.getenv("REASONING_EFFORT") == "none"))
