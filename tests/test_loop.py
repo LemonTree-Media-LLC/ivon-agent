@@ -234,15 +234,32 @@ class RereadTests(unittest.TestCase):
 
 
 class PollTests(unittest.TestCase):
+    def poll(self, *turns, chatty=False):
+        """Run turns of tool calls, where write_stdin polls a command that runs on. Returns the run and its tool calls."""
+        calls = []
+
+        def tool(name):
+            def execute():
+                calls.append(name)
+                text = f"line {len(calls)}" if chatty else ""
+                return ToolResult(True, f"Process running with session ID 5\nOutput:\n{text}", {"session_id": 5}) if name == "write_stdin" else "same"
+            return Tool(name, "", {}, execute)
+        replies = [ModelTurn(None, [ToolCall(f"{i}{name}", name, "{}") for name in turn], None, "completed") for i, turn in enumerate(turns)]
+        replies.append(ModelTurn(None, [ToolCall("end", "done", '{"answer":"ok"}')], None, "completed"))
+        with patch.object(loop, "generate", side_effect=replies), redirect_stderr(io.StringIO()):
+            run = loop.agent_loop("build", None, builtins=False, extra_tools=[tool("write_stdin"), tool("look")], verbose=False)
+        return run.stop_reason, len(calls)
+
     def test_waiting_for_a_silent_command_does_not_withdraw_the_tools(self):
-        polls = iter([ToolResult(True, "Process running with session ID 5", {"session_id": 5})] * 8 + [ToolResult(True, "built", {"exit_code": 0})])
-        poll = Tool("write_stdin", "", {}, lambda: next(polls))
-        turns = [ModelTurn(None, [ToolCall(str(i), "write_stdin", "{}")], None, "completed") for i in range(9)]
-        turns.append(ModelTurn(None, [ToolCall("end", "done", '{"answer":"ok"}')], None, "completed"))
-        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
-            run = loop.agent_loop("build", None, builtins=False, extra_tools=[poll], verbose=False)
-        self.assertEqual((run.stop_reason, run.steps), ("done", 10))
-        self.assertIn("write_stdin", [t["name"] for t in generate.call_args.kwargs["tools"]])
+        self.assertEqual(self.poll(*[["write_stdin"]] * 20), ("done", 20))
+
+    def test_a_command_that_stays_silent_is_not_polled_for_ever(self):
+        allowed = 1 + loop.MAX_SILENT_POLLS + loop.MAX_REPEATED_TURNS
+        self.assertEqual(self.poll(*[["write_stdin"]] * (allowed + 1)), ("tools_withdrawn", allowed))
+        self.assertEqual(self.poll(*[["write_stdin"]] * 60, chatty=True), ("done", 60))
+
+    def test_a_poll_does_not_excuse_other_repeated_calls(self):
+        self.assertEqual(self.poll(*[["look", "write_stdin"]] * (2 + loop.MAX_REPEATED_TURNS)), ("tools_withdrawn", 2 * (1 + loop.MAX_REPEATED_TURNS)))
 
 
 class SteeringTests(unittest.TestCase):

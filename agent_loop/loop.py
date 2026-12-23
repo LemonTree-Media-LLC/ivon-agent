@@ -333,6 +333,7 @@ class AgentRun:
 
 MAX_STALLED_TURNS = 2
 MAX_REPEATED_TURNS = 3
+MAX_SILENT_POLLS = 20  # how often in a row a running command may say nothing new and still count as progress
 MAX_REREADS = 5  # how often one result may count as new again after a summary removed it
 MAX_RECOVERY_TURNS = 2
 REPETITION_NUDGE = (
@@ -490,6 +491,7 @@ def agent_loop(
 
 
 	stalled = 0
+	polls = {}  # each running command: its latest output, and how often in a row that came again
 	seen_results = {}  # each call and result: where its latest output is, and how often it came
 	reads = ReadHistory(registry.save_result if runtime is not None else None)
 	repeated = 0
@@ -596,7 +598,7 @@ def agent_loop(
 			))
 
 		answer = turn.text if direct else None
-		new_result = False
+		new_result, waiting = False, 0
 		attachments = []
 		registry.output_limit = min(max_tool_output, 4 * MAX_OUTPUT_CHARS // max(1, len(turn.tool_calls or [])))
 		for call in turn.tool_calls or []:
@@ -628,8 +630,12 @@ def agent_loop(
 				      "content": result.to_model_output()[:EVENT_CONTENT_CHARS],
 				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
 			# The model must read again what a summary took out of its sight. A few times, that is progress.
-			# A command that still runs may stay silent for long. Polling it repeats nothing.
-			new_result |= not times or result.metadata.get("session_id") is not None or (last < summarized and times <= MAX_REREADS)
+			new_result |= not times or (last < summarized and times <= MAX_REREADS)
+			# A command that still runs may stay silent for a while. It excuses no other call of the turn.
+			if (session := result.metadata.get("session_id")) is not None:
+				before, silent = polls.get(session, (None, 0))
+				polls[session] = result.output, silent + 1 if result.output == before else 0
+				waiting += polls[session][1] <= MAX_SILENT_POLLS
 			seen_results[fingerprint] = len(messages), times + 1
 			trace(f"[LOG] {result.output[:300]}")
 			messages.append(FunctionCallOutputItem(
@@ -675,7 +681,7 @@ def agent_loop(
 				return finish_run("tools_withdrawn", step, TOOLS_WITHDRAWN)
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
-			repeated = 0 if new_result else repeated + 1
+			repeated = 0 if new_result or waiting == len(turn.tool_calls) else repeated + 1
 			if repeated >= MAX_REPEATED_TURNS:
 				log(f"[LOG] repeated tool results for {repeated} turns; restricting recovery to done")
 				messages.append(Message(role='user', content=REPETITION_NUDGE))
