@@ -105,7 +105,7 @@ class ReleaseTests(unittest.TestCase):
         code, ran = self.release(served=[lambda _: None])
         verify = next(args for args in ran if "tests.verify_package" in args)
         self.assertIn("--sandbox", verify)
-        self.assertEqual((code, [verify[i + 1] for i, arg in enumerate(verify) if arg == "--python"]), (0, list(release.PYTHONS)))
+        self.assertEqual((code, [verify[i + 1] for i, arg in enumerate(verify) if arg == "--python"]), (0, [*release.PYTHONS, *release.SYSTEM_PYTHONS]))
 
     def test_an_upload_cannot_skip_a_python(self):
         code, ran = self.release("--upload", "--python", "3.12")

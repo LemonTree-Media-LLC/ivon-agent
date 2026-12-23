@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "ivon-agent"
 TWINE = "twine==7.0.0"
 PYTHONS = ("3.10", "3.11", "3.12", "3.13", "3.14")
+# The system's own, where present: Debian's look into a package folder that all its versions share.
+SYSTEM_PYTHONS = tuple(path for version in PYTHONS if os.access(path := f"/usr/bin/python{version}", os.X_OK))
 CONTENTS = re.compile(r"(ivon|agent_loop)/|(README\.md|LICENSE|NOTICE|pyproject\.toml|\.gitignore|PKG-INFO)$|ivon_agent-[^/]+\.dist-info/")
 GENERATED = re.compile(r"PKG-INFO$|ivon_agent-[^/]+\.dist-info/")
 LEGAL = ("LICENSE", "NOTICE", *(f"agent_loop/licenses/codex/{name}" for name in ("LICENSE", "NOTICE", "CHANGES.md")))
@@ -115,7 +117,7 @@ def upload_blocker() -> str | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--upload", action="store_true", help="publish to PyPI after every check has passed")
-    parser.add_argument("--python", action="append", help=f"Python to test on; repeatable (default: {' '.join(PYTHONS)})")
+    parser.add_argument("--python", action="append", help=f"Python to test on; repeatable (default: {' '.join(PYTHONS + SYSTEM_PYTHONS)})")
     args = parser.parse_args()
     if args.upload and args.python:
         parser.error("--upload checks every supported Python; leave out --python")
@@ -145,7 +147,7 @@ def main() -> int:
             print(f"An earlier upload stopped half way; PyPI still lacks {', '.join(path.name for path in missing)}")
         names = [str(path) for path in artifacts]
         run("uvx", "--quiet", TWINE, "check", "--strict", *names, env=clean)
-        pythons = [part for version_name in args.python or PYTHONS for part in ("--python", version_name)]
+        pythons = [part for version_name in args.python or PYTHONS + SYSTEM_PYTHONS for part in ("--python", version_name)]
         run(sys.executable, "-m", "tests.verify_package", *names, *pythons, "--sandbox", env=clean)
         if not args.upload:
             print(f"{PROJECT} {version} is ready; nothing was uploaded")

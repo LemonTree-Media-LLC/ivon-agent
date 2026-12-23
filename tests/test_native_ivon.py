@@ -3,12 +3,14 @@ import os
 import platform
 from pathlib import Path
 import socket
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import PIL
 from PIL import Image
 
 from agent_loop import embed, ivon_terminal
@@ -67,6 +69,16 @@ class NativeIvonTests(unittest.TestCase):
             with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(home/".config")}):
                 write_config(project_record(home), "trusted\n")
                 self.assertTrue(choose_workspace(home, ask=False))
+
+    def test_the_worker_loads_only_the_packages_of_this_installation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            command = project_tools(Path(folder), Path(folder), Path(folder), ()).command
+        command = command[command.index("--") + 1:]
+        start = command.index("-c") + 1
+        command[start] = ("import sys; print([p for p in sys.path if p.endswith('-packages')])\n"  # such as Debian's
+                          + command[start].replace("serve(sys.argv[1])", "import PIL; print(PIL.__file__)"))
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout.splitlines()), (0, ["[]", PIL.__file__]), done.stderr)
 
     @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
     def test_a_shell_command_has_no_network(self):
