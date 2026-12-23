@@ -627,7 +627,8 @@ def agent_loop(
 				      "content": result.to_model_output()[:EVENT_CONTENT_CHARS],
 				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
 			# The model must read again what a summary took out of its sight. A few times, that is progress.
-			new_result |= not times or (last < summarized and times <= MAX_REREADS)
+			# A command that still runs may stay silent for long. Polling it repeats nothing.
+			new_result |= not times or result.metadata.get("session_id") is not None or (last < summarized and times <= MAX_REREADS)
 			seen_results[fingerprint] = len(messages), times + 1
 			trace(f"[LOG] {result.output[:300]}")
 			messages.append(FunctionCallOutputItem(

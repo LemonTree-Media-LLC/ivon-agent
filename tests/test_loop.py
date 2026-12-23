@@ -233,6 +233,18 @@ class RereadTests(unittest.TestCase):
         self.assertEqual(len(reads), 6 * (1 + loop.MAX_REREADS) + loop.MAX_REPEATED_TURNS)
 
 
+class PollTests(unittest.TestCase):
+    def test_waiting_for_a_silent_command_does_not_withdraw_the_tools(self):
+        polls = iter([ToolResult(True, "Process running with session ID 5", {"session_id": 5})] * 8 + [ToolResult(True, "built", {"exit_code": 0})])
+        poll = Tool("write_stdin", "", {}, lambda: next(polls))
+        turns = [ModelTurn(None, [ToolCall(str(i), "write_stdin", "{}")], None, "completed") for i in range(9)]
+        turns.append(ModelTurn(None, [ToolCall("end", "done", '{"answer":"ok"}')], None, "completed"))
+        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
+            run = loop.agent_loop("build", None, builtins=False, extra_tools=[poll], verbose=False)
+        self.assertEqual((run.stop_reason, run.steps), ("done", 10))
+        self.assertIn("write_stdin", [t["name"] for t in generate.call_args.kwargs["tools"]])
+
+
 class SteeringTests(unittest.TestCase):
     def test_corrections_during_compaction_reach_the_same_step_once(self):
         control = loop.TurnControl()
