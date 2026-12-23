@@ -25,6 +25,7 @@ import re
 import sys
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from typing import Callable, Literal, Protocol, TypedDict
@@ -1568,6 +1569,33 @@ def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: floa
 	return RATE_LIMIT_DELAY * 3 ** min(attempt, 2) if getattr(response, "status_code", None) == 429 else delay
 
 
+class Stopped(Exception):
+	"""The user ended the turn, so it sends no more requests."""
+
+
+class RetryWait:
+	"""A turn's waits between attempts, for a caller that shows them and lets the user end them."""
+
+	def __init__(self, stopped: Callable[[], bool]):
+		self.stopped, self.until, self.rate_limited = stopped, None, False
+
+	def check(self) -> None:
+		if self.stopped():
+			raise Stopped("the turn was stopped")
+
+	def sleep(self, seconds: float, rate_limited: bool) -> None:
+		self.rate_limited, self.until = rate_limited, time.monotonic() + seconds
+		try:
+			while (left := self.until - time.monotonic()) > 0:
+				self.check()
+				time.sleep(min(left, 0.05))
+		finally:
+			self.until = None
+
+
+RETRY_WAIT: ContextVar[RetryWait | None] = ContextVar("RETRY_WAIT", default=None)
+
+
 def with_retries(
 	fn: Callable[[], ModelTurn],
 	max_retries: int = DEFAULT_MAX_RETRIES,
@@ -1579,7 +1607,10 @@ def with_retries(
 	asks for. `on_failure` hears of every failure as it happens: the provider requests behind it, and how many
 	of those were turned away."""
 	max_retries = _env("AGENT_MAX_RETRIES", max_retries, int)
+	wait = RETRY_WAIT.get()
 	for attempt in range(max_retries + 1):
+		if wait:
+			wait.check()
 		try:
 			return fn()
 		except Exception as exc:
@@ -1591,7 +1622,11 @@ def with_retries(
 				raise
 			if delay >= RATE_LIMIT_DELAY:
 				print(f"[retry] {type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
-			time.sleep(delay + random.uniform(0, 1))
+			delay += random.uniform(0, 1)
+			if wait:
+				wait.sleep(delay, getattr(exc, "status_code", None) == 429)
+			else:
+				time.sleep(delay)
 	raise AssertionError("unreachable")
 
 

@@ -34,7 +34,7 @@ from PIL import Image
 
 from agent_loop import embed
 from agent_loop.providers import (
-	CATALOG, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, ToolCall, Usage, compute_cost, _httpx as httpx,
+	CATALOG, RETRY_WAIT, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, RetryWait, Stopped, ToolCall, Usage, compute_cost, with_retries, _httpx as httpx,
 )
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
@@ -288,6 +288,15 @@ class UsageEventTests(unittest.TestCase):
 		     patch("agent_loop.providers.time.sleep") as sleep, patch("agent_loop.providers.random.uniform", return_value=0):
 			got, _ = self.run_with(self.wire("together", *replies))
 		return got[-1]["ok"], [call.args[0] for call in sleep.call_args_list]
+
+	def test_a_stopped_turn_sends_no_more_requests(self):
+		stopped, ask = [], Mock(side_effect=lambda: stopped.append(True) or self.turn())
+		token = RETRY_WAIT.set(RetryWait(lambda: bool(stopped)))
+		self.addCleanup(RETRY_WAIT.reset, token)
+		with_retries(ask)
+		with self.assertRaises(Stopped):
+			with_retries(ask)
+		self.assertEqual(ask.call_count, 1)
 
 	def test_a_rate_limit_is_waited_out(self):
 		ok, waited = self.waits(429, 429, 429, "ok")

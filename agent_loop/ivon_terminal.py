@@ -9,6 +9,7 @@ import argparse
 import asyncio
 from contextlib import redirect_stderr
 import json
+import math
 import os
 import re
 import sys
@@ -18,7 +19,7 @@ from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
 from .loop import SYSTEM_PROMPT, agent_loop
 from . import ivon_account
-from .providers import DEFAULT_PROVIDER, TRACKER, default_model, retirement
+from .providers import BACKENDS, DEFAULT_PROVIDER, RETRY_WAIT, TRACKER, RetryWait, default_model, retirement
 from .runtime import DockerRuntime
 from .tools import BUILTIN_TOOLS
 
@@ -41,10 +42,20 @@ def active_model() -> str:
         return os.getenv("MODEL", "")
 
 
+def destination() -> str:
+    """Where this process's model requests go: the provider, and its server when that has an address."""
+    provider = active_provider()
+    backend = BACKENDS.get(provider)
+    url = os.getenv(backend.base_url_env, backend.base_url) if backend else os.getenv(f"{provider.upper()}_BASE_URL", "")
+    parts = ivon_account.server_parts(url)
+    return f"{provider} ({parts.scheme}://{parts.netloc.rpartition('@')[2]})" if parts else provider
+
+
 def run(runtime, prompt, args, emit=None):
     history = runtime.conversation.get("messages", [])
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
     runtime.in_turn = True
+    runtime.conversation["ran_on"] = destination()
     try:
         native_tools = getattr(runtime, "project_tools", None)
         return agent_loop(prompt, runtime, history=history,
@@ -267,6 +278,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     started = 0.0
     queue = []
     user_interrupted = False
+    leaving = False
+    wait = None  # the turn's waits between attempts
     shortcuts = False
     selected = 0
     hidden_popup = False
@@ -389,7 +402,11 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     def status_text():
         elapsed = time.monotonic() - started
-        line = [(DIM, "• ")] + display.shimmer(busy_label, elapsed) + [
+        label = busy_label
+        if wait and (until := wait.until) and not runtime.stop_requested:
+            left = elapsed_compact(max(1, math.ceil(until - time.monotonic())))
+            label = f"{'Rate limited, retrying' if wait.rate_limited else 'Retrying'} in {left}"
+        line = [(DIM, "• ")] + display.shimmer(label, elapsed) + [
             (DIM, f" ({elapsed_compact(int(elapsed))} • "), ("", "esc"), (DIM, " to interrupt)")]
         lines = [[], line]
         if queue:
@@ -547,16 +564,16 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     async def side_task(label, work, finish):
         nonlocal busy, busy_label, started
-        busy, busy_label, started = True, label, time.monotonic()
-        animate()
+        during_turn = busy  # /diff may run beside a turn, which then stays in charge
+        if not during_turn:
+            busy, busy_label, started = True, label, time.monotonic()
+            animate()
         try:
             finish(*await asyncio.to_thread(work))
         except Exception as error:  # noqa: BLE001
             emit(display.error_cell(f"{type(error).__name__}: {error}", columns()))
-        finally:
-            busy, busy_label = False, "Working"
-            next_turn()
-            app.invalidate()
+        if not during_turn:
+            settle()
 
     def show_diff():
         command = ("export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository'; exit 3; }; "
@@ -608,9 +625,9 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             signed_out = ivon_account.forget()
             emit(display.notice("Signed out. Run ivon login to sign in again." if signed_out else "Not signed in.", columns()))
             if signed_out:
-                app.exit()
+                leave()
         else:
-            app.exit()
+            leave()
 
     # ----- turns -------------------------------------------------------------
 
@@ -628,8 +645,10 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         app.create_background_task(tick())
 
     async def respond(prompt):
-        nonlocal busy, user_interrupted, answer, printed_answer
+        nonlocal answer, printed_answer, wait
         loop = asyncio.get_running_loop()
+        wait = RetryWait(lambda: runtime.stop_requested)
+        RETRY_WAIT.set(wait)
         try:
             # The loop also logs provider output to stderr. The TUI renders structured events.
             with redirect_stderr(Quiet()):
@@ -650,29 +669,31 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
                                                               active_provider()), columns()))
             if result.ok and worked >= 30:
                 emit([[(DIM, f"  Worked for {elapsed_compact(worked)}")]])
+        except asyncio.CancelledError:  # the terminal is gone, and the turn must not go on unseen
+            runtime.stop_requested = True
+            raise
         except Exception as error:  # noqa: BLE001
             commit_cell()
             emit(display.error_cell(display.explain_error(f"{type(error).__name__}: {error}", active_provider()), columns()))
-        finally:
-            answer, printed_answer = None, False
-            if runtime.stop_requested:
-                if user_interrupted:
-                    runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
-                    if queue and not composer.text:  # Codex hands queued messages back for editing
-                        text = "\n".join(queue)
-                        composer.document = Document(text, len(text))
-                    queue.clear()
-                else:
-                    app.exit()
-            user_interrupted = False
-            runtime.stop_requested = False
-            busy = False
-            next_turn()
-            app.invalidate()
+        answer, printed_answer = None, False
+        settle()
 
-    def next_turn():
-        if queue and not busy:
+    def settle():
+        """End a turn or a side task: leave, wait for the user after an interrupt, or send the next queued message."""
+        nonlocal busy, busy_label, user_interrupted
+        stopped, by_user = runtime.stop_requested, user_interrupted
+        busy, busy_label, user_interrupted, runtime.stop_requested = False, "Working", False, False
+        if by_user:
+            runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
+            if queue and not composer.text:  # Codex hands queued messages back for editing
+                text = "\n".join(queue)
+                composer.document = Document(text, len(text))
+            queue.clear()
+        if leaving or (stopped and not by_user):
+            app.exit()
+        elif queue:
             submit(queue.pop(0))
+        app.invalidate()
 
     def submit(prompt):
         nonlocal busy, busy_label, started, previous
@@ -788,6 +809,15 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         runtime.stop_requested = True
         busy_label = "Stopping"
 
+    def leave():
+        """Exit, once the turn in progress has stopped."""
+        nonlocal leaving
+        if busy:
+            leaving = True
+            interrupt()
+        else:
+            app.exit()
+
     @keys.add("up", filter=Condition(lambda: picker is None and not choices() and composer.document.cursor_position_row == 0))
     def older(event):
         nonlocal previous, history_draft
@@ -836,7 +866,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             app.exit()
 
     @keys.add("c-d", filter=Condition(lambda: picker is None and not composer.text))
-    def leave(event):
+    def end_of_input(event):
         if busy:
             interrupt()
         else:
@@ -910,7 +940,12 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         emit(display.tips(), gap=False)
     if STATE["notice"]:
         emit(display.warning_cell(STATE["notice"], columns()))
-    app.run(pre_run=(lambda: submit(None)) if runtime.conversation.get("continue") else None)
+    unfinished, ran_on = runtime.conversation.get("continue"), runtime.conversation.get("ran_on")
+    if unfinished and (STATE["notice"] or ran_on != destination()):  # only the user may send it somewhere else
+        unfinished = False
+        emit(display.warning_cell(f"This session has an unfinished task{f' that ran on {ran_on}' if ran_on else ''}. "
+                                  f"Send a message to continue it on {destination()}.", columns()))
+    app.run(pre_run=(lambda: submit(None)) if unfinished else None)
     total = TRACKER.total
     if usage():
         emit([[(DIM, f"Token usage: total={usage():,} input={total.input_tokens:,} output={total.output_tokens:,}")]], gap=False)

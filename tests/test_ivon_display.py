@@ -5,16 +5,21 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+from openai import OpenAI
 
 from agent_loop import ivon_account
 from agent_loop import ivon_display as display
 from agent_loop import ivon_terminal
 from agent_loop.loop import AgentRun
+from agent_loop.providers import ChatProvider, _httpx as httpx
 
 
 def plain(lines):
@@ -248,6 +253,151 @@ class TerminalTests(unittest.TestCase):
         self.assertIn(display.QWEN_URL + ". Check the network", screen)
         self.assertIn("■ Conversation interrupted", screen)
         self.assertEqual(prompts, ["fail", "slow"])  # the queued message went back to the composer
+
+    def unfinished(self, provider, model, **saved):
+        runtime = Runtime(self.base)
+        runtime.conversation = {"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "private question"}],
+                                "continue": True, "settings": {"provider": provider, "model": model, "effort": None}, **saved}
+        return runtime
+
+    def test_an_unfinished_task_continues_by_itself_only_where_it_ran(self):
+        kimi, own, cloud = ("together", "kimi-k3"), "qwen (http://box:9000)", f"qwen ({ivon_account.api_url()})"
+        together = "together (https://api.together.xyz)"
+        key, box = {"TOGETHER_API_KEY": "k"}, {"QWEN_BASE_URL": "http://user:secret@box:9000/v1"}
+        ivon_account.save("ivon_token", "a@b.c")
+        for asked, ran_on, env, waits in (
+                (kimi, together, {}, True),  # its key is gone, so this session is on Qwen 4
+                (kimi, cloud, {}, True),  # and stays a switch, even after a turn there
+                (("qwen", "qwen4"), own, {}, True),  # the server it ran on is no longer named
+                (("qwen", "qwen4"), cloud, box, True),
+                (kimi, together, {**key, "TOGETHER_BASE_URL": "https://proxy.example/v1"}, True),
+                (("qwen", "qwen4"), None, {}, True),  # saved before the server was
+                (kimi, together, key, False),
+                (("qwen", "qwen4"), own, box, False),
+                (("qwen", "qwen4"), cloud, {}, False)):
+            with self.subTest(asked=asked, ran_on=ran_on, env=env), patch.dict(os.environ, env):
+                runtime, calls = self.unfinished(*asked, **({"ran_on": ran_on} if ran_on else {})), []
+
+                def fake_run(session, prompt, args, emit=None):
+                    calls.append(prompt)
+                    return AgentRun([{"role": "assistant", "content": "over"}], "max_steps", 1)
+
+                ivon_terminal.apply_settings(runtime.conversation["settings"])
+                go = [lambda text: "Send a message to continue" in " ".join(text.split()), "go on\r"] if waits else []
+                screen = self.drive(runtime, [*go, lambda text: "Stopped after" in text, "\x04"], fake_run)
+                self.assertEqual(calls, ["go on"] if waits else [None])
+                self.assertNotIn("secret", screen)
+
+    def native(self, *replies):
+        """A real session and agent loop over a provider that gives each request the next reply."""
+        from ivon.native import Session
+        session, requests, replies = Session(self.base, self.base), [], list(replies)
+        session.scratch = self.base
+
+        def answer(_request):
+            requests.append(time.monotonic())
+            status, headers = replies.pop(0)
+            return httpx.Response(status, headers=headers, json={"error": {"message": "no"}})
+        client = OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0,
+                        http_client=httpx.Client(transport=httpx.MockTransport(answer)))
+        for module in ("loop", "providers"):
+            self.enterContext(patch(f"agent_loop.{module}.make_provider", lambda *_, **__: ChatProvider("together", client=client)))
+        self.enterContext(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
+        ivon_terminal.apply_settings({"provider": "together", "model": "kimi-k3"})
+        return session, requests
+
+    def test_a_turn_records_where_it_ran_without_the_password_in_the_address(self):
+        session, _ = self.native((400, {}))
+        with patch.dict(os.environ, {"TOGETHER_BASE_URL": "https://user:secret@proxy.example/v1"}):
+            ivon_terminal.run(session, "hello", self.args)
+        saved = json.loads((self.base / "conversation.json").read_text())
+        self.assertEqual(saved["ran_on"], "together (https://proxy.example)")
+
+    def test_a_rate_limit_wait_is_shown_and_ends_at_once(self):
+        for key in ("\x1b", "\x03", "\x04", "/quit\r"):
+            with self.subTest(key=key):
+                session, requests = self.native((429, {"Retry-After": "90"}), (400, {}))
+                pressed = []
+                leave = [] if key == "/quit\r" else [lambda text: "Conversation interrupted" in text, "\x04"]
+                screen = self.drive(session, ["go\r", lambda text: "Rate limited, retrying in" in text,
+                                              lambda _: pressed.append(time.monotonic()) or True, key, *leave], ivon_terminal.run)
+                self.assertLess(time.monotonic() - pressed[0], 3)
+                self.assertEqual(len(requests), 1)
+                self.assertIn("Conversation interrupted", screen)
+                self.assertIs(session.conversation["continue"], False)
+                self.assertEqual(session.conversation["messages"][-1]["content"], "go")
+
+    def test_quitting_ends_the_turn_and_drops_what_was_queued(self):
+        for command in ("/quit", "/logout"):
+            with self.subTest(command):
+                runtime, prompts, stopped = Runtime(self.base), [], []
+
+                def fake_run(session, prompt, args, emit=None):
+                    prompts.append(prompt)
+                    deadline = time.monotonic() + 2
+                    while not session.stop_requested and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    stopped.append(session.stop_requested)
+                    return AgentRun([], "interrupted", 1)
+
+                ivon_account.save("ivon_token", "a@b.c")
+                ivon_terminal.apply_settings({})
+                self.drive(runtime, ["slow\r", lambda _: prompts, "later\r", command + "\r"], fake_run)
+                self.assertEqual((prompts, stopped), (["slow"], [True]))
+
+    def test_a_turn_ends_when_the_terminal_goes_away(self):
+        from prompt_toolkit.input import create_pipe_input
+        from prompt_toolkit.output.plain_text import PlainTextOutput
+        runtime, prompts, stopped = Runtime(self.base), [], []
+
+        def fake_run(session, prompt, args, emit=None):
+            prompts.append(prompt)
+            deadline = time.monotonic() + 3
+            while not session.stop_requested and time.monotonic() < deadline:
+                time.sleep(0.01)
+            stopped.append(session.stop_requested)
+            return AgentRun([], "interrupted", 1)
+        ivon_terminal.apply_settings({})
+        with create_pipe_input() as keyboard, patch.object(ivon_terminal, "run", fake_run):
+            def hang_up():
+                keyboard.send_text("slow\r")
+                while not prompts:
+                    time.sleep(0.01)
+                keyboard.send_text("later\r")
+                time.sleep(0.2)
+                keyboard.close()
+            threading.Thread(target=hang_up, daemon=True).start()
+            with self.assertRaises(EOFError):
+                ivon_terminal.terminal(runtime, self.args, keyboard=keyboard, screen=PlainTextOutput(io.StringIO()))
+        self.assertEqual((prompts, stopped), (["slow"], [True]))
+
+    def test_a_diff_during_a_turn_does_not_send_the_queued_message_early(self):
+        runtime, events, release = Runtime(self.base), [], threading.Event()
+
+        def fake_run(session, prompt, args, emit=None):
+            events.append(f"start {prompt}")
+            if prompt == "slow":
+                release.wait(3)
+            events.append(f"end {prompt}")
+            return AgentRun([{"role": "assistant", "content": "over"}], "max_steps", 1)
+        runtime.run = lambda command, timeout_s: SimpleNamespace(ok=True, stdout="", stderr="")
+        ivon_terminal.apply_settings({})
+        self.drive(runtime, ["slow\r", lambda _: events, "later\r", "/diff\r", lambda text: "No changes detected" in text,
+                             "", lambda _: release.set() or events[-1] == "end later", "\x04"], fake_run)
+        self.assertEqual(events, ["start slow", "end slow", "start later", "end later"])
+
+    def test_a_message_queued_behind_a_shell_command_waits_after_an_interrupt(self):
+        runtime, prompts, release = Runtime(self.base), [], threading.Event()
+
+        def fake_run(session, prompt, args, emit=None):
+            prompts.append((prompt, session.stop_requested))
+            return AgentRun([{"role": "assistant", "content": "over"}], "max_steps", 1)
+        runtime.run = lambda command, timeout_s: SimpleNamespace(ok=release.wait(5), stdout="done", stderr="")
+        ivon_terminal.apply_settings({})
+        self.drive(runtime, ["!sleep\r", "later\r", "\x1b", lambda _: runtime.stop_requested,
+                             lambda text: release.set() or "You ran" in text, lambda _: not runtime.stop_requested,
+                                 "\r", lambda text: "Stopped after" in text, "\x04"], fake_run)
+        self.assertEqual(prompts, [("later", False)])
 
     def test_every_session_runs_qwen4_and_starts_from_the_saved_reasoning_level(self):
         ivon_terminal.apply_settings({})  # the environment named fireworks
