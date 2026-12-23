@@ -18,6 +18,28 @@ from evals.compaction_recall import QUESTION, current_preview, fixture, make_his
 
 
 class CompactionRecallTests(unittest.TestCase):
+    def test_two_handoffs_and_resume_keep_edits_and_a_failed_check(self):
+        history = [{"role": "system", "content": "workspace only"}, {"role": "user", "content": "dim it"}]
+        for i in range(10):
+            args = json.dumps({"path": f"{i % 5}.js"})
+            history.extend([{"type": "function_call", "call_id": str(i), "name": "fs_patch", "arguments": args},
+                            {"type": "function_call_output", "call_id": str(i), "output": "patched"}])
+        history.extend([{"type": "function_call", "call_id": "t", "name": "shell_run",
+                         "arguments": '{"command":"npm test"}'},
+                        {"type": "function_call_output", "call_id": "t", "output": "error: exit_code: 1"}])
+        def summarize(**kwargs):
+            return ModelTurn("Inaccurate recap: no edits.", None, None, "completed")
+        for _ in range(2):
+            budget = ContextBudget(window=6000, output=512)
+            history.extend([{"role": "assistant", "content": "x" * 18000},
+                            {"role": "user", "content": "What changed?"}])
+            view, _ = budget.request(history, [], len(history) - 1, 512, summarize, None)
+            self.assertGreater(budget.summary_calls, 0)
+            self.assertIn("10 successful file edits across 5 paths", str(view))
+            self.assertIn("npm test: error: exit_code: 1", str(view))
+            self.assertEqual(view[-1]["content"], "What changed?")
+            history = json.loads(json.dumps(history))
+
     def test_producer_can_attempt_four_gib_without_filling_a_pipe_or_archive(self):
         runtime = DockerRuntime()
         # Both descriptors belong to the same budget. The producer generates data lazily.
