@@ -3,10 +3,9 @@
 	with connect({"mcpServers": {"rgba": {"command": "editing-core", "args": ["mcp"]}}}) as (_, tools):
 		agent_loop(prompt, None, extra_tools=tools, builtins=False)
 
-Headless mode only (docs/EMBED.md). Outside the container this module is the one way to
-the world, the way runtime.py is inside it: it spawns the servers --mcp-config names,
-talks to the HTTP ones, and reads and writes the files the caller names on the command
-line. Nothing else imports it, so the container path cannot reach it.
+Headless mode (docs/EMBED.md) connects to the servers named in --mcp-config.
+The coding tools reuse only the stdio JSON-RPC transport with a process launched
+by runtime.py under the same sandbox and identity as shell commands.
 
 Hand-rolled rather than the `mcp` SDK: the client half of the protocol is a page of
 JSON-RPC, and the SDK would bring a server stack (starlette, uvicorn, pydantic) into an
@@ -122,10 +121,15 @@ class StdioServer(Server):
 
 	def _open(self) -> None:
 		try:
-			self.proc = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-			                             env=self.env, cwd=self.cwd)
+			process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+			                           env=self.env, cwd=self.cwd)
 		except OSError as exc:
 			raise McpError(f"mcp server {self.name!r} could not start: {exc}") from exc
+		self.attach(process)
+
+	def attach(self, process):
+		"""Reuse the line-delimited JSON-RPC transport with a runtime-owned child."""
+		self.proc = process
 		threading.Thread(target=self._read, name=f"mcp-{self.name}", daemon=True).start()
 
 	def _read(self) -> None:

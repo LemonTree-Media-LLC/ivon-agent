@@ -111,6 +111,7 @@ class DockerRuntime:
 	def __init__(self, root: str | Path = CONTAINER_ROOT,
 	             env_allowlist: Iterable[str] = DEFAULT_ENV_ALLOWLIST, *, credential_http=None):
 		self._credential_http = credential_http
+		self.commands = None
 		self.credentials: CredentialClient | None = None
 		self._control_socket = os.getenv("AGENT_CONTROL_SOCKET")
 		self._mounts: list[dict] = []
@@ -172,6 +173,8 @@ class DockerRuntime:
 			self.cwd = Path("/mnt/volumes/project")
 
 	def teardown(self) -> None:
+		if self.commands:
+			self.commands.close()
 		if self.credentials:
 			self.credentials.close()
 
@@ -287,17 +290,14 @@ class DockerRuntime:
 		env.update(extra or {})
 		return env
 
-	def run(self, command: str, *, cwd: str | None = None, timeout_s: float = 30.0,
-	        env: Mapping[str, str] | None = None) -> RunResult:
-		workdir = self._resolve(cwd) if cwd else self.cwd
-		started = time.perf_counter()
-		proc = subprocess.Popen(
+	def _spawn(self, command, *, cwd=None, env=None, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE):
+		return subprocess.Popen(
 			command,
-			shell=True,
-			cwd=workdir,
-			stdin=subprocess.DEVNULL,
+			shell=isinstance(command, str),
+			cwd=self._resolve(cwd) if cwd else self.cwd,
+			stdin=stdin,
 			stdout=subprocess.PIPE,
-			stderr=subprocess.PIPE,
+			stderr=stderr,
 			env=self._env(env),
 			# Own process group, so a timeout can kill grandchildren too. Without this,
 			# subprocess's own timeout kills only the shell and leaves `npm test` running.
@@ -308,6 +308,15 @@ class DockerRuntime:
 			group=int(os.getenv("AGENT_HOST_GID", str(self._sandbox.pw_gid))) if self._sandbox else None,
 			extra_groups=[self._sandbox.pw_gid] if self._sandbox and self._control_socket else [] if self._sandbox else None,
 		)
+
+	def start_exec_server(self, server):
+		# Run the entire RPC server under the same identity and environment as shell_run.
+		server.attach(self._spawn(server.command, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL))
+
+	def run(self, command: str, *, cwd: str | None = None, timeout_s: float = 30.0,
+	        env: Mapping[str, str] | None = None) -> RunResult:
+		started = time.perf_counter()
+		proc = self._spawn(command, cwd=cwd, env=env)
 		buffers = {proc.stdout: bytearray(), proc.stderr: bytearray()}
 		remaining = MAX_CAPTURE_BYTES
 		deadline = started + timeout_s

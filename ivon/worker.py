@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 import sys
 
+from agent_loop.coding import coding_tools
 from agent_loop.runtime import DockerRuntime, MAX_CAPTURE_BYTES, RunResult
 from agent_loop.tools import DONE_TOOL, ToolCall, build_registry
 
@@ -80,7 +81,14 @@ class Workspace(DockerRuntime):
 
 
 def serve(scratch):
-    registry = build_registry(Workspace(scratch))
+    runtime = Workspace(scratch)
+    try:
+        serve_tools(build_registry(runtime, extra=coding_tools(runtime)))
+    finally:
+        runtime.teardown()
+
+
+def serve_tools(registry):
     public = {s["name"]: {"name": s["name"], "inputSchema": s["parameters"], "description": s["description"]}
               for s in registry.schema() if s["name"] != DONE_TOOL}
     for line in sys.stdin.buffer:

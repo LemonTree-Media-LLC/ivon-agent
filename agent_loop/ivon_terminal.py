@@ -17,9 +17,9 @@ from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
 from .loop import SYSTEM_PROMPT, agent_loop
 from . import ivon_account
-from .providers import DEFAULT_PROVIDER, TRACKER, default_model
+from .coding import coding_tools
+from .providers import DEFAULT_PROVIDER, TRACKER, default_model, model_spec
 from .runtime import DockerRuntime
-from .tools import BUILTIN_TOOLS
 
 # The reasoning level chosen for this process. None leaves the provider's default and
 # REASONING_EFFORT in charge.
@@ -46,9 +46,16 @@ def run(runtime, prompt, args, emit=None):
     runtime.in_turn = True
     try:
         native_tools = getattr(runtime, "project_tools", None)
-        return agent_loop(prompt, runtime, history=history, allow_text=True,
-                          tools=None if native_tools is not None else [t for t in BUILTIN_TOOLS if t != "mount_volume"],
-                          builtins=native_tools is None, extra_tools=native_tools or (),
+        extra = coding_tools(runtime) if native_tools is None else native_tools
+        names = {t.name for t in extra}
+        if native_tools is None:
+            names.update({"web_search", "web_fetch"})
+        names.difference_update({"fs_list", "fs_read", "fs_search", "fs_write", "fs_patch", "shell_run", "image_view"})
+        model = model_spec(default_model(), active_provider())
+        if not model or not model.vision:
+            names.discard("view_image")
+        return agent_loop(prompt, runtime, history=history, allow_text=True, tools=names,
+                          builtins=native_tools is None, extra_tools=extra,
                           system_prompt=SYSTEM_PROMPT + "\nYou are Ivon, a terminal coding agent. "
                           f"Your working directory is {runtime.cwd}. Relative paths and shell commands start there.",
                           verbose=False, max_steps=args.max_steps, nudge_steps=nudge,

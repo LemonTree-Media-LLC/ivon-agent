@@ -554,7 +554,7 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 		if digest not in saved_paths or runtime.stat(saved_paths[digest]) is None:
 			saved_paths[digest] = runtime.save_tool_result(text)
 		return "Saved to " + saved_paths[digest]
-	return ToolRegistry(tools, save_result=save_result if runtime and any(t.name in ("fs_search", "fs_read", "shell_run") for t in tools) else None)
+	return ToolRegistry(tools, save_result=save_result if runtime and any(t.name in ("fs_search", "fs_read", "shell_run", "exec_command") for t in tools) else None)
 
 
 def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:
