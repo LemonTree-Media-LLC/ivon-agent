@@ -288,6 +288,13 @@ def resolve_model(name: str, provider: str) -> str:
 	return name
 
 
+def refused(reason: str) -> ValueError:
+	"""The error for a request we will not send, so it is no failed attempt."""
+	error = ValueError(reason)
+	error.failed_attempts = 0
+	return error
+
+
 def model_spec(model_id: str, provider: str) -> Model | None:
 	"""The catalog entry for an id already resolved for `provider`, or None if unlisted."""
 	for entry in CATALOG.get(provider, {}).values():
@@ -327,7 +334,7 @@ def accepted_effort(effort: str, model: str, provider: str, covering: bool = Fal
 		at = EFFORT_ORDER.index(effort)
 		return min(spec.reasoning, key=lambda level: (abs(EFFORT_ORDER.index(level) - at), -EFFORT_ORDER.index(level)))
 	levels = ", ".join("off" if level == "none" else level for level in spec.reasoning)
-	raise ValueError(f"{alias_for(model, provider)} does not take effort {effort!r}; it takes these reasoning levels: {levels}")
+	raise refused(f"{alias_for(model, provider)} does not take effort {effort!r}; it takes these reasoning levels: {levels}")
 
 
 REASONING_ROOM = 8192
@@ -350,7 +357,7 @@ def image_parts(messages) -> list[dict]:
 def image_limit(model: str, provider: str) -> int:
 	spec = model_spec(model, provider)
 	if spec is None or not spec.vision:
-		raise ValueError(f"image input is unsupported or unverified for {provider}/{model}")
+		raise refused(f"image input is unsupported or unverified for {provider}/{model}")
 	return spec.max_images if spec.max_images is not None else spec.image_batch
 
 
@@ -360,11 +367,11 @@ def validate_images(messages, model: str, provider: str) -> None:
 		return
 	limit = image_limit(model, provider)
 	if len(parts) > limit:
-		raise ValueError(f"{provider}/{model} accepts at most {limit} images per request; got {len(parts)}")
+		raise refused(f"{provider}/{model} accepts at most {limit} images per request; got {len(parts)}")
 	if provider == "fireworks" and sum(len(part.get("image_url", "")) for part in parts) >= 10_000_000:
-		raise ValueError("Fireworks image payload must be below 10 MB")
+		raise refused("Fireworks image payload must be below 10 MB")
 	if provider == "openai" and len(json.dumps(messages).encode()) > 512_000_000:
-		raise ValueError("OpenAI request payload exceeds 512 MB")
+		raise refused("OpenAI request payload exceeds 512 MB")
 
 
 def alias_for(model_id: str, provider: str) -> str | None:
@@ -1236,8 +1243,8 @@ def can_fail_over(exc: Exception) -> bool:
 
 
 def failed_attempts(exc: Exception) -> int:
-	"""The provider requests behind a failure: none for our own refusal, which is raised before anything is sent."""
-	return getattr(exc, "failed_attempts", 0 if type(exc) is ValueError else 1)
+	"""The provider requests behind a failure: one, unless the error says otherwise."""
+	return getattr(exc, "failed_attempts", 1)
 
 
 def cover(generate: Callable[[], ModelTurn]) -> ModelTurn:
@@ -1245,7 +1252,7 @@ def cover(generate: Callable[[], ModelTurn]) -> ModelTurn:
 	try:
 		turn = generate()
 	except Exception as exc:
-		exc.failed_attempts = 1 + (type(exc) is not ValueError)
+		exc.failed_attempts = 1 + min(1, failed_attempts(exc))
 		raise
 	turn.usage = turn.usage or Usage()  # a turn without usage must still count
 	turn.usage.fallback_calls += 1
@@ -1534,4 +1541,4 @@ def with_retries(
 
 def validate_output_tokens(value: int) -> None:
 	if type(value) is not int or not 1 <= value <= 65_536:
-		raise ValueError("max_output_tokens must be an integer from 1 to 65536")
+		raise refused("max_output_tokens must be an integer from 1 to 65536")

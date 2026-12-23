@@ -27,7 +27,7 @@ RUNNER = False  # the launcher sets it for `ivon runner`, where Qwen 4 runs as t
 def api_url(env=None) -> str:
     """The ivon backend. IVON_API_URL may name another, over HTTPS or on this machine only."""
     env = os.environ if env is None else env
-    url = (env.get("IVON_API_URL") or API_URL).rstrip("/")
+    url = env.get("IVON_API_URL", API_URL).rstrip("/")
     parts = urlsplit(url)
     if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or not (
             parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOOPBACK)):
@@ -39,10 +39,32 @@ def gateway(env=None) -> str:
     return api_url(env) + "/v1"
 
 
+def server_parts(url: str):
+    """The URL's parts, or None when no request could reach a server through it."""
+    try:
+        parts = urlsplit(url)
+        return parts if parts.scheme in ("http", "https") and parts.hostname and parts.port != 0 else None
+    except ValueError:
+        return None
+
+
+def named_server(env=None) -> str | None:
+    """The Qwen server the user chose, or None when nobody chose one.
+    A choice that cannot be used raises: it must never turn into a request to Ivon's service."""
+    env = os.environ if env is None else env
+    url = env.get("QWEN_BASE_URL")
+    if url is None:
+        return None
+    if not url.strip():
+        raise ValueError("QWEN_BASE_URL is empty; set it to your Qwen server, or unset it to use Ivon's service")
+    if server_parts(url) is None:
+        raise ValueError("QWEN_BASE_URL needs an HTTP(S) URL, such as http://localhost:9000/v1")
+    return url.rstrip("/")
+
+
 def required(env=None) -> bool:
     """Ivon's own model service needs an account. A Qwen server the user names does not."""
-    env = os.environ if env is None else env
-    return not env.get("QWEN_BASE_URL") or env["QWEN_BASE_URL"].rstrip("/") == gateway(env)
+    return named_server(env) in (None, gateway(env))
 
 
 def saved_file():
@@ -86,15 +108,15 @@ def connect(account: dict, env=None) -> None:
 
 def in_use(env=None) -> bool:
     """Whether Qwen requests go to Ivon's own model service."""
-    env = os.environ if env is None else env
-    return RUNNER if not env.get("QWEN_BASE_URL") else env["QWEN_BASE_URL"].rstrip("/") == gateway(env)
+    url = named_server(env)
+    return (RUNNER or url is not None) and url in (None, gateway(env))
 
 
 def runner_needs_account(env=None) -> bool:
     """`ivon runner` asks Ivon's service as the signed-in account, unless its caller brings a token for it.
     The account's token goes to the model client and never into the environment, which MCP servers inherit."""
     env = os.environ if env is None else env
-    return RUNNER and in_use(env) and not (env.get("QWEN_BASE_URL") and env.get("QWEN_API_KEY"))
+    return in_use(env) and RUNNER and not (env.get("QWEN_BASE_URL") and env.get("QWEN_API_KEY"))
 
 
 def active(env=None) -> str:

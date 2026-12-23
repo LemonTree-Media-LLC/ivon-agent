@@ -13,7 +13,7 @@ import re
 import unicodedata
 
 from .providers import BACKENDS, CATALOG, DEFAULT_MODELS, alias_for, retirement
-from .ivon_account import API_URL
+from .ivon_account import API_URL, named_server
 
 COMMANDS = {
     "/model": "choose the model and reasoning effort",
@@ -104,6 +104,11 @@ def refusal(provider: str, model: str | None, env=None) -> str | None:
         return f"Unknown provider {provider!r}. Choose one of: {', '.join(SUPPORTED)}."
     if not provider_ready(provider, env):
         return f"{key_name(provider)} is not set. Export it and start Ivon again to use {provider}."
+    if provider == "qwen":
+        try:
+            named_server(env)
+        except ValueError as error:
+            return f"{error}."
     if model and not offered(provider, model):
         entry = CATALOG[provider].get(model)
         if reason := retirement(entry.id if entry else model, provider):

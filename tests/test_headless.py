@@ -36,7 +36,7 @@ from agent_loop.providers import (
 )
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
-from tests.test_providers import FailingClient, status_error
+from tests.test_providers import FailingClient, FakeClient, status_error
 
 loop = importlib.import_module("agent_loop.loop")
 main_module = importlib.import_module("agent_loop.__main__")
@@ -198,8 +198,18 @@ class UsageEventTests(unittest.TestCase):
 		self.assertEqual([(e["calls"], e["usage"]["cost_usd"], e["usage"]["output_tokens"]) for e in usage], [(1, 0, 0)])
 
 	def test_a_request_refused_before_it_is_sent_is_no_failed_attempt(self):
-		got, usage = self.run_with(Mock(generate=Mock(side_effect=ValueError("bad level"))))
-		self.assertEqual((got[-1]["type"], got[-1]["failed_attempts"], usage), ("result", 0, []))
+		refusals = ({"MODEL": "kimi-k3", "REASONING_EFFORT": "xhigh"}, {}), ({"MODEL": "kimi-k3"}, {"max_output_tokens": 70_000})
+		for env, options in refusals:
+			client = FakeClient()
+			with self.subTest(env), patch.dict(os.environ, {"PROVIDER": "fireworks", **env}):
+				got, usage = self.run_with(ChatProvider("fireworks", client=client), **options)
+				self.assertEqual((got[-1]["error"][:11], got[-1]["failed_attempts"], usage, client.seen), ("ValueError:", 0, [], {}))
+
+	def test_a_request_the_caller_broke_off_is_counted(self):
+		def generate(*_, on_text=None, **__):
+			raise ValueError("raised by the caller while the answer streamed")
+		end, seen = self.attempts(Mock(generate=generate))
+		self.assertEqual((end["ok"], end["failed_attempts"], seen), (False, 1, [(0, 1)]))
 
 	def attempts(self, provider, retries="3"):
 		with patch.dict(os.environ, {"AGENT_MAX_RETRIES": retries}), patch("agent_loop.providers.time.sleep"):

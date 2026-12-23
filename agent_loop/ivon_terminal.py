@@ -75,10 +75,10 @@ def save_choice(settings: dict) -> None:
         defaults_file = config_dir() / "settings.json"
         try:
             defaults = json.loads(defaults_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except FileNotFoundError:
             defaults = {}
         if not isinstance(defaults, dict):
-            defaults = {}
+            raise ValueError("invalid Ivon settings")
         defaults["PROVIDER"] = settings["provider"]
         if settings.get("model"):
             defaults["MODEL"] = settings["model"]
@@ -86,8 +86,8 @@ def save_choice(settings: dict) -> None:
             defaults.pop("MODEL", None)
         write_config(defaults_file, json.dumps(defaults, indent=2) + "\n")
         write_config(config_dir() / SAVED_CHOICE, json.dumps(settings, indent=2) + "\n")
-    except (ImportError, OSError):
-        pass  # The container terminal has no launcher config. The session still keeps the choice.
+    except (ImportError, OSError, ValueError):
+        pass  # No launcher config in a container, or one this must not overwrite. The session still keeps the choice.
 
 
 def apply_settings(settings, *, headless=False):
@@ -104,10 +104,11 @@ def apply_settings(settings, *, headless=False):
     else:
         asked = settings.get("provider") or os.environ.get("PROVIDER"), settings.get("model") or os.environ.get("MODEL")
         provider, model = display.supported(*asked)
-        if asked[0] in display.SUPPORTED and asked[0] != "qwen" and (reason := display.refusal(*asked)):
+        if asked[0] and asked[0] != "qwen" and (reason := display.refusal(*asked)):
             STATE["notice"] = f"{reason} This session uses {model}."
+    account_needed = provider == "qwen" and ivon_account.required()
     os.environ["PROVIDER"], os.environ["MODEL"] = provider, model
-    if provider == "qwen" and ivon_account.required():
+    if account_needed:
         if account := ivon_account.load():
             ivon_account.connect(account)
         elif not os.environ.get("QWEN_BASE_URL"):
@@ -487,6 +488,9 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         open_picker(f"Select Reasoning Level for {model}", rows, chosen, back=back or close_picker)
 
     def change_model(provider, model, effort, announce=True):
+        if reason := display.refusal(provider, model):
+            emit(display.error_cell(reason, columns()))
+            return
         settings = {"provider": provider, "model": model, "effort": effort}
         apply_settings(settings)
         runtime.conversation["settings"] = settings
