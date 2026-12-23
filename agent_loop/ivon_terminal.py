@@ -46,7 +46,7 @@ def run(runtime, prompt, args, emit=None):
     runtime.in_turn = True
     try:
         native_tools = getattr(runtime, "project_tools", None)
-        return agent_loop(prompt, runtime, history=history,
+        return agent_loop(prompt, runtime, history=history, allow_text=True,
                           tools=None if native_tools is not None else [t for t in BUILTIN_TOOLS if t != "mount_volume"],
                           builtins=native_tools is None, extra_tools=native_tools or (),
                           system_prompt=SYSTEM_PROMPT + "\nYou are Ivon, a terminal coding agent. "

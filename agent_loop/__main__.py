@@ -17,7 +17,7 @@ USAGE = 'usage: python -m agent_loop "<task>" (launch it with agent-loop or ./ru
 def run_turn(runtime: DockerRuntime, prompt: str | None, history: list | None, *, verbose: bool) -> AgentRun:
     runtime.in_turn = True
     try:
-        return agent_loop(prompt=prompt, runtime=runtime, history=history, verbose=verbose)
+        return agent_loop(prompt=prompt, runtime=runtime, history=history, allow_text=True, verbose=verbose)
     finally:
         runtime.in_turn = False
 

@@ -15,6 +15,34 @@ from agent_loop.tools import Tool, ToolRegistry, ToolResult, done
 loop = importlib.import_module('agent_loop.loop')
 
 
+class DirectAnswerTests(unittest.TestCase):
+    def test_budget_followup_uses_previous_steps_without_more_work(self):
+        runtime = DockerRuntime()
+        events = []
+        edit = ToolCall("1", "dim", "{}")
+        turns = [ModelTurn("Checking", [edit], None, "completed"),
+                 ModelTurn(None, [ToolCall("2", "done", '{"answer":"Dimmed"}')], None, "completed"),
+                 ModelTurn("Steps remaining.", None, None, "completed")]
+        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
+            first = loop.agent_loop("Can you dim it?", runtime, allow_text=True, max_steps=3,
+                                    builtins=False, extra_tools=[Tool("dim", "", {}, lambda: "saved")])
+            run = loop.agent_loop("What do you mean remaining budget is tight?", runtime,
+                                  history=first.messages, allow_text=True, on_event=events.append)
+        self.assertEqual(first.answer, "Dimmed")
+        request = generate.call_args.kwargs
+        self.assertEqual(request["tool_choice"], "auto")
+        self.assertIn("2 of 3 model steps used", request["messages"][0]["content"])
+        self.assertEqual(run.answer, "Steps remaining.")
+        self.assertEqual([e["type"] for e in events], ["text", "result"])
+        self.assertEqual(run.tool_histogram(), first.tool_histogram())
+
+    def test_truncated_text_is_never_an_answer(self):
+        with patch.object(loop, "generate", return_value=ModelTurn("partial", None, None, "incomplete")):
+            run = loop.agent_loop("why?", None, builtins=False, allow_text=True, max_steps=1)
+        self.assertFalse(run.ok)
+        self.assertEqual(run.answer, "")
+
+
 class RepeatedCallTests(unittest.TestCase):
     def run_calls(self, turns, outputs=None, max_steps=20):
         requests, executed = [], []

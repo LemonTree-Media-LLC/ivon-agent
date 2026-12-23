@@ -223,7 +223,9 @@ class AgentRun:
 
 	@property
 	def answer(self) -> str:
-		return final_text(self.messages)
+		if self.ok and self.messages and self.messages[-1].get("role") == "assistant":
+			return self.messages[-1]["content"]
+		return ""
 
 	def tool_histogram(self) -> dict[str, int]:
 		"""How many times each tool was called, most used first."""
@@ -276,15 +278,12 @@ SYSTEM_PROMPT = PERSONA + '''
 	RULES:
 	- You have access to your own linux computer, a working directory, and fs + shell tools
 	- Use web search and fetch for user's reqeusts relating to recent news, movies, etc
-	- Every turn must call at least one tool; there is no way to reply with plain text.
+	- Follow the latest request. Answer questions from recent results without resuming
+	  earlier work. "Why is it bright?" asks for an explanation. "Can you dim it?" requests an edit.
+	- A step is one model response, possibly with several tool calls. Distinguish steps
+	  left from space for text in the context window. Never infer charges from either.
 	- If you announce that you are going to call a tool, call it in the same turn.
-	- The task ends only when you call `done`, so call it as soon as you have what you need.
-	- Call `done` for either outcome:
-	  - it worked: `answer` is the complete reply for the user.
-	  - it cannot be done: call `done` anyway and use `answer` to say what you tried and
-	    why it failed. Never keep calling tools hoping the problem fixes itself.
-	- `answer` must stand on its own: if the task requires modifying outside state or files,
-		state what you have done. Otherwise, state the answer concisely. 
+	- Finish with a concise, self-contained answer, including what changed or failed.
 '''
 
 
@@ -318,11 +317,9 @@ def agent_loop(
 	save_tool_result: Callable[[str], str] | None = None,
 	max_tool_output: int = MAX_OUTPUT_CHARS,
 	nudge_steps: int | None = None,
+	allow_text: bool = False,
 ) -> AgentRun:
-	"""Run tools until the model calls `done`.
-
-	To work for smaller self-hosted models, we set tool_choice="required" to make every turn 
-	carry at least one tool call, so `done` is the only exit. 
+	"""Run until a successful done call or, with allow_text, a complete text reply.
 
 	`history` is a previous run's `messages`: pass it to continue that conversation with a
 	new user prompt instead of starting from the system prompt.
@@ -351,6 +348,12 @@ def agent_loop(
 	context_budget = context_budget or ContextBudget()
 	if max_output_tokens is None and context_budget.mode == "compaction" and context_budget.output >= context_budget.window:
 		max_output_tokens = context_budget.window // 4
+	if allow_text:
+		system_prompt += "\nAnswer directly in plain text or use `done`. Use tools only if needed."
+		if runtime is not None and (previous := runtime.conversation.get("last_run")):
+			system_prompt += f"\nPrevious run: {previous}"
+	elif system_prompt == SYSTEM_PROMPT:
+		system_prompt += "\nCall a tool each turn. Use `done` for the final answer."
 	system = Message(role='system', content=stamp(system_prompt))
 	messages: list[InputItem] = list(history) if history else [system]
 	if history and messages[0].get("role") == "system":
@@ -364,6 +367,8 @@ def agent_loop(
 
 	def finish_run(reason, steps, error=""):
 		if runtime is not None:
+			if allow_text:
+				runtime.conversation["last_run"] = f"{reason}, {steps} of {max_steps} model steps used."
 			runtime.checkpoint(messages, continuing=reason in ("mount", "interrupted"),
 			                   interactive=runtime.conversation.get("interactive", False))
 		run = AgentRun(messages, reason, steps, error, history_cleared)
@@ -397,6 +402,7 @@ def agent_loop(
 			reminder = None
 			if step - 1 == nudge_steps:
 				reminder = Message(role="user", content=(
+					f"Model steps left: {max_steps - nudge_steps}. "
 					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
 					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
 			request_messages, cleared = context_budget.request(
@@ -407,7 +413,7 @@ def agent_loop(
 				**({"provider": managed_provider} if managed_provider else {}),
 				messages=request_messages,
 				tools=schema,
-				tool_choice="required",
+				tool_choice="auto" if allow_text and not recovery else "required",
 				stream=True,
 				on_text=stream,
 				on_tool_call=on_tool_call,
@@ -424,7 +430,7 @@ def agent_loop(
 		trace(json.dumps(asdict(turn), indent=2))
 
 		# potentially stalled agent
-		if not turn.text and not turn.tool_calls:
+		if not (turn.text or "").strip() and not turn.tool_calls:
 			stalled += 1
 			log(f"[LOG] stalled turn {stalled}/{MAX_STALLED_TURNS} (stop_reason={turn.stop_reason}, "
 			    f"{turn.usage.output_tokens if turn.usage else 0} output tokens)")
@@ -435,7 +441,8 @@ def agent_loop(
 			continue
 		stalled = 0
 
-		if turn.text:
+		direct = allow_text and not recovery and not turn.tool_calls and turn.stop_reason == "completed"
+		if turn.text and not direct:
 			messages.append(Message(role='assistant', content=turn.text))
 		for call in turn.tool_calls or []:
 			messages.append(FunctionCallItem(
@@ -445,7 +452,7 @@ def agent_loop(
 				arguments=call.arguments,
 			))
 
-		answer = None
+		answer = turn.text if direct else None
 		new_result = False
 		attachments = []
 		registry.output_limit = min(max_tool_output, 4 * MAX_OUTPUT_CHARS // max(1, len(turn.tool_calls or [])))
@@ -502,6 +509,8 @@ def agent_loop(
 		if runtime is not None:
 			runtime.checkpoint(messages, interactive=runtime.conversation.get("interactive", False))
 		if answer is not None:
+			if direct:
+				emit({"type": "text", "delta": answer})
 			messages.append(Message(role='assistant', content=answer))
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
@@ -527,9 +536,7 @@ def agent_loop(
 def final_text(messages: list[InputItem] | None) -> str:
 	"""The answer `done` returned, or '' if the loop ran out of steps without one.
 
-	Intermediate assistant narration does not count. The loop appends an assistant
-	message directly after a successful `done` output and nowhere else after a tool
-	output, so that pair - and only that pair - is the signature of a finished task.
+	For plain-text answers use AgentRun.answer, which also knows the stop reason.
 	"""
 	if not messages or len(messages) < 2:
 		return ""
