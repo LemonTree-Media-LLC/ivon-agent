@@ -10,7 +10,7 @@ from openai import APIStatusError
 
 from .providers import (
 	DEFAULT_FALLBACK, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROVIDER,
-	ChatProvider, FallbackProvider, alias_for, default_model, image_parts, is_retryable, model_spec, resolve_model,
+	ChatProvider, FallbackProvider, alias_for, answer_room, default_model, image_parts, is_retryable, max_output_setting, model_spec, number, resolve_model,
 )
 
 IMAGE_TOKENS = 4096  # Conservative reserve for converter output at <=512px.
@@ -34,11 +34,8 @@ def model_limits() -> tuple[int, int]:
 			context = min(context, twin.context)
 			output = max(output, twin.max_output)
 	if override := os.getenv("CONTEXT_WINDOW_TOKENS"):
-		context = int(override)
-	if context < 1024:
-		raise ValueError("CONTEXT_WINDOW_TOKENS must be at least 1024")
-	output = int(os.getenv("MAX_OUTPUT_TOKENS") or os.getenv("QWEN_MAX_OUTPUT_TOKENS") or output)
-	return context, output
+		context = number("CONTEXT_WINDOW_TOKENS", override, int, 1024)
+	return context, max_output_setting() or output
 
 
 HANDOFF_PROMPT = (
@@ -111,6 +108,8 @@ class ContextBudget:
 		self.window, self.output = (window, output or DEFAULT_MAX_OUTPUT_TOKENS) if window is not None else model_limits()
 		self.anchor = None
 		self.summary_calls = 0
+		provider = os.getenv("PROVIDER", DEFAULT_PROVIDER).lower()
+		self.handoff = answer_room(1024, default_model(provider), provider)
 
 	@staticmethod
 	def size(messages, tools, *, bytes_per_token=1):
@@ -178,13 +177,21 @@ class ContextBudget:
 			return count + images * IMAGE_TOKENS, window
 
 		def summarize(text, limit):
-			turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
-			                          {"role": "user", "content": text}], tools=[], provider=provider,
-			                max_output_tokens=limit, thinking=False)
-			if not turn.text or not turn.text.strip() or turn.stop_reason == "incomplete":
+			cut = ""
+			for _ in range(2):  # a summary that came back empty or cut off is asked for once more
+				turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
+				                          {"role": "user", "content": text}], tools=[], provider=provider,
+				                max_output_tokens=limit, thinking=False)
+				note = (turn.text or "").strip()
+				if note and turn.stop_reason != "incomplete":
+					break
+				cut = note or cut
+			else:
+				note = cut
+			if not note:
 				raise ValueError("Context handoff did not complete")
 			self.summary_calls += 1
-			return turn.text.strip()
+			return note
 		tokenize = count_qwen if isinstance(primary, ChatProvider) and primary.backend.name == "qwen" else None
 		updated = self._compact(view, tools, current_start, reserve or self.output, checkpoint, summarize, tokenize)
 		if updated:
@@ -223,7 +230,7 @@ class ContextBudget:
 		# Only release images that preceded an assistant response. New attachments still need a first read.
 		seen = next((i for i in range(len(items)-1, 0, -1)
 		             if items[i].get("role") == "assistant" or items[i].get("type") == "function_call"), seen)
-		limit = min(1024, window // 4)
+		limit = min(self.handoff, window // 4)
 		def fits(end):
 			return count(retained(end, "")) + reserve + limit <= window * 0.8
 		position = bisect_left(cuts, True, key=fits)

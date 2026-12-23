@@ -127,6 +127,29 @@ stop. This is why the catalog carries a `reasoning` tuple per model rather than 
 global default — the loop sends each model the cheapest effort it will actually accept,
 and `./test.sh providers` asserts that "none" never reaches the two that reject it.
 
+### What a failed request costs
+
+Read on 2026-12-23. **No provider says outright that a refused serverless request is free.** What they say:
+
+- Together charges serverless inference for "tokens, images, or seconds of audio or video processed"
+  ([how billing works](https://docs.together.ai/docs/administration/billing)). A 429 means it "is limiting
+  serverless requests during high demand" ([error codes](https://docs.together.ai/docs/error-codes)).
+  "Failed requests in the error file aren't billed" is about
+  [batch jobs](https://docs.together.ai/docs/inference/batch/overview#billing) only.
+- Fireworks calls the `usage` object of each response the source of truth for what was billed
+  ([overview](https://docs.fireworks.ai/serverless/overview)), and a 429 has none. A serverless 429 is a
+  request or token limit ([error codes](https://docs.fireworks.ai/guides/inference-error-codes)).
+- [OpenAI](https://developers.openai.com/api/docs/guides/error-codes) and
+  [Anthropic](https://platform.claude.com/docs/en/api/errors) list the same refusals and say nothing about billing them.
+
+So `refused_attempts` counts 400, 401, 402, 403, 404, 405, 412, 413, 422 and 429, whose documented causes
+are all refusals before the model runs. That these cost nothing is our inference. 408, 500, 502, 503, 504, 524
+and 529 are left out: nothing says they are free, and a timeout can follow real work.
+
+For a 429, Fireworks, OpenAI and Anthropic say to follow `Retry-After`; Together's
+[rate limit page](https://docs.together.ai/docs/serverless/rate-limits) names no header and asks for
+exponential backoff.
+
 ## The fallback
 
 ```
@@ -151,7 +174,9 @@ at 24 shards Fireworks load-sheds with 503 *inside* your rate limit, and that is
 case this exists for. `with_retries` still wraps the pair from the loop, so both
 platforms failing is what gets retried — up to four attempts at the pair.
 
-**It is never silent.** Every fall-over prints to stderr and increments
+**It is never silent.** Every fall-over prints to stderr, which `ivon -p` and `ivon runner` pass
+on, and the terminal shows it above the composer once per turn for each reason. The session keeps the
+provider the user chose, so the next request asks that one first. Every fall-over also increments
 `Usage.fallback_calls`, which rides the same accumulator as cost — so it sums through
 `CostTracker`, through the per-task deltas in `evals/harness.py`, through the merge
 across 24 shards, and lands in the run's JSON:
@@ -162,6 +187,57 @@ across 24 shards, and lands in the run's JSON:
 
 A mistyped `FIREWORKS_API_KEY` sends an entire eval to the more expensive platform and
 succeeds while doing it. Without that counter the only evidence would be the invoice.
+
+## Where a prompt goes
+
+`server_url(provider)` in `agent_loop/providers.py` decides the address of every model request, and nothing
+else does. It takes the provider's variable (`QWEN_BASE_URL`, `TOGETHER_BASE_URL`, `FIREWORKS_BASE_URL`,
+`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`), else the provider's own address. A variable that is set but empty or
+no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service in the `ivon` command
+and port 9000 on this machine in `python -m agent_loop`. A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE`
+and then the saved server fill it in when it is unset or empty.
+
+A key goes only to the address it was given with. When `--qwen-base-url` or a resumed session replaces the address
+that the environment names, `QWEN_API_KEY` stays behind; a session that ran with a key, or on a hosted provider's
+other address, stops and says which two variables to set together. A key in `IVON_ENV_FILE` is left out when the
+environment names another address than the file. A conversation that moves to another signed-in account says so.
+
+A stopped turn sends nothing more: each provider reaches its client only through `ProviderClient.client`, which
+checks for the stop first.
+
+Every place in the package that sends a prompt, a conversation or a part of one:
+
+| What is sent | Where in the code | What picks the address | Test |
+| --- | --- | --- | --- |
+| Each model turn | `loop.generate` | `server_url(PROVIDER)` | A, B |
+| A summary of older messages | `ContextBudget.request` | the same client as the turn | B |
+| The conversation, to count its tokens (`qwen` only) | `ChatProvider.count_qwen_tokens` | the same client as the turn | B |
+| A batch of pictures and the task | `loop.attach_images` | `server_url(PROVIDER)` | B |
+| A web page and the model's question about it | `WebClient.extract` | `server_url(PROVIDER)` | B |
+| Any of these after Fireworks failed | `FallbackProvider` | `server_url(FALLBACK)`: Together when its key is set, off with `FALLBACK=none` | C |
+| Any of these after the first model failed | `ModelFallbackProvider` | `server_url(FALLBACK_PROVIDER)`, only when the user named one | D |
+| A resumed conversation | `ivon_terminal.open_session` | the server saved in the session; a flag or `/model` moves it | E |
+| An unfinished task when the terminal opens | end of `ivon_terminal.terminal` | sent by itself only to the server it ran on | F |
+| Queued messages, retries | `settle`, `with_retries` | the server of the running session; nothing is sent after a stop | F, G |
+| Tool arguments the model writes | `mcp.HttpServer` | the caller's MCP configuration | H |
+| A search query the model writes | `WebClient.search` | Brave or Parallel, fixed addresses, needs their key | I |
+| A URL the model writes | `WebClient.fetch`, `image_bytes` | the model; public hosts only, no redirect to another host | I |
+
+- A: `test_ivon_resume.AddressTests.test_every_client_gets_its_address_from_one_function`
+- B: `test_ivon_resume.AddressTests.test_every_request_that_carries_a_conversation_goes_to_the_chosen_server`, and
+  `test_ivon_models.RunnerAccountTests` for every way to choose or misspell a server
+- C: `test_providers`, the fall-over checks
+- D: `test_ivon_overrides.FallbackWiringTests`, `test_ivon_models.RunnerAccountTests.test_qwen4_covers_for_another_model_as_the_signed_in_account`
+- E: `test_ivon_resume.ResumeTests`
+- F: `test_ivon_display.TerminalTests`
+- G: `test_headless.UsageEventTests.test_a_stopped_turn_sends_no_more_requests`, and
+  `test_ivon_resume.AddressTests.test_a_stop_during_any_request_makes_it_the_last` for summaries, token counts and pictures
+- H: `test_mcp`, the streamable HTTP test
+- I: `test_web`
+
+Shell commands of the `ivon` command run in a sandbox without network (`test_native_ivon.NativeIvonTests.test_a_shell_command_has_no_network`).
+Signing in sends no prompt. The model SDKs follow a redirect that the chosen server answers with, and use the
+proxy variables of the environment. A `--history-in` file names no server: whoever passes it picks one.
 
 ## What this cost in code
 

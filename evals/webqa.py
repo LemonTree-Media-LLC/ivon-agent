@@ -163,7 +163,7 @@ def run_task(task, variant, *, provider=None, model=None, retrieval=False, secon
 					with patch.dict(os.environ, {"AGENT_TIMEOUT_S": str(remaining()), "AGENT_MAX_RETRIES": "0"}):
 						return generate(**kwargs)
 
-				def extract(messages, _model, tools):
+				def extract(messages, _model, tools, **_):
 					# Same model for both search providers; WebClient.extract records its usage.
 					with patch.dict(os.environ, {"AGENT_TIMEOUT_S": str(remaining())}):
 						return provider.generate(messages, model, tools, timeout=remaining(),

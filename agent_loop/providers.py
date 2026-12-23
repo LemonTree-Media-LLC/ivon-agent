@@ -23,8 +23,11 @@ import os
 import random
 import re
 import sys
+import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Callable, Literal, Protocol, TypedDict
 
 from openai import (
@@ -35,6 +38,7 @@ from openai import (
 	RateLimitError,
 )
 
+from . import ivon_account
 from .tools import ToolCall
 
 # Claude's own SDK, optional so a checkout that never runs Claude needs no install for it.
@@ -69,11 +73,30 @@ DEFAULT_MAX_RETRIES = 3
 # either, so the environment is the only way in. voice/bridge.py uses it.
 
 
-def _env(name: str, default, cast=float):
+def number(name: str, text: str, cast=float, least=0):
 	try:
-		return cast(os.environ[name])
-	except (KeyError, ValueError):  # unset, or a typo in .env: the default still runs
+		value = cast(text)
+	except ValueError:
+		raise ValueError(f"{name} must be a number, not {text!r}") from None
+	if not least <= value < float("inf"):  # NaN fails this too
+		raise ValueError(f"{name} must be a finite number of at least {least}, not {text!r}")
+	return value
+
+
+def _env(name: str, default, cast=float):
+	text = os.getenv(name)
+	try:
+		cast(text)
+	except (TypeError, ValueError):  # unset, or a typo in .env: the default still runs
 		return default
+	return number(name, text, cast)
+
+
+def max_output_setting() -> int | None:
+	for name in ("MAX_OUTPUT_TOKENS", "QWEN_MAX_OUTPUT_TOKENS"):
+		if text := os.getenv(name):
+			return number(name, text, int, 1)
+	return None
 
 # Provider selection: PROVIDER=fireworks (default) | together | openai | qwen
 # Fireworks is the default because it is the only one of the two hosted platforms that
@@ -125,14 +148,20 @@ DEFAULT_MAX_OUTPUT_TOKENS = 8192
 # Together's. That is not a crash - it is a plausible-looking invoice that is 2x off, so
 # the key stays a pair and the next platform cannot reintroduce the bug.
 #
-# Prices are USD per 1M tokens, read from each platform's own pricing page on 2026-09-07
-# and unverified since. `./test.sh pricing` re-reads them; if a number here disagrees
-# with the page, the page is right.
+# Prices are USD per 1M tokens, read from each platform's own pricing page on 2026-09-07,
+# or later where a comment says so. If a number here disagrees with the page, the page is right.
+#
+# `retired` is the day a platform stopped serving a model, or the day we found it gone. The
+# entry stays, because stored eval runs are priced by it, but Ivon does not offer the model
+# and nothing falls over to it. Checked 2026-12-23 against Together's and OpenAI's
+# deprecation pages and model lists, and Fireworks' serverless pricing page. `replacement` is
+# what Ivon still offers in its place, which may be on another platform.
 #
 # `reasoning` is not cosmetic. GLM 5.3 and Kimi K3 reason unconditionally: a request that
-# asks either of them for effort "none" is rejected outright, so "none" is absent from
-# their tuples and must stay absent. We send the first entry - the cheapest the model
-# will accept - unless REASONING_EFFORT says otherwise.
+# asks either of them for effort "none" is rejected outright, or accepted and ignored
+# (Together, Kimi K3), so "none" is absent from their tuples and must stay absent. We
+# send the first entry - the cheapest the model will accept - unless REASONING_EFFORT
+# says otherwise.
 
 @dataclass(frozen=True)
 class Model:
@@ -150,6 +179,11 @@ class Model:
 	streaming_only: bool = False
 	image_formats: tuple[str, ...] | None = None  # native accepted formats; None: unverified
 	rejected_image_formats: tuple[str, ...] = ()  # '*': all; unlisted formats are unverified
+	retired: str = ""  # the platform no longer serves it
+	replacement: str = ""  # what to use once it is retired
+	cache_write: float = 1.0  # price of a token written to the cache, as a multiple of `input`
+	# (tokens, input multiple, output multiple): a longer prompt pays these for the whole request.
+	long_prompt: tuple[int, float, float] | None = None
 
 
 # Effort ladders, named once so the tables below stay readable.
@@ -172,36 +206,35 @@ CATALOG: dict[str, dict[str, Model]] = {
 		# Fireworks and floats to whatever is current, which would silently change what a
 		# stored eval number means.
 		"deepseek-v4-pro":  Model("accounts/fireworks/models/deepseek-v4-pro-0813",   1.32, 0.044, 3.96, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23", replacement="deepseek-v4.1-flash from together"),
 		"deepseek-v4-flash": Model("accounts/fireworks/models/deepseek-v4-flash-0731", 0.22, 0.007, 0.66, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23", replacement="deepseek-v4.1-flash from together"),
 		"glm-5.3":          Model("accounts/fireworks/models/glm-5p3",          1.40, 0.26,  4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("accounts/fireworks/models/glm-5p3-flash",    0.15, 0.03,  0.50, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
-		# Text only. Price and context unverified (this account got 401 for it on 2026-12-07): 0.30/1.20 is an
-		# upper guess until --live confirms the id and the pricing page the rates.
-		"nemotron-lightning-3.5": Model("accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b", 0.30, 0.30, 1.20, _TOGGLEABLE, 131_072,
+		# Text only. Price and context from its Fireworks model page, 2026-12-23.
+		"nemotron-lightning-3.5": Model("accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b", 0.05, 0.01, 0.20, _TOGGLEABLE, 262_144,
 		                         max_images=0, image_formats=(), rejected_image_formats=("*",)),
 		"kimi-k3":          Model("accounts/fireworks/models/kimi-k3",          3.00, 0.30, 15.00, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 		"qwen-3.7-plus":    Model("accounts/fireworks/models/qwen3p7-plus",     0.40, 0.08,  1.60, _TOGGLEABLE, 262_144, max_images=30, vision=True, image_batch=8,
-		                         image_formats=None),
+		                         image_formats=None, retired="2026-12-23", replacement="qwen-3.8-max"),
 		"qwen-3.8-max":     Model("accounts/fireworks/models/qwen3p8-max",      2.00, 0.25,  6.00, _TOGGLEABLE, _M, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 	},
 	"together": {
 		"deepseek-v4-pro":  Model("deepseek-ai/DeepSeek-V4-Pro-0813",   1.32, 0.13, 3.96, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-09", replacement="deepseek-v4.1-flash"),
 		"deepseek-v4-flash": Model("deepseek-ai/DeepSeek-V4-Flash-0731", 0.14, 0.03, 0.28, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-10-22", replacement="deepseek-v4.1-flash"),
 		# The newer Flash tier (Together's pricing page, 2026-12-07). Vision verified 2026-12-07: a JPEG data URL is described
 		# correctly (200, 0.6 s); its maximum images per request is not published.
 		# Its ladder has no "medium": the API takes none, low, high, xhigh or max (probed 2026-12-10).
-		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, ("none", "low", "high", "xhigh", "max"), _M, vision=True, image_batch=8),
-		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.40, 0.26, 4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
+		"deepseek-v4.1-flash": Model("deepseek-ai/DeepSeek-V4.1-Flash", 0.30, 0.006, 1.20, ("none", "low", "high", "xhigh", "max"), 1_000_000, vision=True, image_batch=8),
+		"glm-5.3":          Model("zai-org/GLM-5.3",                    1.26, 0.234, 3.96, ("low", "medium", "high", "max"), 1_048_575, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
-		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  _M, 32_768, vision=True, image_batch=8,
+		"glm-5.3-flash":    Model("zai-org/GLM-5.3-Flash",              0.15, 0.03, 0.50, _ALWAYS_ON,  1_048_575, 32_768, vision=True, image_batch=8,
 		                         image_formats=_RASTER_IMAGES, rejected_image_formats=("heif", "heic", "avif", "pdf")),
 		"kimi-k3":          Model("moonshotai/Kimi-K3",                 3.00, 0.30, 15.00, _ALWAYS_ON, _M, 32_768, vision=True, image_batch=8,
 		                         image_formats=_RASTER_IMAGES, rejected_image_formats=("heif", "heic", "avif", "pdf")),
@@ -209,9 +242,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		# rate, which over-states the cost rather than under-stating it.
 		# "max" is a 400 here, unlike on Fireworks (probed 2026-12-10).
 		"qwen-3.7-plus":    Model("Qwen/Qwen3.7-Plus",                  0.32, 0.32, 1.28, ("none", "low", "medium", "high"), 1_000_000, vision=True, image_batch=8, streaming_only=True,
-		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
+		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",), retired="2026-12-23", replacement="deepseek-v4.1-flash"),
 		"qwen-3.8-max":     Model("Qwen/Qwen3.8-2.4T-A95B",             2.00, 0.25, 6.00, ("low", "medium", "xhigh"), _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",)),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-11-04", replacement="qwen-3.8-max from fireworks"),
 	},
 	# Self-hosted vLLM on the local box: the GPU is already paid for, so per-token is 0.
 	"qwen": {
@@ -222,35 +255,37 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"qwen4": Model("qwen4", 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, vision=True, image_batch=4),
 	},
 	# Claude through the Messages API (the official SDK, not an OpenAI-compatible shim).
-	# $0.10 in / $0.50 out up to 100K prompt tokens ($0.50 / $2.50 above that, which these
-	# prompts never reach); cache reads at a tenth of the input rate. Effort low..max,
-	# medium when unset; thinking is adaptive and can be turned off at high or below.
+	# A prompt above 100,000 tokens, cached ones included, costs five times as much; the
+	# five-minute cache write that every request here asks for costs 1.25 times the input rate
+	# (Claude's pricing page, 2026-12-23). Effort low..max, medium when unset; thinking is
+	# adaptive and can be turned off at high or below.
 	"anthropic": {
-		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), _M, 32_768,
-		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES),
+		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), 1_000_000, 32_768,
+		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES, cache_write=1.25, long_prompt=(100_000, 5, 5)),
 	},
 	"openai": {
-		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
+		# OpenAI shuts gpt-5.4-nano down on 2027-04-01 and names gpt-6-luna as its replacement.
+		# Of its 400,000-token window, input may take 272,000.
+		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, ("none", "low", "medium", "high", "xhigh"), 272_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
-		"gpt-5-nano":   Model("gpt-5-nano",   0.05, 0.005, 0.40, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
-		"gpt-5-mini":   Model("gpt-5-mini",   0.25, 0.025, 2.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
-		"gpt-5":        Model("gpt-5",        1.25, 0.125, 10.00, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
-		# $0.10 in / $0.50 out as quoted on 2026-12-07; no cached rate known, so billed at the full input rate.
-		# The context is not verified: 400k like the gpt-5 family.
-		"gpt-6-luna":   Model("gpt-6-luna",   0.10, 0.10, 0.50, _TOGGLEABLE, 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
+		"gpt-5-nano":   Model("gpt-5-nano",   0.05, 0.005, 0.40, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
+		"gpt-5-mini":   Model("gpt-5-mini",   0.25, 0.025, 2.00, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
+		"gpt-5":        Model("gpt-5",        1.25, 0.125, 10.00, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
+		# From its model page, 2026-12-23. The window is 1,050,000 tokens, of which input may take 922,000.
+		# The other prices apply up to 272,000 input tokens. Cache writes are billed from GPT-5.6 on.
+		"gpt-6-luna":   Model("gpt-6-luna",   0.10, 0.01, 0.50, ("none", "low", "medium", "high", "xhigh", "max"), 922_000, max_images=1500, vision=True, image_batch=8,
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES,
+		                         cache_write=1.25, long_prompt=(272_000, 2, 1.5)),
 	},
 }
 
-# USD per 1M tokens, keyed by (platform, id-on-the-wire). Derived, never edited: the
-# catalog is the one place a price is written down.
-PRICING: dict[tuple[str, str], dict[str, float]] = {
-	(provider, m.id): {"input": m.input, "cached_input": m.cached_input, "output": m.output}
-	for provider, models in CATALOG.items()
-	for m in models.values()
+# Prices keyed by (platform, id-on-the-wire). Derived, never edited: the catalog is the one
+# place a price is written down.
+PRICING: dict[tuple[str, str], Model] = {
+	(provider, m.id): m for provider, models in CATALOG.items() for m in models.values()
 }
 
 
@@ -266,10 +301,19 @@ def resolve_model(name: str, provider: str) -> str:
 	if name in {alias for models in CATALOG.values() for alias in models}:
 		# .env pins MODEL, so the likely cause is overriding PROVIDER without it. Say so:
 		# the alternative is a stack trace that names neither variable.
-		known = ", ".join(sorted(CATALOG.get(provider, {}))) or "no models in the catalog"
+		known = ", ".join(sorted(a for a, m in CATALOG.get(provider, {}).items() if not m.retired)) or "no models in the catalog"
+		elsewhere = ", ".join(p for p, models in CATALOG.items() if name in models and not models[name].retired)
 		raise ValueError(
-			f"{provider!r} does not serve {name!r}. Set MODEL= to clear it, or to one of: {known}")
+			f"{provider!r} does not serve {name!r}{f' (try {elsewhere})' if elsewhere else ''}. "
+			f"Set MODEL= to clear it, or to one of: {known}")
 	return name
+
+
+def refused(reason: str) -> ValueError:
+	"""The error for a request we will not send, so it is no failed attempt."""
+	error = ValueError(reason)
+	error.failed_attempts = 0
+	return error
 
 
 def model_spec(model_id: str, provider: str) -> Model | None:
@@ -278,6 +322,49 @@ def model_spec(model_id: str, provider: str) -> Model | None:
 		if entry.id == model_id:
 			return entry
 	return None
+
+
+def retirement(model_id: str, provider: str) -> str | None:
+	"""Why a model can no longer be asked for, in one sentence that names what to use. None while it is served."""
+	spec = model_spec(model_id, provider)
+	if spec is not None and spec.retired:
+		return f"{provider} no longer serves {alias_for(model_id, provider)}; use {spec.replacement}"
+	if (provider, model_id) == ("qwen", QWEN_MODEL) and ivon_account.in_use():  # another server may still have it
+		return f"Ivon no longer serves {QWEN_MODEL}; use qwen4"
+	return None
+
+
+def refuse_retired(model_id: str, provider: str) -> None:
+	if reason := retirement(model_id, provider):
+		raise ValueError(reason)
+
+
+EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def accepted_effort(effort: str, model: str, provider: str, covering: bool = False) -> str:
+	"""The reasoning level to send for `effort`, checked against the catalog.
+
+	Together accepts a level Kimi K3 does not have and says nothing, so the check is ours.
+	A model covering for another did not choose the level: it takes its nearest one. A
+	token budget, or a model the catalog does not list, passes through."""
+	spec = model_spec(model, provider)
+	if spec is None or effort in spec.reasoning or effort not in EFFORT_ORDER:
+		return effort
+	if covering:
+		at = EFFORT_ORDER.index(effort)
+		return min(spec.reasoning, key=lambda level: (abs(EFFORT_ORDER.index(level) - at), -EFFORT_ORDER.index(level)))
+	levels = ", ".join("off" if level == "none" else level for level in spec.reasoning)
+	raise refused(f"{alias_for(model, provider)} does not take effort {effort!r}; it takes these reasoning levels: {levels}")
+
+
+REASONING_ROOM = 8192
+
+
+def answer_room(limit: int, model: str, provider: str) -> int:
+	"""The output limit for a short side answer: a model that cannot stop reasoning thinks inside it first."""
+	spec = model_spec(model, provider)
+	return limit if spec is None or spec.reasoning[0] in ("none", "minimal") else max(limit, REASONING_ROOM)
 
 
 def image_parts(messages) -> list[dict]:
@@ -291,7 +378,7 @@ def image_parts(messages) -> list[dict]:
 def image_limit(model: str, provider: str) -> int:
 	spec = model_spec(model, provider)
 	if spec is None or not spec.vision:
-		raise ValueError(f"image input is unsupported or unverified for {provider}/{model}")
+		raise refused(f"image input is unsupported or unverified for {provider}/{model}")
 	return spec.max_images if spec.max_images is not None else spec.image_batch
 
 
@@ -301,11 +388,11 @@ def validate_images(messages, model: str, provider: str) -> None:
 		return
 	limit = image_limit(model, provider)
 	if len(parts) > limit:
-		raise ValueError(f"{provider}/{model} accepts at most {limit} images per request; got {len(parts)}")
+		raise refused(f"{provider}/{model} accepts at most {limit} images per request; got {len(parts)}")
 	if provider == "fireworks" and sum(len(part.get("image_url", "")) for part in parts) >= 10_000_000:
-		raise ValueError("Fireworks image payload must be below 10 MB")
+		raise refused("Fireworks image payload must be below 10 MB")
 	if provider == "openai" and len(json.dumps(messages).encode()) > 512_000_000:
-		raise ValueError("OpenAI request payload exceeds 512 MB")
+		raise refused("OpenAI request payload exceeds 512 MB")
 
 
 def alias_for(model_id: str, provider: str) -> str | None:
@@ -354,21 +441,24 @@ class Usage:
 
 
 def compute_cost(model: str, input_tokens: int, cached_input_tokens: int,
-                 output_tokens: int, provider: str = "") -> float:
+                 output_tokens: int, provider: str = "", cache_write_tokens: int = 0) -> float:
 	"""Return USD cost for one call, or 0.0 if that platform has no price for the model.
 
 	`provider` is not optional in spirit: two platforms serve GLM 5.3 under the same id at
 	different cached rates, so a price without a platform is a coin flip. It defaults to
-	"" so an unpriced call is free rather than a crash mid-eval.
+	"" so an unpriced call is free rather than a crash mid-eval. Tokens read from the cache
+	and tokens written to it are both part of `input_tokens`.
 	"""
 	price = PRICING.get((provider, model))
 	if price is None:
 		return 0.0
-	uncached = max(input_tokens - cached_input_tokens, 0)
+	limit, more_in, more_out = price.long_prompt or (0, 1, 1)
+	if input_tokens <= limit:
+		more_in = more_out = 1
+	fresh = max(input_tokens - cached_input_tokens - cache_write_tokens, 0) + cache_write_tokens * price.cache_write
 	return (
-		uncached * price["input"]
-		+ cached_input_tokens * price["cached_input"]
-		+ output_tokens * price["output"]
+		(fresh * price.input + cached_input_tokens * price.cached_input) * more_in
+		+ output_tokens * price.output * more_out
 	) / 1_000_000
 
 
@@ -377,13 +467,31 @@ class CostTracker:
 	"""Accumulates usage across calls so the agent loop can report totals / enforce budgets."""
 	total: Usage = field(default_factory=Usage)
 	calls: int = 0
+	# Requests that failed, whether retried, served by a fallback or given up on. A provider may
+	# still bill what they did, and reports no usage for it.
+	failed_attempts: int = 0
+	refused_attempts: int = 0  # the part of failed_attempts that no provider worked on
+	on_record: Callable[[], None] | None = None  # sees the totals right after each call or failure
+	_lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
 	def record(self, turn) -> None:
 		"""`turn` is anything with a `.usage`; typed loosely so this module needs no
 		provider import and can be shared by every backend."""
-		self.calls += 1
-		if turn.usage is not None:
-			self.total = self.total + turn.usage
+		with self._lock:  # calls may finish on several threads; none is lost or reported out of order
+			self.calls += 1
+			if turn.usage is not None:
+				self.total = self.total + turn.usage
+				self.failed_attempts += turn.usage.fallback_calls
+			self.refused_attempts += getattr(turn, "refused_attempts", 0)
+			if self.on_record is not None:
+				self.on_record()
+
+	def record_failure(self, attempts: int, refused: int = 0) -> None:
+		with self._lock:
+			self.failed_attempts += attempts
+			self.refused_attempts += refused
+			if self.on_record is not None:
+				self.on_record()
 
 	def summary(self) -> str:
 		u = self.total
@@ -464,6 +572,7 @@ class ModelTurn:
 	tool_calls: list[ToolCall] | None
 	usage: Usage | None
 	stop_reason: str | None
+	refused_attempts: int = 0  # requests turned away before a fallback gave this turn
 
 
 OnText = Callable[[str], None]
@@ -489,10 +598,26 @@ class Provider(Protocol):
 	) -> ModelTurn: ...
 
 
-class OpenAIProvider:
+class ProviderClient:
+	"""Every request of a provider goes through its `client`, so a stopped turn sends no more of them."""
+
+	@property
+	def client(self):
+		if wait := RETRY_WAIT.get():
+			wait.check()
+		return self._client
+
+	@client.setter
+	def client(self, client):
+		self._client = client
+
+
+class OpenAIProvider(ProviderClient):
+	covering = False  # set on the second of a fallback pair
+
 	def __init__(self, client: OpenAI | None = None, timeout: float = DEFAULT_TIMEOUT_S):
 		# max_retries=0: the retry loop in with_retries() owns retries, not the SDK.
-		self.client = client or OpenAI(timeout=timeout, max_retries=0)
+		self.client = client or OpenAI(base_url=server_url("openai"), timeout=timeout, max_retries=0)
 
 	def generate(
 		self,
@@ -516,7 +641,7 @@ class OpenAIProvider:
 			"reasoning": {"effort": DEFAULT_REASONING_EFFORT},
 		}
 		if thinking is None and os.getenv("REASONING_EFFORT"):
-			kwargs["reasoning"] = {"effort": os.environ["REASONING_EFFORT"]}  # as ChatProvider honours it
+			kwargs["reasoning"] = {"effort": accepted_effort(os.environ["REASONING_EFFORT"], model, "openai", self.covering)}
 		if thinking is not None:
 			kwargs["reasoning"] = {"effort": ("high" if thinking else
 			    "none" if model.startswith(("gpt-5.4", "gpt-6")) else "minimal")}
@@ -563,8 +688,8 @@ class OpenAIProvider:
 				cached_input_tokens=cached,
 				output_tokens=response.usage.output_tokens,
 				reasoning_tokens=reasoning,
-				cost_usd=compute_cost(model, response.usage.input_tokens, cached,
-				                      response.usage.output_tokens, "openai"),
+				cost_usd=compute_cost(model, response.usage.input_tokens, cached, response.usage.output_tokens, "openai",
+				                      cache_write_tokens=getattr(in_details, "cache_write_tokens", 0) or 0),
 			)
 
 		return ModelTurn(
@@ -606,6 +731,20 @@ BACKENDS: dict[str, Backend] = {
 }
 
 
+# Each provider's address variable, and where its requests go while that is unset.
+ADDRESSES = {**{name: (b.base_url_env, b.base_url) for name, b in BACKENDS.items()},
+             "openai": ("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+             "anthropic": ("ANTHROPIC_BASE_URL", "https://api.anthropic.com")}
+
+
+def server_url(provider: str) -> str:
+	"""The address a provider's requests go to, and with them the conversation. Nothing else decides it."""
+	variable, default = ADDRESSES[provider]
+	if url := ivon_account.named_address(variable):
+		return url
+	return ivon_account.gateway() if provider == "qwen" and ivon_account.RUNNER else default
+
+
 # Fireworks reports prompt-cache hits ONLY in this response header. Its body's
 # `prompt_tokens_details.cached_tokens` is present and always 0, which is the worst shape
 # a discrepancy can take: it looks like an answer. Reading the body alone billed every
@@ -642,7 +781,7 @@ def _parses(arguments: str) -> bool:
 	return True
 
 
-class ChatProvider:
+class ChatProvider(ProviderClient):
 	"""Any OpenAI-compatible Chat Completions endpoint, hosted or self-hosted.
 
 	The rest of the loop speaks the Responses API shapes (Message / FunctionCallItem /
@@ -654,6 +793,8 @@ class ChatProvider:
 	  MAX_OUTPUT_TOKENS  override the catalog's per-model cap
 	  QWEN_THINKING=0    disable thinking on vLLM (enabled by default)
 	"""
+
+	covering = False  # set on the second of a fallback pair
 
 	def __init__(
 		self,
@@ -671,11 +812,11 @@ class ChatProvider:
 		self.backend = BACKENDS[backend] if isinstance(backend, str) else backend
 		b = self.backend
 		self.client = client or OpenAI(
-			base_url=base_url or os.getenv(b.base_url_env, b.base_url),
+			base_url=base_url or server_url(b.name),
 			# "EMPTY" is what vLLM wants and what a hosted platform will reject with a
 			# 401 - which is the right failure: a missing key should not look like a
 			# model error 200 requests into an eval.
-			api_key=api_key or os.getenv(b.api_key_env, "EMPTY"),
+			api_key=api_key or os.getenv(b.api_key_env) or "EMPTY",
 			timeout=timeout,
 			max_retries=0,
 		)
@@ -684,11 +825,10 @@ class ChatProvider:
 		self.thinking = thinking if thinking is not None else (
 			os.getenv("QWEN_THINKING", "1") == "1" if b.reasoning_style == "chat_template" else True)
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
-		self.temperature = temperature if temperature is not None else float(
-			os.getenv("QWEN_TEMPERATURE", DEFAULT_TEMPERATURE))
-		self.seed = seed if seed is not None else int(os.getenv("QWEN_SEED", DEFAULT_SEED))
-		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else (
-			int(env) if (env := os.getenv("MAX_OUTPUT_TOKENS") or os.getenv("QWEN_MAX_OUTPUT_TOKENS")) else None)
+		self.temperature = temperature if temperature is not None else number(
+			"QWEN_TEMPERATURE", os.getenv("QWEN_TEMPERATURE", DEFAULT_TEMPERATURE))
+		self.seed = seed if seed is not None else number("QWEN_SEED", os.getenv("QWEN_SEED", DEFAULT_SEED), int, float("-inf"))
+		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else max_output_setting()
 
 	# -- Responses-style input -> Chat Completions messages --------------------
 
@@ -753,8 +893,11 @@ class ChatProvider:
 		if self.backend.reasoning_style == "chat_template":
 			extra_body["chat_template_kwargs"] = {"enable_thinking": effective_thinking}
 			return
+		if self.reasoning_effort and thinking is None:
+			kwargs["reasoning_effort"] = accepted_effort(self.reasoning_effort, kwargs["model"], self.backend.name, self.covering)
+			return
 		ladder = spec.reasoning if spec else _TOGGLEABLE
-		kwargs["reasoning_effort"] = (self.reasoning_effort if thinking is None else None) or (ladder[-1] if effective_thinking else ladder[0])
+		kwargs["reasoning_effort"] = ladder[-1] if effective_thinking else ladder[0]
 
 	def _prompt(self, messages: Messages, model: str, tools: list[dict] | None,
 	            tool_choice: str | None, thinking: bool | None) -> tuple[dict, dict]:
@@ -945,7 +1088,7 @@ def _claude_image(part: dict) -> dict:
 	return {"type": "image", "source": {"type": "url", "url": url}}
 
 
-class AnthropicProvider:
+class AnthropicProvider(ProviderClient):
 	"""Claude through the official SDK's Messages API, speaking the loop's Responses shapes.
 
 	The loop's history (Message / FunctionCallItem / FunctionCallOutputItem) becomes a
@@ -959,13 +1102,14 @@ class AnthropicProvider:
 	"""
 
 	name = "anthropic"
+	covering = False  # set on the second of a fallback pair
 
 	def __init__(self, client=None, timeout: float = DEFAULT_TIMEOUT_S, reasoning_effort: str | None = None):
 		if client is None:
 			if _anthropic is None:
 				raise RuntimeError("the anthropic package is not installed: pip install -r requirements.txt")
 			# max_retries=0: with_retries() owns retries, as for every other platform.
-			client = _anthropic.Anthropic(timeout=timeout, max_retries=0)
+			client = _anthropic.Anthropic(base_url=server_url("anthropic"), timeout=timeout, max_retries=0)
 		self.client = client
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
 
@@ -1023,7 +1167,7 @@ class AnthropicProvider:
 			out.append(tool)
 		return out
 
-	def _effort(self, kwargs: dict, spec: Model | None, thinking: bool | None) -> None:
+	def _effort(self, kwargs: dict, thinking: bool | None) -> None:
 		if thinking is False:
 			kwargs["thinking"] = {"type": "disabled"}
 			kwargs["output_config"] = {"effort": "low"}
@@ -1031,10 +1175,7 @@ class AnthropicProvider:
 		kwargs["thinking"] = {"type": "adaptive"}
 		effort = "high" if thinking else self.reasoning_effort
 		if effort:
-			ladder = spec.reasoning if spec else ()
-			if ladder and effort not in ladder:
-				raise ValueError(f"effort {effort!r} is not one of {', '.join(ladder)}")
-			kwargs["output_config"] = {"effort": effort}
+			kwargs["output_config"] = {"effort": accepted_effort(effort, kwargs["model"], self.name, self.covering)}
 
 	def generate(
 		self,
@@ -1065,7 +1206,7 @@ class AnthropicProvider:
 		}
 		if system:
 			kwargs["system"] = system
-		self._effort(kwargs, spec, thinking)
+		self._effort(kwargs, thinking)
 		if tools:
 			kwargs["tools"] = self._to_tools(tools, stream)
 			kwargs["tool_choice"] = {"required": {"type": "any"}, "none": {"type": "none"}}.get(
@@ -1125,13 +1266,8 @@ class AnthropicProvider:
 			written = u.get("cache_creation_input_tokens") or 0
 			total_in = (u.get("input_tokens") or 0) + read + written  # Claude counts the three apart
 			out = u.get("output_tokens") or 0
-			price = PRICING.get((self.name, model))
-			usage = Usage(
-				input_tokens=total_in, cached_input_tokens=read, output_tokens=out,
-				# A cache write costs a quarter more than plain input.
-				cost_usd=compute_cost(model, total_in, read, out, self.name)
-				         + (written * price["input"] * 0.25 / 1_000_000 if price else 0.0),
-			)
+			usage = Usage(input_tokens=total_in, cached_input_tokens=read, output_tokens=out,
+			              cost_usd=compute_cost(model, total_in, read, out, self.name, cache_write_tokens=written))
 		stop = {"end_turn": "completed", "tool_use": "completed", "stop_sequence": "completed",
 		        "max_tokens": "incomplete", "model_context_window_exceeded": "incomplete"}.get(stop_reason, stop_reason)
 		return ModelTurn(text=text or None, tool_calls=calls or None, usage=usage, stop_reason=stop)
@@ -1158,6 +1294,49 @@ def can_fail_over(exc: Exception) -> bool:
 	return isinstance(exc, APIStatusError) and exc.status_code in (401, 403, 404, 408, 429)
 
 
+def failed_attempts(exc: Exception) -> int:
+	"""The provider requests behind a failure: one, unless the error says otherwise."""
+	return getattr(exc, "failed_attempts", 1)
+
+
+# Statuses with which a provider turns a request away unprocessed; docs/PROVIDERS.md has the sources.
+# 408 and every 5xx stay out: the model may have started, and no provider says that is free.
+REFUSED_STATUSES = frozenset((400, 401, 402, 403, 404, 405, 412, 413, 422, 429))
+
+
+def turned_away(exc: Exception) -> bool:
+	return getattr(getattr(exc, "response", None), "status_code", None) in REFUSED_STATUSES
+
+
+def refused_attempts(exc: Exception) -> int:
+	"""How many of `failed_attempts(exc)` a provider turned away."""
+	return getattr(exc, "refused_attempts", int(turned_away(exc)))
+
+
+# How a caller that hides stderr hears of a cover: called with the first provider, the second, and why.
+ON_COVER: ContextVar[Callable[[str, str, str], None] | None] = ContextVar("ON_COVER", default=None)
+
+
+def cover(first: Exception, names: tuple[str, str], line: str, generate: Callable[[], ModelTurn]) -> ModelTurn:
+	"""Say so, ask the second provider, and count the request the first one failed on the turn or on the error."""
+	try:
+		if wait := RETRY_WAIT.get():
+			wait.check()
+		print(f"[fallback] {line}", file=sys.stderr, flush=True)
+		if tell := ON_COVER.get():
+			status = getattr(first, "status_code", None)
+			tell(*names, f"HTTP {status}" if status else type(first).__name__)
+		turn = generate()
+	except Exception as exc:
+		exc.failed_attempts = 1 + min(1, failed_attempts(exc))
+		exc.refused_attempts = turned_away(first) + turned_away(exc)
+		raise
+	turn.usage = turn.usage or Usage()  # a turn without usage must still count
+	turn.usage.fallback_calls += 1
+	turn.refused_attempts = int(turned_away(first))
+	return turn
+
+
 class FallbackProvider:
 	"""The same model on a second platform when the first will not serve it.
 
@@ -1177,16 +1356,16 @@ class FallbackProvider:
 
 	def __init__(self, primary: ChatProvider, secondary: ChatProvider):
 		self.primary, self.secondary = primary, secondary
+		secondary.covering = True
 
 	def _twin(self, model: str) -> str | None:
 		"""The secondary's id for the same weights, or None if it cannot serve them."""
 		alias = alias_for(model, self.primary.backend.name)
 		entry = CATALOG[self.secondary.backend.name].get(alias) if alias else None
-		return entry.id if entry else None
+		return entry.id if entry and not entry.retired else None
 
 	def generate(self, messages: Messages, model: str, tools: list[dict] | None, **kw) -> ModelTurn:
-		if image_parts(messages):
-			twin = self._twin(model)
+		if image_parts(messages) and (twin := self._twin(model)):
 			validate_images(messages, twin, self.secondary.backend.name)
 		try:
 			return self.primary.generate(messages, model, tools, **kw)
@@ -1194,14 +1373,9 @@ class FallbackProvider:
 			twin = self._twin(model)
 			if twin is None or not can_fail_over(exc):
 				raise
-			print(f"[fallback] {self.primary.backend.name} -> {self.secondary.backend.name} "
-			      f"({type(exc).__name__}: {exc}); retrying as {twin}", file=sys.stderr, flush=True)
-			turn = self.secondary.generate(messages, twin, tools, **kw)
-			# Attribute the call before it reaches the tracker. A turn with no usage still
-			# gets one, or a fallback that returned nothing would not be counted.
-			turn.usage = (turn.usage or Usage())
-			turn.usage.fallback_calls += 1
-			return turn
+			names = self.primary.backend.name, self.secondary.backend.name
+			line = f"{names[0]} -> {names[1]} ({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}"
+			return cover(exc, names, line, lambda: self.secondary.generate(messages, twin, tools, **kw))
 
 
 # Who covers for whom when the primary will not serve. Fireworks and Together carry the
@@ -1209,17 +1383,39 @@ class FallbackProvider:
 # fallback that leaves the machine is a different experiment, not the same one.
 DEFAULT_FALLBACK: dict[str, str] = {"fireworks": "together"}
 
+KEY_NAMES = (*(b.api_key_env for b in BACKENDS.values()), "OPENAI_API_KEY", "ANTHROPIC_API_KEY")
+
+
+def require_key(name: str) -> None:
+	if not os.getenv(name):
+		raise RuntimeError(f"{name} is not set in the environment")
+
+
+def without_keys(text: str) -> str:
+	"""`text` with every provider key and the sign-in token taken out: some servers quote the one they refuse."""
+	for name in KEY_NAMES:
+		key = os.getenv(name, "").strip()
+		if len(key) >= 8:
+			text = text.replace(key, f"[{name}]")
+	if account := ivon_account.load():
+		text = text.replace(account["api_token"], "[sign-in token]")
+	return text
+
 
 def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] | None = None) -> ChatProvider:
 	backend = BACKENDS[name]
 	if credential is not None:
 		from .credentials import sdk_client
 		return ChatProvider(backend=name, client=sdk_client(name, credential,
-			base_url=os.getenv(backend.base_url_env, backend.base_url), timeout=timeout))
+			base_url=server_url(name), timeout=timeout))
 	# vLLM is happy without a key; a hosted platform is not, and finding that out on
 	# request 1 beats finding it out on request 200 of an eval shard.
-	if name != "qwen" and not os.getenv(backend.api_key_env):
-		raise RuntimeError(f"{backend.api_key_env} is not set in the environment or .env")
+	if name != "qwen":
+		require_key(backend.api_key_env)
+	elif ivon_account.runner_needs_account():
+		if (account := ivon_account.load()) is None:
+			raise ValueError("not signed in; run ivon login")
+		return ChatProvider(backend=backend, timeout=timeout, api_key=account["api_token"])
 	return ChatProvider(backend=backend, timeout=timeout)
 
 
@@ -1253,16 +1449,14 @@ def _make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	if name == "anthropic":
 		if credential is not None:
 			from .credentials import anthropic_client
-			return AnthropicProvider(client=anthropic_client(credential, timeout=timeout))
-		if not os.getenv("ANTHROPIC_API_KEY"):
-			raise RuntimeError("ANTHROPIC_API_KEY is not set in the environment or .env")
+			return AnthropicProvider(client=anthropic_client(credential, base_url=server_url("anthropic"), timeout=timeout))
+		require_key("ANTHROPIC_API_KEY")
 		return AnthropicProvider(timeout=timeout)
 	if name == "openai":
 		if credential is not None:
 			from .credentials import sdk_client
-			return OpenAIProvider(client=sdk_client(name, credential, timeout=timeout))
-		if not os.getenv("OPENAI_API_KEY"):
-			raise RuntimeError("OPENAI_API_KEY is not set in the environment or .env")
+			return OpenAIProvider(client=sdk_client(name, credential, base_url=server_url(name), timeout=timeout))
+		require_key("OPENAI_API_KEY")
 		return OpenAIProvider(timeout=timeout)
 	known = ", ".join(["openai", "anthropic", *BACKENDS])
 	raise ValueError(f"unknown PROVIDER {name!r} (expected one of: {known})")
@@ -1277,6 +1471,10 @@ class ModelFallbackProvider:
 	def __init__(self, primary, secondary, primary_name, secondary_name, model):
 		self.primary, self.secondary = primary, secondary
 		self.primary_name, self.secondary_name, self.model = primary_name, secondary_name, model
+		self.name = primary_name  # whose catalog entry sizes an image batch
+		secondary.covering = True
+		if isinstance(secondary, ChatProvider) and secondary.reasoning_effort is None:
+			secondary.reasoning_effort = "high"  # by itself a hosted model reasons at its deepest level
 
 	def generate(self, messages, model, tools, **kw):
 		emitted = False
@@ -1293,19 +1491,25 @@ class ModelFallbackProvider:
 		except Exception as exc:
 			if emitted or not can_fail_over(exc):
 				raise
-			print(f"[fallback] {self.primary_name}/{model} -> {self.secondary_name}/{self.model} "
-			      f"({type(exc).__name__})", file=sys.stderr, flush=True)
-			# The primary's Qwen on/off switch is not a hosted model's reasoning effort.
-			turn = self.secondary.generate(messages, self.model, tools, **{**kw, "thinking": None})
-			turn.usage = turn.usage or Usage()
-			turn.usage.fallback_calls += 1
-			return turn
+			# Off stays off. Qwen's "on" is not a level, so the second model keeps its own.
+			off = kw.get("thinking") is False or (kw.get("thinking") is None and (
+				getattr(self.primary, "thinking", None) is False or os.getenv("REASONING_EFFORT") == "none"))
+			kw["thinking"] = False if off else None
+			if not tools and kw.get("max_output_tokens"):  # a summary or an image batch, sized for the first model
+				kw["max_output_tokens"] = answer_room(kw["max_output_tokens"], self.model, self.secondary_name)
+			line = f"{self.primary_name}/{model} -> {self.secondary_name}/{self.model} ({type(exc).__name__})"
+			return cover(exc, (self.primary_name, self.secondary_name), line, lambda: self.secondary.generate(messages, self.model, tools, **kw))
 
 
 def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
                   credential: Callable[[str], str] | None = None) -> Provider:
 	"""FALLBACK_PROVIDER + FALLBACK_MODEL opt in to a different model; otherwise retain platform failover."""
 	primary_name = (name or os.getenv("PROVIDER", DEFAULT_PROVIDER)).lower()
+	try:
+		chosen = default_model(primary_name)
+	except ValueError:  # MODEL belongs to another provider; the caller names the model itself
+		chosen = ""
+	refuse_retired(chosen, primary_name)
 	secondary_name = os.getenv("FALLBACK_PROVIDER", "").strip().lower()
 	model = os.getenv("FALLBACK_MODEL", "").strip()
 	if not secondary_name and not model:
@@ -1313,6 +1517,7 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	if not secondary_name or not model:
 		raise ValueError("set both FALLBACK_PROVIDER and FALLBACK_MODEL, or neither")
 	model = resolve_model(model, secondary_name)
+	refuse_retired(model, secondary_name)
 	if (primary_name, default_model(primary_name)) == (secondary_name, model):
 		raise ValueError("fallback must name a different provider or model")
 	primary = _make_provider(primary_name, timeout, credential, platform_fallback=False)
@@ -1329,7 +1534,7 @@ def close_provider(provider: Provider) -> None:
 		close_provider(provider.primary)
 		close_provider(provider.secondary)
 	elif isinstance(provider, (ChatProvider, OpenAIProvider, AnthropicProvider)):
-		provider.client.close()
+		provider._client.close()  # a stopped turn still closes it
 
 
 # The model each platform gets when the caller names none. Not the best model on the
@@ -1387,25 +1592,102 @@ def is_retryable(exc: Exception) -> bool:
 	return isinstance(exc, APIStatusError) and exc.status_code >= 500
 
 
+RATE_LIMIT_DELAY = 5.0  # then 15 and 45: the default retries outlast a limit counted by the minute
+MAX_RETRY_WAIT = 120.0  # for all waits of one call: a longer one is a spent quota or a daily limit, not a busy minute
+
+
+def retry_after(headers) -> float | None:
+	"""The seconds a provider asks us to wait, or None when it does not say."""
+	for name, unit in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+		value = headers.get(name)
+		try:
+			wait = float(value) * unit
+		except (TypeError, ValueError):
+			try:
+				wait = parsedate_to_datetime(value).timestamp() - time.time()
+			except (TypeError, ValueError):
+				continue
+		if 0 <= wait < float("inf"):
+			return wait
+	return None
+
+
+def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: float) -> float | None:
+	"""Seconds to wait before the next attempt, or None when waiting will not help."""
+	response = getattr(exc, "response", None)
+	headers = getattr(response, "headers", {})
+	delay, asked = min(max_delay, base_delay * 2 ** attempt), retry_after(headers)
+	if headers.get("x-should-retry") == "false":
+		return None
+	if asked is not None:
+		return max(delay, asked)
+	return RATE_LIMIT_DELAY * 3 ** min(attempt, 2) if getattr(response, "status_code", None) == 429 else delay
+
+
+class Stopped(Exception):
+	"""The user ended the turn, so it sends no more requests."""
+	failed_attempts = 0  # nothing was sent
+
+
+class RetryWait:
+	"""A turn's waits between attempts, for a caller that shows them and lets the user end them."""
+
+	def __init__(self, stopped: Callable[[], bool]):
+		self.stopped, self.until, self.rate_limited = stopped, None, False
+
+	def check(self) -> None:
+		if self.stopped():
+			raise Stopped("the turn was stopped")
+
+	def sleep(self, seconds: float, rate_limited: bool) -> None:
+		self.rate_limited, self.until = rate_limited, time.monotonic() + seconds
+		try:
+			while (left := self.until - time.monotonic()) > 0:
+				self.check()
+				time.sleep(min(left, 0.05))
+		finally:
+			self.until = None
+
+
+RETRY_WAIT: ContextVar[RetryWait | None] = ContextVar("RETRY_WAIT", default=None)
+
+
 def with_retries(
 	fn: Callable[[], ModelTurn],
 	max_retries: int = DEFAULT_MAX_RETRIES,
 	base_delay: float = 1.0,
 	max_delay: float = 30.0,
+	on_failure: Callable[[int, int], None] | None = None,
 ) -> ModelTurn:
-	"""Call fn, retrying transient failures with exponential backoff + jitter."""
+	"""Call fn, retrying transient failures with exponential backoff + jitter, or after the wait the provider
+	asks for, but no longer than AGENT_MAX_RETRY_WAIT_S in all. `on_failure` hears of every failure as it happens: the provider requests behind it, and how many
+	of those were turned away."""
 	max_retries = _env("AGENT_MAX_RETRIES", max_retries, int)
+	budget = _env("AGENT_MAX_RETRY_WAIT_S", MAX_RETRY_WAIT)
+	wait = RETRY_WAIT.get()
 	for attempt in range(max_retries + 1):
+		if wait:
+			wait.check()
 		try:
 			return fn()
 		except Exception as exc:
-			if not is_retryable(exc) or attempt == max_retries:
+			if on_failure is not None and (attempts := failed_attempts(exc)):
+				on_failure(attempts, refused_attempts(exc))
+			delay = retry_delay(exc, attempt, base_delay, max_delay)
+			if not is_retryable(exc) or attempt == max_retries or delay is None or delay > budget:
+				exc.args = tuple(without_keys(arg) if isinstance(arg, str) else arg for arg in exc.args)
 				raise
-			delay = min(max_delay, base_delay * (2 ** attempt)) + random.uniform(0, 1)
-			time.sleep(delay)
+			if delay >= RATE_LIMIT_DELAY:
+				print(f"[retry] {type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
+			budget -= delay
+			delay += random.uniform(0, 1)
+			if wait:
+				wait.sleep(delay, getattr(exc, "status_code", None) == 429)
+			else:
+				time.sleep(delay)
 	raise AssertionError("unreachable")
 
 
 def validate_output_tokens(value: int) -> None:
 	if type(value) is not int or not 1 <= value <= 65_536:
-		raise ValueError("max_output_tokens must be an integer from 1 to 65536")
+		raise refused("max_output_tokens must be an integer from 1 to 65536")

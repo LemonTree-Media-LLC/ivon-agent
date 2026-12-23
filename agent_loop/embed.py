@@ -24,10 +24,10 @@ import time
 import uuid
 from dataclasses import asdict
 
-from . import mcp
+from . import ivon_account, mcp
 from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, TurnControl, agent_loop, log
-from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, TRACKER, default_model
+from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, CostTracker, default_model, without_keys
 from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 100
@@ -122,10 +122,12 @@ class SavedResults:
 		             "required": ["ref", "query"]}, self.search)
 
 
-def usage_since(before: dict) -> dict:
-	now = asdict(TRACKER.total)
-	return {k: round(now[k] - before.get(k, 0), 8) if isinstance(now[k], float) else now[k] - before.get(k, 0)
-	        for k in now}
+def totals(tracker: CostTracker) -> dict:
+	"""What a run has used so far. `failed_attempts` are requests whose tokens and cost nobody reported;
+	`refused_attempts` are those among them that a provider turned away."""
+	usage = {k: round(v, 8) if isinstance(v, float) else v for k, v in asdict(tracker.total).items()}
+	return {"usage": usage, "calls": tracker.calls, "failed_attempts": tracker.failed_attempts,
+	        "refused_attempts": tracker.refused_attempts}
 
 
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,
@@ -135,7 +137,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  max_tool_output: int | None = None, tool_history: str = "auto", control: TurnControl | None = None) -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
-	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
+	Events, in order: init, then usage / tool_use / tool_result / text as they happen, then result.
+	`usage` follows each model call and each failed attempt, and is the total of the run so far.
 	Raises Refused, before starting anything, if `allowed_tools` names a non-MCP tool.
 	"""
 	if type(max_steps) is not int or max_steps < 1:
@@ -148,7 +151,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		check_allowed(allowed_tools)
 	emit = on_event or (lambda _: None)
 	started, session = time.monotonic(), control.task_id if control else uuid.uuid4().hex
-	before, calls = asdict(TRACKER.total), TRACKER.calls
+	# Told after every model call, a summary or an image batch included, so a caller can stop a run that costs too much.
+	tracker = CostTracker(on_record=lambda: emit({"type": "usage", **totals(tracker)}))
 	system = SYSTEM_PROMPT if system_prompt is None else system_prompt
 	if append_system_prompt:
 		system = f"{system.rstrip()}\n\n{append_system_prompt}"
@@ -161,8 +165,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 
 	def forward(event: dict) -> None:
 		if event["type"] == "result":
-			event = {**event, "ms": round((time.monotonic() - started) * 1000), "usage": usage_since(before),
-			         "calls": TRACKER.calls - calls, "session": session}
+			event = {**event, "ms": round((time.monotonic() - started) * 1000), **totals(tracker),
+			         "session": session}
 			final.update(event)
 		emit(event)
 
@@ -175,12 +179,12 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
 			run = agent_loop(prompt, None, max_steps=max_steps, nudge_steps=nudge_steps, system_prompt=system, history=sent,
-			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
+			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking, tracker=tracker,
 			                 extra_tools=tools, builtins=False, on_event=forward, control=control,
 			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
 			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
-		error = f"{type(exc).__name__}: {exc}"
+		error = without_keys(f"{type(exc).__name__}: {exc}")
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
@@ -243,13 +247,12 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 		overrides["MODEL"] = default_qwen if provider == "qwen" and default_qwen else DEFAULT_MODELS[provider]
 	elif provider == "qwen" and default_qwen and not (os.getenv("MODEL") or os.getenv("QWEN_MODEL")):
 		overrides["MODEL"] = default_qwen
-	if args.qwen_base_url:
-		from urllib.parse import urlsplit
-		url = urlsplit(args.qwen_base_url)
-		if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
+	if args.qwen_base_url is not None:
+		url = ivon_account.server_parts(args.qwen_base_url)
+		if url is None or url.username or url.password or url.query or url.fragment:
 			print("ivon runner: --qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment", file=sys.stderr)
 			return 2
-		overrides["QWEN_BASE_URL"] = args.qwen_base_url
+		overrides.update(ivon_account.flagged_server(args.qwen_base_url))
 	if args.effort:
 		if provider == "qwen":
 			if args.effort not in ("off", "on", "none", "high"):
@@ -270,6 +273,14 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 	before = {key: os.environ.get(key) for key in overrides}
 	os.environ.update(overrides)
 	try:
+		asked = provider.lower(), os.getenv("FALLBACK_PROVIDER", "").strip().lower()
+		try:
+			ivon_account.check_server_flag(args.qwen_base_url, *asked)
+			if "qwen" in asked and ivon_account.runner_needs_account() and not ivon_account.load():
+				raise Refused("not signed in; run ivon login")
+		except ValueError as refusal:
+			print(f"ivon: {refusal}", file=sys.stderr)
+			return 2
 		return _cli(args)
 	finally:
 		for key, value in before.items():

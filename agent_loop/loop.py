@@ -9,6 +9,7 @@ All narration goes to stderr. stdout belongs to the result JSON (see __main__.py
 text (the `done` answer as it streams) and result - beside the stderr trace, not instead.
 """
 
+from functools import partial
 import json
 import os
 import re
@@ -36,6 +37,7 @@ from .providers import (
 	FallbackProvider,
 	CostTracker,
 	TRACKER,
+	answer_room,
 	default_model,
 	image_limit,
 	image_parts,
@@ -43,6 +45,7 @@ from .providers import (
 	make_provider,
 	close_provider,
 	with_retries,
+	without_keys,
 )
 
 from .context import IMAGE_TOKENS, ContextBudget, model_limits
@@ -88,14 +91,15 @@ def generate(
 		overrides["max_output_tokens"] = max_output_tokens
 	if thinking is not None:
 		overrides["thinking"] = thinking
+	tracker = tracker or TRACKER
 	turn = with_retries(
 		lambda: provider.generate(
 			messages, model, tools, stream=stream, on_text=on_text, on_tool_call=on_tool_call,
 			timeout=timeout, tool_choice=tool_choice, **overrides,
 		),
-		max_retries=max_retries,
+		max_retries=max_retries, on_failure=tracker.record_failure,
 	)
-	(tracker or TRACKER).record(turn)
+	tracker.record(turn)
 	return turn
 
 
@@ -104,7 +108,7 @@ def stream(t: str) -> None:
 
 
 def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
-                  *, provider: Provider | None = None) -> None:
+                  *, provider: Provider | None = None, tracker: CostTracker | None = None) -> None:
 	"""Keep a small image batch; automatically read larger inputs a batch at a time."""
 	provider, model = provider or make_provider(), default_model()
 	primary = provider.primary if isinstance(provider, FallbackProvider) else provider
@@ -112,8 +116,7 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 	spec = model_spec(model, name)
 	limit = min(image_limit(model, name), spec.image_batch)
 	window = min(spec.context, model_limits()[0])
-	if isinstance(provider, FallbackProvider):
-		twin = provider._twin(model)
+	if isinstance(provider, FallbackProvider) and (twin := provider._twin(model)):
 		limit = min(limit, image_limit(twin, provider.secondary.backend.name))
 		window = min(window, model_spec(twin, provider.secondary.backend.name).context)
 	attachment = Message(role="user", content=parts)
@@ -124,9 +127,10 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 	# Each request contains only its batch and task, so earlier images cannot exhaust
 	# later batches' limits. Keep labels with their images, including PDF page numbers.
 	batch, count, summary = [], 0, ""
-	budget = ContextBudget("auto-clear", window=window, output=2048)
+	room = answer_room(2048, model, name)
+	budget = ContextBudget("auto-clear", window=window, output=room)
 	def batch_size():
-		available = (window - ContextBudget.size([prompt, summary], []) - 3072) // IMAGE_TOKENS
+		available = (window - ContextBudget.size([prompt, summary], []) - room - 1024) // IMAGE_TOKENS
 		if available < 1:
 			raise ValueError("image task and summary leave no context for an image")
 		return min(limit, available)
@@ -138,7 +142,8 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 		budget.prepare(request, [], 1)
 		turn = generate(
 			messages=request,
-			provider=provider, model=model, tools=[], max_output_tokens=2048, thinking=False,
+			provider=provider, model=model, tools=[], max_output_tokens=room, thinking=False,
+			**({"tracker": tracker} if tracker else {}),
 		)
 		if not turn.text:
 			raise ValueError("image batch returned no observations")
@@ -303,9 +308,9 @@ class AgentRun:
 	"""What one agent_loop call did, as a struct rather than a bare message list.
 	"""
 	messages: list[InputItem]
-	stop_reason: Literal["done", "max_steps", "error", "stalled", "interrupted", "mount"]
+	stop_reason: Literal["done", "tools_withdrawn", "max_steps", "error", "stalled", "interrupted", "mount"]
 	steps: int
-	error: str = ""  # set only when stop_reason == "error"
+	error: str = ""  # why the run did not end with a normal `done`
 	history_cleared: bool = False
 
 	@property
@@ -314,7 +319,7 @@ class AgentRun:
 
 	@property
 	def answer(self) -> str:
-		if self.ok and self.messages and self.messages[-1].get("role") == "assistant":
+		if self.stop_reason in ("done", "tools_withdrawn") and self.messages and self.messages[-1].get("role") == "assistant":
 			return self.messages[-1]["content"]
 		return ""
 
@@ -327,6 +332,7 @@ class AgentRun:
 
 MAX_STALLED_TURNS = 2
 MAX_REPEATED_TURNS = 3
+MAX_REREADS = 5  # how often one result may count as new again after a summary removed it
 MAX_RECOVERY_TURNS = 2
 REPETITION_NUDGE = (
 	"Your recent tool calls repeated earlier calls with identical results and made no "
@@ -334,6 +340,7 @@ REPETITION_NUDGE = (
 	"already collected to answer the user; if it is insufficient, explain what you found "
 	"and what remains unresolved."
 )
+TOOLS_WITHDRAWN = "Ivon withdrew its tools because the model kept repeating the same calls, so the task may be unfinished."
 STALL_NUDGE = (
 	"Your last response contained no tool call. Every turn must call exactly one tool. "
 	"Do not explain your reasoning first - call the tool now, and if the task is already "
@@ -410,6 +417,7 @@ def agent_loop(
 	save_tool_result: Callable[[str], str] | None = None,
 	max_tool_output: int = MAX_OUTPUT_CHARS,
 	nudge_steps: int | None = None,
+	tracker: CostTracker | None = None,
 	allow_text: bool = False,
 	control: TurnControl | None = None,
 ) -> AgentRun:
@@ -425,7 +433,9 @@ def agent_loop(
 
 	`extra_tools` and `builtins` go to build_registry: MCP-only is `runtime=None,
 	builtins=False`. `on_event` receives the run as events (module docstring).
+	`tracker` counts this run's model calls apart from the process's own TRACKER.
 	"""
+	ask = partial(generate, tracker=tracker) if tracker else generate
 	trace = log if verbose else (lambda *_: None)
 	on_tool_call = stream_tool_calls if verbose else (lambda t, kind: kind == "function_call" and log(f"  [{t}]"))
 	emit = on_event or (lambda _: None)
@@ -479,7 +489,7 @@ def agent_loop(
 
 
 	stalled = 0
-	seen_results = set()
+	seen_results = {}  # each call and result: where its latest output is, and how often it came
 	reads = ReadHistory(registry.save_result if runtime is not None else None)
 	repeated = 0
 	recovery = False
@@ -518,7 +528,7 @@ def agent_loop(
 				if pending:
 					candidate = messages + [Message(role="user", content=text) for text in pending]
 				request_messages, cleared = context_budget.request(
-					candidate, schema, current_start, max_output_tokens, generate, managed_provider, reminder, thinking=thinking)
+					candidate, schema, current_start, max_output_tokens, ask, managed_provider, reminder, thinking=thinking)
 				if stopping():
 					return finish_run("interrupted", step - 1)
 				if not control:
@@ -534,7 +544,8 @@ def agent_loop(
 				emit({"type": "steer", "messages": pending, "task_id": control.task_id})
 			if cleared:
 				current_start, history_cleared = 1, True
-			turn = generate(
+			summarized = messages[0].get("_handoff", [0])[0]
+			turn = ask(
 				**({"provider": managed_provider} if managed_provider else {}),
 				messages=request_messages,
 				tools=schema,
@@ -547,8 +558,9 @@ def agent_loop(
 			)
 			context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
-			log(f"[ERROR] generate failed at step {step}: {type(exc).__name__}: {exc}")
-			return finish_run("error", step - 1, f"{type(exc).__name__}: {exc}")
+			error = without_keys(f"{type(exc).__name__}: {exc}")
+			log(f"[ERROR] generate failed at step {step}: {error}")
+			return finish_run("error", step - 1, error)
 		finally:
 			if managed_provider:
 				close_provider(managed_provider)
@@ -603,16 +615,20 @@ def agent_loop(
 				result = registry.execute(call)
 			if changed := result.metadata.get("changed_files"):
 				result.output = f"Observed file changes: {json.dumps(changed)}\n{result.output}"
-			reads.shorten(call.name, arguments, result)
+			# Compare original output before replacing duplicate reads with saved references.
+			fingerprint = (call.name, arguments, result.ok, result.output)
+			last, times = seen_results.get(fingerprint, (0, 0))
+			if not last or last >= summarized:
+				reads.shorten(call.name, arguments, result)
 			attachments.extend(result.metadata.get("attachments", []))
 			if call.name != DONE_TOOL:
 				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,
 				      "ms": result.metadata.get("duration_ms", 0),
 				      "content": result.to_model_output()[:EVENT_CONTENT_CHARS],
 				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
-			fingerprint = (call.name, arguments, result.ok, result.output)
-			new_result |= fingerprint not in seen_results
-			seen_results.add(fingerprint)
+			# The model must read again what a summary took out of its sight. A few times, that is progress.
+			new_result |= not times or (last < summarized and times <= MAX_REREADS)
+			seen_results[fingerprint] = len(messages), times + 1
 			trace(f"[LOG] {result.output[:300]}")
 			messages.append(FunctionCallOutputItem(
 				type='function_call_output',
@@ -633,9 +649,10 @@ def agent_loop(
 				if runtime is not None and runtime.credentials:
 					image_provider = make_provider(credential=runtime.credentials.credential)
 				attach_images(messages, attachments, prompt,
-				              **({"provider": image_provider} if image_provider else {}))
+				              **({"provider": image_provider} if image_provider else {}),
+				              **({"tracker": tracker} if tracker else {}))
 			except Exception as exc:
-				messages.append(Message(role="user", content=f"image_view could not attach images: {exc}"))
+				messages.append(Message(role="user", content=without_keys(f"image_view could not attach images: {exc}")))
 			finally:
 				if image_provider:
 					close_provider(image_provider)
@@ -652,6 +669,8 @@ def agent_loop(
 			if direct:
 				emit({"type": "text", "delta": answer})
 			messages.append(Message(role='assistant', content=answer))
+			if recovery:
+				return finish_run("tools_withdrawn", step, TOOLS_WITHDRAWN)
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
 			repeated = 0 if new_result else repeated + 1

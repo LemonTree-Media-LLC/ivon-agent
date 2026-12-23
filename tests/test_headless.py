@@ -21,17 +21,24 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
+from dataclasses import asdict
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from openai import OpenAI
 from PIL import Image
 
 from agent_loop import embed
-from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.providers import (
+	CATALOG, RETRY_WAIT, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, RetryWait, Stopped, ToolCall, Usage, compute_cost, with_retries, _httpx as httpx,
+)
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
+
+from tests.test_providers import FailingClient, FakeClient, status_error
 
 loop = importlib.import_module("agent_loop.loop")
 main_module = importlib.import_module("agent_loop.__main__")
@@ -122,6 +129,7 @@ class Stub:
 
 	def __exit__(self, *exc):
 		self.httpd.shutdown()
+		self.httpd.server_close()
 
 	@property
 	def url(self):
@@ -174,6 +182,238 @@ class RegistryTests(unittest.TestCase):
 		runtime = Rt()
 		runtime._control_socket = None
 		self.assertNotIn("mount_volume", {t["name"] for t in build_registry(runtime).schema()})
+
+
+class UsageEventTests(unittest.TestCase):
+	"""`usage` events in process, where every run has a tracker of its own."""
+
+	def run_with(self, provider, prompt="hi", **kw):
+		got = []
+		with patch.object(loop, "make_provider", return_value=provider), redirect_stderr(io.StringIO()):
+			embed.run_headless(prompt, on_event=got.append, max_steps=2, **kw)
+		return got, [e for e in got if e["type"] == "usage"]
+
+	def turn(self, usage=None):
+		return ModelTurn(None, [ToolCall("c1", "done", '{"answer": "ok"}')], usage, "completed")
+
+	def test_a_call_without_usage_is_still_counted(self):
+		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn())))
+		self.assertEqual([(e["calls"], e["usage"]["cost_usd"], e["usage"]["output_tokens"]) for e in usage], [(1, 0, 0)])
+
+	def test_a_request_refused_before_it_is_sent_is_no_failed_attempt(self):
+		refusals = ({"MODEL": "kimi-k3", "REASONING_EFFORT": "xhigh"}, {}), ({"MODEL": "kimi-k3"}, {"max_output_tokens": 70_000})
+		for env, options in refusals:
+			client = FakeClient()
+			with self.subTest(env), patch.dict(os.environ, {"PROVIDER": "fireworks", **env}):
+				got, usage = self.run_with(ChatProvider("fireworks", client=client), **options)
+				self.assertEqual((got[-1]["error"][:11], got[-1]["failed_attempts"], usage, client.seen), ("ValueError:", 0, [], {}))
+
+	def test_a_request_the_caller_broke_off_is_counted(self):
+		def generate(*_, on_text=None, **__):
+			raise ValueError("raised by the caller while the answer streamed")
+		end, seen = self.attempts(Mock(generate=generate))
+		self.assertEqual((end["ok"], end["failed_attempts"], seen), (False, 1, [(0, 1)]))
+
+	def attempts(self, provider, retries="3"):
+		with patch.dict(os.environ, {"AGENT_MAX_RETRIES": retries}), patch("agent_loop.providers.time.sleep"):
+			got, usage = self.run_with(provider)
+		return got[-1], [(e["calls"], e["failed_attempts"]) for e in usage]
+
+	def test_failed_and_retried_requests_are_counted_as_they_happen(self):
+		down, ok = status_error(503), self.turn(Usage(10, 0, 5, 0, 0.25))
+		end, seen = self.attempts(Mock(generate=Mock(side_effect=[down, down, down, ok])))
+		self.assertEqual((end["ok"], end["calls"], end["failed_attempts"]), (True, 1, 3))
+		self.assertEqual(seen, [(0, 1), (0, 2), (0, 3), (1, 3)])
+		end, seen = self.attempts(Mock(generate=Mock(side_effect=down)), retries="1")
+		self.assertEqual((end["ok"], end["calls"], end["failed_attempts"], seen), (False, 0, 2, [(0, 1), (0, 2)]))
+
+	def test_a_request_the_first_provider_failed_is_counted_when_another_covers(self):
+		def model(*results):
+			return Mock(spec=["generate"], generate=Mock(side_effect=results))
+		down = status_error(503)
+		end, seen = self.attempts(ModelFallbackProvider(model(down), model(self.turn()), "qwen", "together", "m"))
+		self.assertEqual((end["calls"], end["failed_attempts"], end["usage"]["fallback_calls"], seen), (1, 1, 1, [(1, 1)]))
+		end, seen = self.attempts(ModelFallbackProvider(model(down, down), model(down, self.turn()), "qwen", "together", "m"))
+		self.assertEqual((end["calls"], end["failed_attempts"], seen), (1, 3, [(0, 2), (1, 3)]))
+		pair = FallbackProvider(ChatProvider("fireworks", client=FailingClient(down)), ChatProvider("together", client=FailingClient(down)))
+		with patch.dict(os.environ, {"PROVIDER": "fireworks", "MODEL": "kimi-k3"}):
+			end, seen = self.attempts(pair, retries="0")
+		self.assertEqual((end["ok"], end["failed_attempts"], seen), (False, 2, [(0, 2)]))
+
+	def wire(self, backend, *replies):
+		"""The provider on the real SDK, over a transport that gives each request the next reply:
+		an HTTP status, (status, headers), an exception, or a stream that ends well or breaks off."""
+		replies = list(replies)
+		def event(delta, finish=None):
+			return f"data: {json.dumps({'id': 'x', 'object': 'chat.completion.chunk', 'created': 0, 'model': 'm', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]})}\n\n".encode()
+		def body(whole):
+			call = {"index": 0, "id": "c1", "type": "function", "function": {"name": "done", "arguments": '{"answer": "ok"}'}}
+			yield event({"role": "assistant", "tool_calls": [call]})
+			if not whole:
+				raise httpx.RemoteProtocolError("peer closed connection")
+			yield event({}, "tool_calls") + b"data: [DONE]\n\n"
+		def answer(_request):
+			reply = replies.pop(0)
+			if isinstance(reply, Exception):
+				raise reply
+			if reply in ("ok", "broken"):
+				return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body(reply == "ok"))
+			status, headers = reply if isinstance(reply, tuple) else (reply, {})
+			return httpx.Response(status, headers=headers, json={"error": {"message": "no"}})
+		client = OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(answer)))
+		return ChatProvider(backend, client=client)
+
+	def counts(self, provider, retries="0", name="together"):
+		with patch.dict(os.environ, {"PROVIDER": name, "MODEL": "kimi-k3"}):
+			end, seen = self.attempts(provider, retries)
+		self.assertEqual(seen[-1], (end["calls"], end["failed_attempts"]))
+		return end["calls"], end["failed_attempts"], end["refused_attempts"]
+
+	def test_only_a_request_the_provider_turned_away_is_a_refused_attempt(self):
+		slow, dropped = httpx.ReadTimeout("slow"), httpx.ConnectError("reset")
+		for reply, refused in ((429, 1), (400, 1), (401, 1), (404, 1), (413, 1), (408, 0), (500, 0), (503, 0), (529, 0), (slow, 0), (dropped, 0), ("broken", 0)):
+			with self.subTest(reply=reply):
+				self.assertEqual(self.counts(self.wire("together", reply)), (0, 1, refused))
+		self.assertEqual(self.counts(self.wire("together", 429, 503, "broken", "ok"), "3"), (1, 3, 1))
+
+	def test_refused_attempts_are_counted_through_a_fallback(self):
+		for first, second, expected in ((429, "ok", (1, 1, 1)), (503, "ok", (1, 1, 0)), (429, 429, (0, 2, 2)), (429, 503, (0, 2, 1)), (503, 429, (0, 2, 1)),
+		                                (httpx.ReadTimeout("slow"), 429, (0, 2, 1))):
+			for pair in (FallbackProvider, lambda a, b: ModelFallbackProvider(a, b, "fireworks", "together", "moonshotai/Kimi-K3")):
+				with self.subTest(first=first, second=second):
+					provider = pair(self.wire("fireworks", first), self.wire("together", second))
+					self.assertEqual(self.counts(provider, name="fireworks"), expected)
+
+	def waits(self, *replies, retries="3"):
+		with patch.dict(os.environ, {"PROVIDER": "together", "MODEL": "kimi-k3", "AGENT_MAX_RETRIES": retries}), \
+		     patch("agent_loop.providers.time.sleep") as sleep, patch("agent_loop.providers.random.uniform", return_value=0):
+			got, _ = self.run_with(self.wire("together", *replies))
+		return got[-1]["ok"], [call.args[0] for call in sleep.call_args_list]
+
+	def test_a_stopped_turn_sends_no_more_requests(self):
+		stopped, ask = [], Mock(side_effect=lambda: stopped.append(True) or self.turn())
+		token = RETRY_WAIT.set(RetryWait(lambda: bool(stopped)))
+		self.addCleanup(RETRY_WAIT.reset, token)
+		with_retries(ask)
+		with self.assertRaises(Stopped):
+			with_retries(ask)
+		self.assertEqual(ask.call_count, 1)
+
+	def test_a_turn_stopped_during_a_failing_request_asks_no_second_provider(self):
+		for pair in (FallbackProvider, lambda a, b: ModelFallbackProvider(a, b, "fireworks", "together", "moonshotai/Kimi-K3")):
+			for reply, refused in ((503, 0), (429, 1)):
+				stopped, second, err = [], FakeClient(), io.StringIO()
+				failing = httpx.MockTransport(lambda _: stopped.append(True) or httpx.Response(reply, json={}))
+				first = ChatProvider("fireworks", client=OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0, http_client=httpx.Client(transport=failing)))
+				token = RETRY_WAIT.set(RetryWait(lambda: bool(stopped)))
+				with self.subTest(reply), redirect_stderr(err):
+					got = self.counts(pair(first, ChatProvider("together", client=second)), name="fireworks")
+				RETRY_WAIT.reset(token)
+				self.assertEqual((got, second.seen, err.getvalue().count("[fallback]")), ((0, 1, refused), {}, 0))
+
+	def test_a_number_that_means_nothing_is_rejected(self):
+		for name, bad in (("AGENT_MAX_RETRY_WAIT_S", ("nan", "inf", "-inf", "-1")), ("AGENT_TIMEOUT_S", ("nan", "inf", "-1")), ("AGENT_MAX_RETRIES", ("-1",)),
+		                  ("QWEN_TEMPERATURE", ("nan", "inf", "-1", "warm")), ("QWEN_SEED", ("x",)), ("MAX_OUTPUT_TOKENS", ("0", "-5", "x")), ("QWEN_MAX_OUTPUT_TOKENS", ("0", "x")),
+		                  ("CONTEXT_WINDOW_TOKENS", ("-5", "x", "nan"))):
+			for value in bad:
+				with self.subTest(name, value=value), Stub() as stub, patch.dict(os.environ, {
+						"PROVIDER": "qwen", "MODEL": "qwen3.5-9b", "QWEN_BASE_URL": stub.url, "FALLBACK": "none", name: value}), redirect_stderr(io.StringIO()):
+					try:
+						said = loop.agent_loop("q", None, builtins=False, extra_tools=[], verbose=False).error
+					except ValueError as error:
+						said = str(error)
+					self.assertRegex(said, f"{name} must be ")
+					self.assertEqual(Model.requests, [])
+
+	def test_the_waits_of_one_call_have_a_limit(self):
+		minute = (429, {"Retry-After": "60"})
+		self.assertEqual(self.waits(minute, minute, minute, "ok"), (False, [60, 60]))  # a third would pass two minutes
+		self.assertEqual(self.waits((429, {"Retry-After": "121"}), "ok"), (False, []))
+		with patch.dict(os.environ, {"AGENT_MAX_RETRY_WAIT_S": "10"}):
+			self.assertEqual(self.waits(429, 429, "ok"), (False, [5]))
+
+	def test_a_rate_limit_is_waited_out(self):
+		ok, waited = self.waits(429, 429, 429, "ok")
+		self.assertTrue(ok and sum(waited) >= 60, waited)  # providers count requests and tokens by the minute
+		self.assertEqual(self.waits(503, 503, "ok"), (True, [1, 2]))
+		self.assertEqual(self.waits((429, {"Retry-After": "42"}), "ok"), (True, [42]))
+		self.assertEqual(self.waits((503, {"Retry-After": "7"}), "ok"), (True, [7]))
+		self.assertEqual(self.waits((429, {"Retry-After-Ms": "2500", "Retry-After": "9"}), "ok"), (True, [2.5]))
+		self.assertEqual(self.waits((429, {"Retry-After": "0"}), (429, {"Retry-After": "0"}), "ok"), (True, [1, 2]))
+		self.assertEqual(self.waits((429, {"Retry-After": "soon"}), "ok"), (True, [5]))
+		at = formatdate(time.time() + 30, usegmt=True)
+		ok, waited = self.waits((429, {"Retry-After": at}), "ok")
+		self.assertTrue(ok and 28 <= waited[0] <= 31, waited)
+
+	def test_a_limit_that_waiting_will_not_lift_ends_the_run_at_once(self):
+		for headers in ({"Retry-After": "3600"}, {"x-should-retry": "false"}):
+			self.assertEqual(self.waits((429, headers), "ok"), (False, []))
+
+	def test_overlapping_runs_keep_their_own_totals_and_events(self):
+		both, got, before = threading.Barrier(2, timeout=10), {}, (TRACKER.calls, asdict(TRACKER.total))
+
+		def generate(messages, model, tools, **_):
+			both.wait()  # neither run finishes a call before the other has started one
+			cost = 1.0 if "first" in str(messages) else 0.25
+			return self.turn(Usage(int(cost * 100), 0, 1, 0, cost))
+
+		def run(prompt):
+			events = got[prompt] = []
+			got[prompt + " end"] = embed.run_headless(prompt, on_event=events.append, max_steps=2)
+		with patch.object(loop, "make_provider", return_value=Mock(generate=generate, spec=["generate"])), redirect_stderr(io.StringIO()):
+			threads = [threading.Thread(target=run, args=(prompt,)) for prompt in ("first", "second")]
+			for thread in threads:
+				thread.start()
+			for thread in threads:
+				thread.join()
+		for prompt, cost in (("first", 1.0), ("second", 0.25)):
+			usage = [e for e in got[prompt] if e["type"] == "usage"]
+			self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(1, cost)])
+			self.assertEqual((got[prompt + " end"]["calls"], got[prompt + " end"]["usage"]["cost_usd"]), (1, cost))
+		self.assertEqual((TRACKER.calls, asdict(TRACKER.total)), before)  # a run's cost is in its own result only
+
+	def test_summaries_and_image_batches_are_reported_as_they_finish(self):
+		order = []
+
+		def generate(messages, model, tools, **_):
+			order.append("call")
+			if not tools:
+				return ModelTurn("notes", None, Usage(1, 0, 1, 0, 0.5), "completed")
+			pictured = any(m.get("type") == "function_call_output" for m in messages)
+			name, args = ("done", '{"answer": "ok"}') if pictured else ("mcp__fake__pages", "{}")
+			return ModelTurn(None, [ToolCall(f"c{len(order)}", name, args)], Usage(1, 0, 1, 0, 0.5), "completed")
+
+		pages = [part for n in range(20) for part in (
+			{"type": "input_text", "text": f"page {n}"}, {"type": "input_image", "image_url": "data:image/png;base64," + png()})]
+		tool = Tool("mcp__fake__pages", "pages", {"type": "object", "properties": {}}, lambda: ToolResult(True, "pages", {"attachments": pages}))
+		history = [{"role": role, "content": f"{n} " + "word " * 1500} for n in range(12) for role in ("user", "assistant")]
+		got = []
+		with patch.dict(os.environ, {"PROVIDER": "together", "MODEL": "deepseek-v4.1-flash", "CONTEXT_WINDOW_TOKENS": "32768"}), \
+		     patch.object(loop, "make_provider", return_value=Mock(generate=generate, spec=["generate"])), \
+		     patch.object(embed.mcp, "connect", return_value=nullcontext((None, [tool]))), redirect_stderr(io.StringIO()) as err:
+			end = embed.run_headless("read the pages", history=history, max_steps=4,
+			                         on_event=lambda e: (got.append(e), order.append(e["type"])))
+		self.assertTrue(end["ok"], err.getvalue())
+		usage = [e for e in got if e["type"] == "usage"]
+		self.assertGreaterEqual(len(usage), 5)  # a summary, two steps and at least two image batches
+		self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(n, n / 2) for n in range(1, len(usage) + 1)])
+		self.assertEqual(len(usage), order.count("call"))
+		self.assertTrue(all(order[i + 1] == "usage" for i, what in enumerate(order) if what == "call"), order)
+
+	def test_calls_recorded_from_threads_keep_every_token_and_report_in_order(self):
+		tracker, seen = CostTracker(), []
+		tracker.on_record = lambda: seen.append((tracker.calls, tracker.total.input_tokens))
+		switch = sys.getswitchinterval()
+		sys.setswitchinterval(1e-6)
+		try:
+			threads = [threading.Thread(target=lambda: [tracker.record(self.turn(Usage(1, 0, 0, 0, 0))) for _ in range(500)]) for _ in range(8)]
+			for thread in threads:
+				thread.start()
+			for thread in threads:
+				thread.join()
+		finally:
+			sys.setswitchinterval(switch)
+		self.assertTrue(seen == [(n, n) for n in range(1, 4001)], f"last totals: {seen[-3:]}")
 
 
 class LoopEventTests(unittest.TestCase):
@@ -287,6 +527,29 @@ class CliTests(unittest.TestCase):
 			self.assertTrue(set(BUILTIN_TOOLS).isdisjoint(names))
 		# stdout is only events; the server's chatter went to stderr.
 		self.assertIn("fake mcp starting", proc.stderr)
+
+	def test_usage_follows_every_model_call_and_totals_the_run(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json"], stub.url)
+			sent = len(Model.requests)
+		got = events(proc.stdout)
+		usage = [e for e in got if e["type"] == "usage"]
+		self.assertEqual([(e["calls"], e["usage"]["input_tokens"]) for e in usage], [(1, 100), (2, 200)])
+		self.assertEqual(sent, 2)
+		self.assertEqual((usage[-1]["usage"], usage[-1]["calls"]), (got[-1]["usage"], got[-1]["calls"]))
+		self.assertLess(got.index(usage[0]), [e["type"] for e in got].index("tool_use"))
+		self.assertEqual(got[-2], usage[-1])
+
+	def test_a_fallback_is_charged_at_its_own_price(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json",
+			                "--fallback-provider", "together", "--fallback-model", "kimi-k3"], "http://127.0.0.1:1/v1",
+			               env={"TOGETHER_API_KEY": "test", "TOGETHER_BASE_URL": stub.url})
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		one = compute_cost(CATALOG["together"]["kimi-k3"].id, 100, 0, 10, "together")
+		self.assertGreater(one, 0)
+		usage = [e["usage"] for e in events(proc.stdout) if e["type"] == "usage"]
+		self.assertEqual([(u["fallback_calls"], u["cost_usd"]) for u in usage], [(1, one), (2, 2 * one)])
 
 	def test_json_output_is_one_object(self):
 		with Stub() as stub:

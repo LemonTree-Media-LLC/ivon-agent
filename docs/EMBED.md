@@ -63,10 +63,40 @@ An expired or different ID raises `ValueError`.
 ## Events (stream-json, one JSON object per line)
 
     {"type":"init","provider","model","tools":[...],"session"}
+    {"type":"usage","usage","calls","failed_attempts","refused_attempts"}  after every model call, before its tool_use, and after every failed attempt
     {"type":"tool_use","id","name","input"}
     {"type":"tool_result","id","name","ok","ms","content":"<first 2000 chars>","images":N}
     {"type":"text","delta"}          the done() answer as it streams
-    {"type":"result","ok","answer","stop_reason","steps","ms","usage","calls","session","error"?}
+    {"type":"result","ok","answer","stop_reason","steps","ms","usage","calls","failed_attempts","refused_attempts","session","error"?}
+
+`stop_reason` is `done` for a normal finish and the only one with `ok` true. `tools_withdrawn` means the
+model kept repeating the same calls, so Ivon left it only `done`: `answer` holds what it then said, `error`
+says that the task may be unfinished, and the exit status is 1. Reading a result again after a summary removed
+it is no repeat, up to 5 times per result. The others are `stalled`, `max_steps` and `error`.
+
+`usage` is the total of the run so far, not a difference, with the fields of `result.usage`,
+and counts summaries and image batches too. A caller can stop a run on `usage.cost_usd`.
+When `calls` rises and the tokens do not, the provider reported no usage for that call;
+when tokens rise and the cost does not, the model has no price in the catalog (Qwen on our
+own servers is priced at zero).
+
+`failed_attempts` is the run's total of provider requests that failed: retried, given up on, or
+covered by a fallback (`usage.fallback_calls` is part of it). `calls` counts finished calls only,
+so requests sent = `calls` + `failed_attempts`. A request Ivon refuses before sending it is not
+counted. A provider may bill a failed request without saying so, and no cost here includes it, so
+a ceiling on `usage.cost_usd` is approximate: leave a margin that grows with `failed_attempts`.
+
+`refused_attempts` is the part of `failed_attempts` that a provider turned away before any output,
+with HTTP 400, 401, 402, 403, 404, 405, 412, 413, 422 or 429. It is never more than `failed_attempts`.
+Timeouts, dropped connections, streams that broke off, 408 and every 5xx are not in it, because the
+model may have started. So the attempts that may have cost something are
+`failed_attempts - refused_attempts`. No provider states outright that a refused request is free;
+`PROVIDERS.md` has what they do say.
+
+Ivon retries three times by default (`AGENT_MAX_RETRIES`). It waits as long as `Retry-After` asks, and
+all waits of one model call together take at most 120 s (`AGENT_MAX_RETRY_WAIT_S`). A wait that would pass that, or
+`x-should-retry: false`, ends the retries at once. A 429 without the header
+waits 5, 15 and 45 s, and other failures 1, 2 and 4 s. A fallback is asked first, without waiting.
 
 `done` itself is not reported as a tool. `result.answer` is authoritative: the text
 deltas can repeat if the model's first `done` is rejected. `json` prints the result

@@ -1,5 +1,6 @@
 # AI_OWNED
-"""Ivon terminal, with Python adaptations of OpenAI Codex. See licenses/codex/CHANGES.md.
+"""Ivon terminal, with Python adaptations of OpenAI Codex (Apache-2.0), ported from Rust and changed by
+LemonTree Media LLC. See licenses/codex/CHANGES.md.
 
 Like Codex's inline mode, finished cells are printed into the terminal's own scrollback
 and only the live part (running tool, streaming line, status, composer, popups) is redrawn.
@@ -8,6 +9,7 @@ import argparse
 import asyncio
 from contextlib import redirect_stderr
 import json
+import math
 import os
 import platform
 import re
@@ -19,12 +21,12 @@ from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matchi
 from .loop import TASK_RULES, TurnControl, agent_loop
 from . import ivon_account
 from .coding import coding_tools
-from .providers import DEFAULT_PROVIDER, TRACKER, default_model, model_spec
+from .providers import ADDRESSES, DEFAULT_PROVIDER, ON_COVER, RETRY_WAIT, TRACKER, RetryWait, default_model, model_spec, retirement, server_url
 from .runtime import DockerRuntime
 
 # The reasoning level chosen for this process. None leaves the provider's default and
-# REASONING_EFFORT in charge.
-STATE = {"effort": None}
+# REASONING_EFFORT in charge. The notice says why a session could not have the model it asked for.
+STATE = {"effort": None, "notice": None}
 SAVED_CHOICE = "terminal.json"
 
 
@@ -41,6 +43,109 @@ def active_model() -> str:
         return os.getenv("MODEL", "")
 
 
+def place(provider, server) -> str:
+    name = "Ivon's service" if ivon_account.is_gateway(server) else provider
+    return f"{name} at {server}"
+
+
+def destination(provider=None) -> str:
+    """Where this process's model requests go, in words."""
+    provider = provider or active_provider()
+    where = place(provider, ivon_account.without_login(server_url(provider)))
+    account = ivon_account.active() if provider == "qwen" else ""
+    return f"{where} as {account}" if account else where
+
+
+def settings_now() -> dict:
+    """What a session keeps so that resuming it changes nothing. A login inside the address is noted, never saved."""
+    provider = active_provider()
+    url = server_url(provider)
+    server = ivon_account.without_login(url)
+    keyed = provider == "qwen" and os.environ.get("QWEN_API_KEY", "EMPTY") not in ("", "EMPTY") and not ivon_account.is_gateway(server)
+    return {"provider": provider, "model": active_model(), "effort": STATE["effort"], "server": server,
+            **({"server_login": True} if server != url else {}), **({"server_key": True} if keyed else {})}
+
+
+def new_place(conversation) -> str | None:
+    """A sentence for a conversation whose next message goes somewhere it has not run, else None."""
+    ran_on, here = conversation.get("ran_on"), destination()
+    ran_on = ran_on if isinstance(ran_on, str) else None
+    if not conversation.get("messages") or ran_on == here:
+        return None
+    origin = f"This conversation ran on {ran_on}." if ran_on else "Ivon did not record where this conversation ran."
+    return f"{origin} It now goes to {here}."
+
+
+def check_saved(conversation) -> None:
+    """Refuse a session file that something else has written or damaged."""
+    if not isinstance(conversation, dict):
+        raise ValueError("the saved session is damaged: it holds no conversation")
+    messages, settings = conversation.get("messages", []), conversation.get("settings", {})
+    if not isinstance(messages, list) or not all(isinstance(message, dict) for message in messages):
+        raise ValueError("the saved session is damaged: its messages cannot be read")
+    if not isinstance(settings, dict):
+        raise ValueError("the saved session is damaged: its settings cannot be read")
+    for name in ("provider", "model", "effort", "server"):
+        value = settings.get(name)
+        if value is not None and (not isinstance(value, str) or (name == "provider" and value not in ADDRESSES)
+                                  or (name == "server" and not (settings.get("provider") and ivon_account.server_parts(value)))):
+            raise ValueError(f"the saved session is damaged: it names the {name} {value!r}")
+
+
+def open_session(conversation, args) -> None:
+    """Choose a native session's provider, model and server. A conversation stays where it ran until a flag moves it."""
+    check_saved(conversation)
+    settings, headless = dict(conversation.get("settings") or {}), args.prompt is not None
+    if args.resume:
+        provider = args.provider or settings.get("provider") or os.environ.get("PROVIDER") or "qwen"
+        flagged = args.provider is not None or args.qwen_base_url is not None
+        fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
+        ivon_account.check_server_flag(args.qwen_base_url, provider, fallback)
+        known = settings.get("server") if provider == settings.get("provider") and args.qwen_base_url is None else None
+        if known:
+            return_to(settings)
+        elif headless and not flagged and conversation.get("messages"):
+            raise ValueError("this session does not say where it ran; pass --provider, and --qwen-base-url for your own "
+                             "Qwen server, to say where its conversation goes")
+        reason = display.refusal(provider, None)
+        if reason and known:
+            raise ValueError(f"this session runs on {place(provider, known)}, which cannot be used: {reason} "
+                             "Or pass --provider to send it elsewhere.")
+        if reason and (flagged or headless):
+            raise ValueError(reason)
+        ivon_account.connect_for(("qwen" if reason else provider, fallback), ask=not headless)
+    if args.provider and args.provider != settings.get("provider"):
+        settings = {}
+    apply_settings({**settings, "provider": args.provider or settings.get("provider"), "model": args.model or settings.get("model")},
+                   headless=headless)
+
+
+def return_to(settings) -> None:
+    """Name the server a session ran on again, whatever the environment or the saved settings name now."""
+    provider, server = settings["provider"], settings["server"]
+    variable, _ = ADDRESSES[provider]
+    if ivon_account.is_gateway(server):  # the account signs in there
+        os.environ.pop(ivon_account.key_of(variable), None)
+    try:
+        if ivon_account.same_server(server_url(provider), server):
+            return
+    except ValueError:
+        pass  # an address that cannot be used is not the session's
+    if settings.get("server_login"):
+        raise ValueError(f"this session ran on {place(provider, server)} with a login in the address, which Ivon does not save; "
+                         f"set {variable} to the whole address, or pass --provider to send it elsewhere")
+    key = ivon_account.key_of(variable)
+    if os.environ.get(key):
+        # The key was given for another address. Qwen's default one is Ivon's service, which takes no key from the environment.
+        own = provider == "qwen" and settings.get("server_key") and not os.environ.get(variable)
+        if provider != "qwen" or (settings.get("server_key") and not own):
+            raise ValueError(f"this session ran on {place(provider, server)}, and {key} was given for another address; "
+                             f"set {variable}={server} and its key together, or pass another --provider")
+        if not own:
+            os.environ.pop(key)
+    os.environ[variable] = server
+
+
 FILE_TOOLS = {"fs_list", "fs_read", "fs_search", "fs_write", "fs_patch", "shell_run"}
 SERVER_TOOLS = {"exec_command", "write_stdin", "apply_patch"}
 
@@ -54,7 +159,9 @@ def permissions(runtime):
 def run(runtime, prompt, args, emit=None, control=None):
     history = runtime.conversation.get("messages", [])
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
+    runtime.conversation.update(settings=settings_now(), ran_on=destination())
     runtime.in_turn = True
+    waits = RETRY_WAIT.set(RETRY_WAIT.get() or RetryWait(lambda: runtime.stop_requested))
     try:
         native_tools = getattr(runtime, "project_tools", None)
         extra = coding_tools(runtime) if native_tools is None else native_tools
@@ -76,6 +183,7 @@ def run(runtime, prompt, args, emit=None, control=None):
                           verbose=False, max_steps=args.max_steps, nudge_steps=nudge, control=control,
                           thinking=display.thinking_argument(active_provider(), STATE["effort"]), on_event=emit)
     finally:
+        RETRY_WAIT.reset(waits)
         runtime.in_turn = False
 
 
@@ -96,10 +204,10 @@ def save_choice(settings: dict) -> None:
         defaults_file = config_dir() / "settings.json"
         try:
             defaults = json.loads(defaults_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except FileNotFoundError:
             defaults = {}
         if not isinstance(defaults, dict):
-            defaults = {}
+            raise ValueError("invalid Ivon settings")
         defaults["PROVIDER"] = settings["provider"]
         if settings.get("model"):
             defaults["MODEL"] = settings["model"]
@@ -107,13 +215,14 @@ def save_choice(settings: dict) -> None:
             defaults.pop("MODEL", None)
         write_config(defaults_file, json.dumps(defaults, indent=2) + "\n")
         write_config(config_dir() / SAVED_CHOICE, json.dumps(settings, indent=2) + "\n")
-    except (ImportError, OSError):
-        pass  # The container terminal has no launcher config. The session still keeps the choice.
+    except (ImportError, OSError, ValueError):
+        pass  # No launcher config in a container, or one this must not overwrite. The session still keeps the choice.
 
 
 def apply_settings(settings, *, headless=False):
-    """Put a session's saved model and reasoning level into effect, within what Ivon offers."""
+    """Put a session's saved model and reasoning level into effect, within what this machine can use."""
     settings = settings or {}
+    STATE["notice"] = None
     if headless:
         from .providers import DEFAULT_MODELS, resolve_model
         provider = settings.get("provider") or os.getenv("PROVIDER") or "qwen"
@@ -122,11 +231,20 @@ def apply_settings(settings, *, headless=False):
         model = resolve_model(settings.get("model") or os.getenv("MODEL") or
                               ("qwen4" if provider == "qwen" else DEFAULT_MODELS[provider]), provider)
     else:
-        provider, model = display.supported(settings.get("provider") or os.environ.get("PROVIDER"),
-                                            settings.get("model") or os.environ.get("MODEL"))
+        asked = settings.get("provider") or os.environ.get("PROVIDER"), settings.get("model") or os.environ.get("MODEL")
+        provider, model = display.supported(*asked)
+        if asked[0] and asked[0] != "qwen" and (reason := display.refusal(*asked)):
+            STATE["notice"] = f"{reason} This session uses {model}."
+    account_needed = provider == "qwen" and ivon_account.required()
     os.environ["PROVIDER"], os.environ["MODEL"] = provider, model
-    if provider == "qwen" and not os.environ.get("QWEN_BASE_URL"):
-        os.environ["QWEN_BASE_URL"] = display.QWEN_URL
+    if account_needed:
+        if account := ivon_account.load():
+            ivon_account.connect(account)
+        elif not os.environ.get("QWEN_BASE_URL"):
+            os.environ["QWEN_BASE_URL"] = ivon_account.gateway()
+            os.environ.pop("QWEN_API_KEY", None)
+    if headless and (reason := retirement(model, provider)):
+        raise ValueError(reason)
     effort = settings.get("effort")
     if effort is None and settings.get("thinking") is False:  # sessions saved before reasoning levels
         effort = "none"
@@ -147,7 +265,7 @@ def set_effort(effort) -> None:
 
 
 def apply_flags(runtime, args) -> None:
-    """--effort decides this run's reasoning level. --provider and --model must name an offered model."""
+    """--effort decides this run's reasoning level. --provider and --model must name a model this machine can use."""
     provider, model, effort = (getattr(args, name, None) for name in ("provider", "model", "effort"))
     if getattr(args, "prompt", None) is not None and (provider or model):
         from .providers import DEFAULT_MODELS
@@ -157,9 +275,9 @@ def apply_flags(runtime, args) -> None:
         chosen_model = model or (active_model() if chosen == active_provider() else
                                 "qwen4" if chosen == "qwen" else DEFAULT_MODELS[chosen])
         apply_settings({"provider": chosen, "model": chosen_model}, headless=True)
-    if getattr(args, "prompt", None) is None and (provider or model) and display.supported(provider or active_provider(), model or active_model()) != (
-            provider or active_provider(), model or active_model()):
-        raise ValueError(f"Ivon supports only {display.supported_names()} for now")
+    if getattr(args, "prompt", None) is None and (provider or model):
+        if reason := display.refusal(provider or active_provider(), model):
+            raise ValueError(reason)
     if effort:
         effort = {"off": "none", "on": "high"}.get(effort, effort)
         choices = display.effort_choices(active_provider(), active_model())
@@ -168,9 +286,8 @@ def apply_flags(runtime, args) -> None:
             names = "off, on" if switch else ", ".join("off" if level == "none" else level for level in choices)
             raise ValueError(f"{active_model()} takes these reasoning levels: {names}")
         set_effort(effort)
-        settings = runtime.conversation.get("settings") or {}
-        if settings.get("provider"):
-            runtime.conversation["settings"] = {**settings, "provider": active_provider(), "model": active_model(), "effort": effort}
+        if (runtime.conversation.get("settings") or {}).get("provider"):
+            runtime.conversation["settings"] = settings_now()
 
 
 def print_run(runtime, args):
@@ -179,18 +296,20 @@ def print_run(runtime, args):
         raise ValueError("empty prompt")
     runtime.conversation["interactive"] = False
     apply_flags(runtime, args)
+    if moved := new_place(runtime.conversation):
+        print(f"ivon: {moved}", file=sys.stderr, flush=True)
     def emit(event):
         print(json.dumps(event, ensure_ascii=False), flush=True)
     result = run(runtime, prompt, args, emit if args.output_format == "stream-json" else None)
     failure = "" if result.ok else display.explain_error(
         result.error or result.answer or f"stopped without an answer ({result.stop_reason})", active_provider(), interactive=False)
     if args.output_format == "json":
-        print(json.dumps({"ok": result.ok, "answer": result.answer if result.ok else failure,
-                          "steps": result.steps, "stop_reason": result.stop_reason}, ensure_ascii=False), flush=True)
+        print(json.dumps({"ok": result.ok, "answer": result.answer or failure, "steps": result.steps, "stop_reason": result.stop_reason,
+                          **({"error": failure} if failure and result.answer else {})}, ensure_ascii=False), flush=True)
     elif args.output_format == "text":
-        if result.ok:
+        if result.answer:
             print(result.answer, flush=True)
-        else:
+        if failure:
             print(f"ivon: {failure}", file=sys.stderr, flush=True)
     return 0 if result.ok else 1
 
@@ -279,6 +398,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     queue = []
     control = None
     user_interrupted = False
+    leaving = False
+    wait = None  # the turn's waits between attempts
     shortcuts = False
     selected = 0
     hidden_popup = False
@@ -314,10 +435,6 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         else:
             draw(output, text, style)
             output.flush()
-
-    def settings_now():
-        saved = runtime.conversation.get("settings") or {}
-        return {"provider": active_provider(), "model": saved.get("model") or os.getenv("MODEL", ""), "effort": STATE["effort"]}
 
     def effort_text():
         return display.effort_label(active_provider(), STATE["effort"])
@@ -406,7 +523,11 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     def status_text():
         elapsed = time.monotonic() - started
-        line = [(DIM, "• ")] + display.shimmer(busy_label, elapsed) + [
+        label = busy_label
+        if wait and (until := wait.until) and not runtime.stop_requested:
+            left = elapsed_compact(max(1, math.ceil(until - time.monotonic())))
+            label = f"{'Rate limited, retrying' if wait.rate_limited else 'Retrying'} in {left}"
+        line = [(DIM, "• ")] + display.shimmer(label, elapsed) + [
             (DIM, f" ({elapsed_compact(int(elapsed))} • "), ("", "esc"), (DIM, " to interrupt)")]
         lines = [[], line]
         if control and control.pending:
@@ -448,12 +569,10 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         first = max(0, min(picker["index"] - 4, len(rows) - display.MAX_POPUP_ROWS))
         for index in range(first, min(len(rows), first + display.MAX_POPUP_ROWS)):
             row, mark = rows[index], index == picker["index"]
-            style = "class:selected" if mark else DIM if row.get("disabled") else ""
+            style = "class:selected" if mark else ""
             note = display.truncate(row.get("note", ""), max(8, columns() - width - 4))
             lines.append([(style, f"{'›' if mark else ' '} {labels[index]:<{width}}"), ("class:selected" if mark else DIM, note)])
         lines.append([])
-        if picker.get("message"):
-            lines.append([(display.RED, "  " + display.truncate(picker["message"], columns() - 2))])
         lines.append([(DIM, "  " + picker["hint"])])
         return fragments(lines)[:-1]
 
@@ -474,17 +593,11 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     def pick_provider():
         """Open the model flow at the first step that has a choice to make."""
-        rows = [{**row, "current": row["value"] == active_provider(), "disabled": not row["ready"]}
-                for row in display.provider_choices()]
+        rows = [{**row, "current": row["value"] == active_provider()} for row in display.provider_choices()]
         if len(rows) == 1:
             pick_model(rows[0]["value"], back=close_picker)
             return
-        def chosen(row):
-            if not row["ready"]:
-                picker["message"] = f"{display.key_name(row['value'])} is not set. Export it and start Ivon again to use {row['value']}."
-                return
-            pick_model(row["value"], back=pick_provider)
-        open_picker("Select Provider", rows, chosen, back=close_picker)
+        open_picker("Select Provider", rows, lambda row: pick_model(row["value"], back=pick_provider), back=close_picker)
 
     def pick_model(provider, back):
         current = active_model() if provider == active_provider() else None
@@ -515,23 +628,36 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         open_picker(f"Select Reasoning Level for {model}", rows, chosen, back=back or close_picker)
 
     def change_model(provider, model, effort, announce=True):
+        if reason := display.refusal(provider, model):
+            emit(display.error_cell(reason, columns()))
+            return
+        try:
+            before, _ = destination(), server_url(provider)
+        except ValueError as error:
+            emit(display.error_cell(f"{error}.", columns()))
+            return
         settings = {"provider": provider, "model": model, "effort": effort}
         apply_settings(settings)
-        runtime.conversation["settings"] = settings
+        runtime.conversation["settings"] = settings_now()
         runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
         save_choice(settings)
         if announce:
             emit(display.notice(f"Model changed to {model} {display.effort_label(provider, effort)} ({provider})", columns()))
+        if destination() != before and (moved := new_place(runtime.conversation)):
+            emit(display.warning_cell(moved, columns()))
 
     def model_command(words):
         """/model LEVEL, or /model [PROVIDER] MODEL [LEVEL]."""
         words = [word.lower() for word in words]
         level = lambda word: {"off": "none", "on": "high"}.get(word, word)
         effort = level(words.pop()) if level(words[-1]) in display.EFFORTS else None
-        provider = words.pop(0) if words and words[0] in display.SUPPORTED else active_provider()
-        model = words[0] if words else active_model()
-        if len(words) > 1 or display.supported(provider, model) != (provider, model):
-            emit(display.error_cell(f"Ivon supports only {display.supported_names()} for now.", columns()))
+        named = words.pop(0) if words and words[0] in display.SUPPORTED else None
+        provider = named or active_provider()
+        model = " ".join(words) or (active_model() if provider == active_provider() else display.default_choice(provider))
+        if not named and not display.offered(provider, model):  # another provider that is ready may serve it
+            provider = next((row["value"] for row in display.provider_choices() if display.offered(row["value"], model)), provider)
+        if reason := display.refusal(provider, model):
+            emit(display.error_cell(reason, columns()))
         elif effort is None:
             pick_effort(provider, model)
         elif effort not in display.effort_choices(provider, model):
@@ -545,9 +671,9 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     def show_status():
         saved = runtime.conversation.get("settings") or {}
         total = TRACKER.total
-        rows = [("Model", f"{active_model()} {effort_text()}".strip()), ("Provider", active_provider()),
+        rows = [("Model", f"{active_model()} {effort_text()}".strip()), ("Provider", destination()),
                 ("Directory", display.short_path(location)), ("Permissions", permissions(runtime))]
-        if account := ivon_account.active():
+        if active_provider() == "qwen" and (account := ivon_account.active()):
             rows.insert(2, ("Account", account))
         if directory := getattr(runtime, "directory", None):
             rows.append(("Session", directory.name))
@@ -568,16 +694,16 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     async def side_task(label, work, finish):
         nonlocal busy, busy_label, started
-        busy, busy_label, started = True, label, time.monotonic()
-        animate()
+        during_turn = busy  # /diff may run beside a turn, which then stays in charge
+        if not during_turn:
+            busy, busy_label, started = True, label, time.monotonic()
+            animate()
         try:
             finish(*await asyncio.to_thread(work))
         except Exception as error:  # noqa: BLE001
             emit(display.error_cell(f"{type(error).__name__}: {error}", columns()))
-        finally:
-            busy, busy_label = False, "Working"
-            next_turn()
-            app.invalidate()
+        if not during_turn:
+            settle()
 
     def show_diff():
         command = ("export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository'; exit 3; }; "
@@ -603,6 +729,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     def new_chat():
         nonlocal prompts, previous
         runtime.conversation["messages"] = []
+        runtime.conversation.pop("ran_on", None)
         runtime.checkpoint([], interactive=True)
         prompts, previous = [], 0
         emit(display.notice("Started a new chat. Earlier messages are out of the model's context.", columns()))
@@ -643,9 +770,9 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             signed_out = ivon_account.forget()
             emit(display.notice("Signed out. Run ivon login to sign in again." if signed_out else "Not signed in.", columns()))
             if signed_out:
-                app.exit()
+                leave()
         else:
-            app.exit()
+            leave()
 
     # ----- turns -------------------------------------------------------------
 
@@ -663,8 +790,18 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         app.create_background_task(tick())
 
     async def respond(prompt):
-        nonlocal busy, user_interrupted, answer, printed_answer, control
+        nonlocal answer, printed_answer, wait, control
         loop = asyncio.get_running_loop()
+        wait = RetryWait(lambda: runtime.stop_requested)
+        RETRY_WAIT.set(wait)
+        covered = set()
+
+        def on_cover(first, second, reason):
+            text = f"{first} could not take a request ({reason}). Ivon sent it to {destination(second)}."
+            if text not in covered:  # a provider that is down is asked again at every step
+                covered.add(text)
+                emit(display.warning_cell(text, columns()))
+        ON_COVER.set(lambda *said: loop.call_soon_threadsafe(on_cover, *said))
         try:
             # The loop also logs provider output to stderr. The TUI renders structured events.
             with redirect_stderr(Quiet()):
@@ -685,34 +822,37 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
                                                               active_provider()), columns()))
             if result.ok and worked >= 30:
                 emit([[(DIM, f"  Worked for {elapsed_compact(worked)}")]])
+        except asyncio.CancelledError:  # the terminal is gone, and the turn must not go on unseen
+            runtime.stop_requested = True
+            raise
         except Exception as error:  # noqa: BLE001
             commit_cell()
             emit(display.error_cell(display.explain_error(f"{type(error).__name__}: {error}", active_provider()), columns()))
-        finally:
-            answer, printed_answer = None, False
-            control.close()
-            unsent = control.pending
-            control = None
-            if runtime.stop_requested:
-                if user_interrupted:
-                    runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
-                    unsent.extend(queue)
-                    queue.clear()
-                else:
-                    app.exit()
-            if unsent:
-                text = "\n".join([*unsent, composer.text] if composer.text else unsent)
-                composer.document = Document(text, len(text))
-                emit(display.notice("Task ended. Unsent messages returned for editing.", columns()))
-            user_interrupted = False
-            runtime.stop_requested = False
-            busy = False
-            next_turn()
-            app.invalidate()
+        control.close()
+        unsent = control.pending
+        control = None
+        answer, printed_answer = None, False
+        settle(unsent)
 
-    def next_turn():
-        if queue and not busy:
+    def settle(unsent=None):
+        """End a turn or a side task: leave, wait for the user after an interrupt, or send the next queued message."""
+        nonlocal busy, busy_label, user_interrupted
+        stopped, by_user = runtime.stop_requested, user_interrupted
+        busy, busy_label, user_interrupted, runtime.stop_requested = False, "Working", False, False
+        unsent = list(unsent or [])
+        if by_user:
+            runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
+            unsent.extend(queue)
+            queue.clear()
+        if unsent and not leaving:
+            text = "\n".join([*unsent, composer.text] if composer.text else unsent)
+            composer.document = Document(text, len(text))
+            emit(display.notice("Task ended. Unsent messages returned for editing.", columns()))
+        if leaving or (stopped and not by_user):
+            app.exit()
+        elif queue:
             submit(queue.pop(0))
+        app.invalidate()
 
     def submit(prompt):
         nonlocal busy, busy_label, started, previous, control
@@ -805,7 +945,6 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     def move(event):
         delta = -1 if event.key_sequence[0].key in ("up", "c-p") else 1
         picker["index"] = (picker["index"] + delta) % len(picker["rows"])
-        picker.pop("message", None)
 
     @keys.add("enter", filter=in_picker)
     def confirm(event):
@@ -837,6 +976,15 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         user_interrupted = True
         runtime.stop_requested = True
         busy_label = "Stopping"
+
+    def leave():
+        """Exit, once the turn in progress has stopped."""
+        nonlocal leaving
+        if busy:
+            leaving = True
+            interrupt()
+        else:
+            app.exit()
 
     @keys.add("up", filter=Condition(lambda: picker is None and not choices() and composer.document.cursor_position_row == 0))
     def older(event):
@@ -886,7 +1034,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             app.exit()
 
     @keys.add("c-d", filter=Condition(lambda: picker is None and not composer.text))
-    def leave(event):
+    def end_of_input(event):
         if busy:
             interrupt()
         else:
@@ -958,10 +1106,13 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
                 emit(display.prefixed(display.markdown(message["content"], columns() - 2), display.agent_prefix()))
     else:
         emit(display.tips(), gap=False)
-    if not display.provider_ready(active_provider()):
-        emit(display.warning_cell(f"{display.key_name(active_provider())} is not set, so {active_provider()} cannot answer. "
-                                  "Run /model to choose a provider that is ready.", columns()))
-    app.run(pre_run=(lambda: submit(None)) if runtime.conversation.get("continue") else None)
+    if STATE["notice"]:
+        emit(display.warning_cell(STATE["notice"], columns()))
+    unfinished, moved = runtime.conversation.get("continue"), new_place(runtime.conversation)
+    if moved or (unfinished and STATE["notice"]):  # an unfinished task continues by itself only where it ran
+        unfinished = False
+        emit(display.warning_cell(f"{moved or ''} Nothing is sent until you send a message.".strip(), columns()))
+    app.run(pre_run=(lambda: submit(None)) if unfinished else None)
     total = TRACKER.total
     if usage():
         emit([[(DIM, f"Token usage: total={usage():,} input={total.input_tokens:,} output={total.output_tokens:,}")]], gap=False)

@@ -126,7 +126,10 @@ def run(folder, args):
     with session_lock(directory / "lock"):
         history = directory / "conversation.json"
         if history.exists():
-            session.conversation = json.loads(history.read_text(encoding="utf-8"))
+            try:
+                session.conversation = json.loads(history.read_text(encoding="utf-8"))
+            except ValueError:
+                raise ValueError("the saved session is damaged: its file is not JSON") from None
         elif previous is not None:
             session.conversation = previous
         elif args.resume:
@@ -148,18 +151,10 @@ def run(folder, args):
                     elif name == "web_search":
                         execute = partial(web_search, web)
                     session.project_tools.append(Tool(name, entry["description"], entry["inputSchema"], execute))
+                ivon_terminal.open_session(session.conversation, args)
                 preview = Preview(server, session.conversation)
                 session.project_tools.append(preview.tool())
                 args.version = version("ivon-agent")
-                settings = dict(session.conversation.get("settings", {}))
-                if args.provider:
-                    if args.provider != settings.get("provider"):
-                        settings.pop("model", None)
-                        settings.pop("effort", None)
-                    settings["provider"] = args.provider
-                if args.model:
-                    settings["model"] = args.model
-                ivon_terminal.apply_settings(settings, headless=args.prompt is not None)
                 print(f"Session {session_id} · Workspace {folder} · {ivon_terminal.permissions(session)}", file=sys.stderr)
                 try:
                     return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)

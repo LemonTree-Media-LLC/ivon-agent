@@ -2,13 +2,14 @@
 
 import argparse
 import hashlib
+import io
 import json
 from importlib.metadata import version
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
-from urllib.parse import urlsplit
 
 
 def config_dir() -> Path:
@@ -52,10 +53,68 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False, expli
     return trusted
 
 
+def saved_settings() -> dict[str, str]:
+    path = config_dir() / "settings.json"
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8")) if os.path.lexists(path) else {}
+    except ValueError:
+        settings = None
+    if not isinstance(settings, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
+                                             for k, v in settings.items()):
+        raise ValueError(f"invalid Ivon settings in {path}; correct or delete the file")
+    return settings
+
+
+# The variables that decide where a prompt goes.
+ADDRESS = re.compile(r"(?<!\w)((?:QWEN|FIREWORKS|TOGETHER|OPENAI|ANTHROPIC)_BASE_URL|IVON_API_URL)(?!\w)", re.IGNORECASE)
+# One inside another setting's value that opens a line or is followed by = or :, so not in a sentence about it.
+ASSIGNMENT = re.compile(rf"(?:^\s*(?:\w+\s+)?|(?=\w+\s*[=:])){ADDRESS.pattern}", re.IGNORECASE | re.MULTILINE)
+
+
+def load_env_file(prefix: str = "") -> None:
+    """Fill in what the environment leaves out or empty from IVON_ENV_FILE: the names with this prefix, and every address."""
+    env_file = os.environ.get("IVON_ENV_FILE")
+    if env_file is None:
+        return
+    from agent_loop.ivon_account import own_keys
+    from dotenv import dotenv_values
+    from dotenv.parser import parse_stream
+    try:
+        text = Path(env_file).read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as error:
+        raise ValueError(f"cannot read IVON_ENV_FILE {env_file!r}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
+    for line in parse_stream(io.StringIO(text)):
+        key = "" if line.error else line.key or ""
+        said = re.sub(r"(^|\s)#.*|\$\{?\w+(?!:)", " ", line.original.string, flags=re.MULTILINE)  # no comment, no ${NAME}
+        search = (ASSIGNMENT if key and not ADDRESS.search(key) else ADDRESS).search
+        if not (ADDRESS.fullmatch(key) and key.isupper()) and (name := search(said)):
+            name = name[1].upper()
+            raise ValueError(f"cannot read {name} in IVON_ENV_FILE {env_file!r}; write {name}=URL")
+    values = dotenv_values(stream=io.StringIO(text))
+    fill(own_keys({name: value or "" for name, value in values.items() if name.startswith(prefix) or ADDRESS.fullmatch(name)}))
+
+
+def fill(values: dict[str, str]) -> None:
+    os.environ.update({name: value for name, value in values.items() if not os.environ.get(name)})
+
+
+def use_saved_server(settings: dict[str, str]) -> None:
+    """The user's own Qwen server, once saved, takes the requests that would go to Ivon's service."""
+    fill({name: value for name, value in settings.items() if name == "QWEN_BASE_URL"})
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["runner"] or any(a.split("=", 1)[0] == "--mcp-config" for a in argv):
+        from agent_loop import ivon_account
         from agent_loop.embed import cli
+        ivon_account.RUNNER = True
+        try:
+            load_env_file("QWEN_")
+            use_saved_server(saved_settings())
+        except (ValueError, OSError) as error:
+            print(f"ivon: {error}", file=sys.stderr)
+            return 2
         return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4")
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
@@ -78,10 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     defaults_file = config_dir() / "settings.json"
     try:
-        defaults = json.loads(defaults_file.read_text(encoding="utf-8")) if defaults_file.is_file() else {}
-        if not isinstance(defaults, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
-                                                  for k, v in defaults.items()):
-            raise ValueError("invalid Ivon settings")
+        defaults = saved_settings()
         overrides = {k: v for k, v in (("PROVIDER", args.provider), ("MODEL", args.model),
                                        ("QWEN_BASE_URL", args.qwen_base_url)) if v is not None}
         if bool(args.fallback_provider) != bool(args.fallback_model):
@@ -94,8 +150,9 @@ def main(argv: list[str] | None = None) -> int:
             from agent_loop.providers import DEFAULT_MODELS
             overrides["MODEL"] = "qwen4" if args.provider == "qwen" else DEFAULT_MODELS[args.provider]
         if args.qwen_base_url is not None:
-            url = urlsplit(args.qwen_base_url)
-            if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
+            from agent_loop.ivon_account import server_parts
+            url = server_parts(args.qwen_base_url)
+            if url is None or url.username or url.password or url.query or url.fragment:
                 parser.error("--qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment")
         if args.command == "config":
             if args.prompt is not None or args.resume:
@@ -148,25 +205,20 @@ def main(argv: list[str] | None = None) -> int:
                 print("Folder is untrusted. Use ivon trust to revisit this choice.", file=sys.stderr)
                 return 0
             parser.error("this folder is untrusted; run ivon trust in the project first")
-        if env_file := os.environ.get("IVON_ENV_FILE"):
-            from dotenv import dotenv_values
-            for name, value in dotenv_values(env_file).items():
-                if value is not None:
-                    os.environ.setdefault(name, value)
+        load_env_file()
+        use_saved_server(defaults)
         active_provider = overrides.get("PROVIDER") or os.environ.get("PROVIDER") or defaults.get("PROVIDER")
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
-        for key, value in defaults.items():
-            os.environ.setdefault(key, value)
+        fill(defaults)
+        if args.qwen_base_url is not None:
+            overrides.update(ivon_account.flagged_server(args.qwen_base_url))
         os.environ.update(overrides)
-        if active_provider in (None, "qwen") and ivon_account.required():
-            # Ivon's model service runs as the signed-in account. A Qwen server named by the user needs none.
-            account = ivon_account.load()
-            if account is None:
-                if headless:
-                    raise ValueError("not signed in; run ivon login")
-                account = ivon_account.sign_in()
-            ivon_account.connect(account)
+        fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
+        if not args.resume:  # a saved session says itself which provider and server it runs on
+            asked = active_provider or "qwen", fallback
+            ivon_account.check_server_flag(args.qwen_base_url, *asked)
+            ivon_account.connect_for(asked, ask=not headless)
         from .native import run
         return run(folder, args)
     except (OSError, ValueError) as error:

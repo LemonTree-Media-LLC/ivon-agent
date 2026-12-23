@@ -15,7 +15,7 @@ import sys
 from unittest.mock import patch
 
 from agent_loop import web
-from agent_loop.providers import QWEN_MODEL, ModelTurn
+from agent_loop.providers import ModelTurn
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import ToolCall, build_registry
 from agent_loop.web import Fetched, Redirected, SearchHit, WebClient, to_markdown, validate
@@ -110,7 +110,7 @@ class FakeExtractor:
 		self.messages = None
 
 	def generate(self, messages, model, tools, **kw):
-		self.messages, self.model, self.tools = messages, model, tools
+		self.messages, self.model, self.tools, self.kw = messages, model, tools, kw
 		return ModelTurn(text="  the answer  ", tool_calls=None, usage=None, stop_reason="completed")
 
 
@@ -377,13 +377,16 @@ def t_extract_sends_page_and_question_with_thinking_off():
 
 
 @case
-def t_extractor_defaults_to_qwen_with_thinking_off():
+def t_extraction_uses_the_model_the_session_runs_on():
 	c = WebClient(http=httpx.Client(transport=httpx.MockTransport(handler)))
-	assert c._extractor is None  # built on first use, so a registry needs no qwen env
-	fake = FakeExtractor()
-	c._extractor = fake
-	c.extract("p", "q")
-	assert fake.model == os.getenv("QWEN_MODEL", QWEN_MODEL)
+	for provider, model, sent, room in (("qwen", "qwen4", "qwen4", web.MAX_ANSWER_TOKENS),
+	                                    ("together", "kimi-k3", "moonshotai/Kimi-K3", 8192)):  # a switch of model is followed
+		fake = FakeExtractor()
+		with patch.dict(os.environ, {"PROVIDER": provider, "MODEL": model}), \
+		     patch("agent_loop.providers.make_provider", return_value=fake) as made:
+			assert c.extract("p", "q") == "the answer"
+		assert (fake.model, fake.tools, fake.kw["thinking"], fake.kw["max_output_tokens"]) == (sent, None, False, room)
+		assert made.call_args.kwargs == {"credential": None}
 
 
 # -- the tools ----------------------------------------------------------------
