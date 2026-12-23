@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="revisit folder trust, configure model defaults, or sign in to or out of your Ivon account")
     parser.add_argument("-p", "--print", dest="prompt", nargs="?", const="", metavar="PROMPT",
                         help="run once, or read the prompt from stdin")
-    parser.add_argument("--cwd", type=Path, help="workspace folder (default: current folder)")
+    parser.add_argument("--cwd", help="workspace folder (default: current folder)")
     parser.add_argument("--resume", metavar="ID", help="resume a saved session for this workspace")
     parser.add_argument("--output-format", choices=["text", "json", "stream-json"], default="text")
     parser.add_argument("--max-steps", type=int, default=100)
@@ -133,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ivon_account.sign_in()
             return 0
-        folder = (args.cwd or Path.cwd()).expanduser().resolve()
+        if args.cwd is not None and not args.cwd.strip():
+            parser.error("--cwd needs a workspace path")
+        folder = Path(args.cwd or ".").expanduser().resolve()
         if not folder.is_dir():
             parser.error(f"workspace is not a directory: {folder}")
         trusted = choose_workspace(folder, ask=terminal and not headless, reconsider=bool(args.command),

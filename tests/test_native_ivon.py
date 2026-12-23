@@ -1,5 +1,6 @@
 # AI_OWNED
 import os
+import platform
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -29,6 +30,18 @@ class NativeIvonTests(unittest.TestCase):
         for name in coding:
             with self.assertRaises(embed.Refused):
                 embed.check_allowed([name])
+
+    def test_resume_refreshes_workspace_and_permissions(self):
+        runtime = DockerRuntime()
+        runtime.project_tools = []
+        runtime.conversation["messages"] = [{"role": "system", "content": "Mimo on Linux, full access"}]
+        reply = ModelTurn("Ivon", None, None, "completed")
+        with patch("agent_loop.loop.generate", return_value=reply) as generate:
+            ivon_terminal.run(runtime, "Explain access", SimpleNamespace(max_steps=1, nudge_steps=None))
+        prompt = generate.call_args.kwargs["messages"][0]["content"]
+        for value in ("Ivon", platform.system(), str(runtime.cwd), ivon_terminal.permissions(runtime)):
+            self.assertIn(value, prompt)
+        self.assertNotIn("Mimo", prompt)
 
     def test_concurrent_session_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:

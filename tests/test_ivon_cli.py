@@ -54,8 +54,9 @@ class IvonCliTests(unittest.TestCase):
             self.assertEqual(main(args), 0)
             self.assertEqual(run.call_args.args[0], self.project.resolve())
             self.assertFalse(project_record(self.project).exists())
-            with self.assertRaises(SystemExit):
-                main(["--cwd", str(self.project / "absent"), "-p", "inspect"])
+            for bad in ("", str(self.project / "absent")):
+                with self.assertRaises(SystemExit):
+                    main(["--cwd", bad, "-p", "inspect"])
             with patch("sys.stdin", io.StringIO("no\n")):
                 choose_workspace(self.project, ask=True, reconsider=True)
             with self.assertRaises(SystemExit):
