@@ -81,8 +81,9 @@ model may have started. So the attempts that may have cost something are
 `failed_attempts - refused_attempts`. No provider states outright that a refused request is free;
 `PROVIDERS.md` has what they do say.
 
-Ivon retries three times by default (`AGENT_MAX_RETRIES`). It waits as long as `Retry-After` asks, up
-to 120 s; a longer one, or `x-should-retry: false`, ends the retries at once. A 429 without the header
+Ivon retries three times by default (`AGENT_MAX_RETRIES`). It waits as long as `Retry-After` asks, and
+all waits of one model call together take at most 120 s (`AGENT_MAX_RETRY_WAIT_S`). A wait that would pass that, or
+`x-should-retry: false`, ends the retries at once. A 429 without the header
 waits 5, 15 and 45 s, and other failures 1, 2 and 4 s. A fallback is asked first, without waiting.
 
 `done` itself is not reported as a tool. `result.answer` is authoritative: the text

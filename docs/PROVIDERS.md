@@ -186,6 +186,48 @@ across 24 shards, and lands in the run's JSON:
 A mistyped `FIREWORKS_API_KEY` sends an entire eval to the more expensive platform and
 succeeds while doing it. Without that counter the only evidence would be the invoice.
 
+## Where a prompt goes
+
+`server_url(provider)` in `agent_loop/providers.py` decides the address of every model request, and nothing
+else does. It takes the provider's variable (`QWEN_BASE_URL`, `TOGETHER_BASE_URL`, `FIREWORKS_BASE_URL`,
+`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`), else the provider's own address. A variable that is set but empty or
+no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service in the `ivon` command
+and port 9000 on this machine in `python -m agent_loop`. A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE`
+and then the saved server fill it in when it is unset or empty.
+
+Every place in the package that sends a prompt, a conversation or a part of one:
+
+| What is sent | Where in the code | What picks the address | Test |
+| --- | --- | --- | --- |
+| Each model turn | `loop.generate` | `server_url(PROVIDER)` | A, B |
+| A summary of older messages | `ContextBudget.request` | the same client as the turn | B |
+| The conversation, to count its tokens (`qwen` only) | `ChatProvider.count_qwen_tokens` | the same client as the turn | B |
+| A batch of pictures and the task | `loop.attach_images` | `server_url(PROVIDER)` | B |
+| A web page and the model's question about it | `WebClient.extract` | `server_url(PROVIDER)` | B |
+| Any of these after Fireworks failed | `FallbackProvider` | `server_url(FALLBACK)`: Together when its key is set, off with `FALLBACK=none` | C |
+| Any of these after the first model failed | `ModelFallbackProvider` | `server_url(FALLBACK_PROVIDER)`, only when the user named one | D |
+| A resumed conversation | `ivon_terminal.open_session` | the server saved in the session; a flag or `/model` moves it | E |
+| An unfinished task when the terminal opens | end of `ivon_terminal.terminal` | sent by itself only to the server it ran on | F |
+| Queued messages, retries | `settle`, `with_retries` | the server of the running session; nothing is sent after a stop | F, G |
+| Tool arguments the model writes | `mcp.HttpServer` | the caller's MCP configuration | H |
+| A search query the model writes | `WebClient.search` | Brave or Parallel, fixed addresses, needs their key | I |
+| A URL the model writes | `WebClient.fetch`, `image_bytes` | the model; public hosts only, no redirect to another host | I |
+
+- A: `test_ivon_resume.AddressTests.test_every_client_gets_its_address_from_one_function`
+- B: `test_ivon_resume.AddressTests.test_every_request_that_carries_a_conversation_goes_to_the_chosen_server`, and
+  `test_ivon_models.RunnerAccountTests` for every way to choose or misspell a server
+- C: `test_providers`, the fall-over checks
+- D: `test_ivon_overrides.FallbackWiringTests`, `test_ivon_models.RunnerAccountTests.test_qwen4_covers_for_another_model_as_the_signed_in_account`
+- E: `test_ivon_resume.ResumeTests`
+- F: `test_ivon_display.TerminalTests`
+- G: `test_headless.UsageEventTests.test_a_stopped_turn_sends_no_more_requests`
+- H: `test_mcp`, the streamable HTTP test
+- I: `test_web`
+
+Shell commands of the `ivon` command run in a sandbox without network (`test_native_ivon.NativeIvonTests.test_a_shell_command_has_no_network`).
+Signing in sends no prompt. The model SDKs follow a redirect that the chosen server answers with, and use the
+proxy variables of the environment. A `--history-in` file names no server: whoever passes it picks one.
+
 ## What this cost in code
 
 One class, not three. `ChatProvider` is the old `QwenProvider` generalised: after the

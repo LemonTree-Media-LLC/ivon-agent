@@ -29,11 +29,13 @@ Other models run on your own provider key, taken from the environment, and need 
 
 To use your own server that serves `qwen4` instead, set `QWEN_BASE_URL` or save it with `ivon config --provider qwen --qwen-base-url URL`; no account is needed then.
 
-`IVON_ENV_FILE` may name a file of `NAME=value` lines. It fills in variables that are unset or empty, and a saved server fills in `QWEN_BASE_URL` after that. A chosen server that cannot be used stops the run, and the prompt is never sent to Ivon's service instead: this covers a `QWEN_BASE_URL` that is still empty or is no HTTP(S) URL, an `IVON_ENV_FILE` that cannot be read, and saved settings that cannot be read. To use Ivon's service, leave `QWEN_BASE_URL` unset.
+`IVON_ENV_FILE` may name a file of `NAME=value` lines. It fills in variables that are unset or empty, and a saved server fills in `QWEN_BASE_URL` after that. A chosen server that cannot be used stops the run, and the prompt is never sent to Ivon's service instead: this covers a `QWEN_BASE_URL` that is still empty or is no HTTP(S) URL, an `IVON_ENV_FILE` that cannot be read or that names an address in a line of another form, `--qwen-base-url` with another provider, and saved settings that cannot be read. To use Ivon's service, leave `QWEN_BASE_URL` unset.
 
 The first interactive launch asks whether to trust the current folder. Trust opens a persistent native session with project access. Declining exits. Ivon can run shell commands and edit files in its workspace without per-action approvals. Decisions are remembered per folder. Use `ivon trust` to revisit one. On normal exit a trusted session prints its resume command. Use `ivon --resume SESSION_ID` from the same trusted folder.
 
-The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. Enter sends a message, or queues it while a turn is running. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. Ctrl-D exits an idle session. Press `?` for the shortcuts.
+A resumed conversation goes back to the provider and server it ran on, whatever the environment or the saved settings name now. If that is no longer possible, Ivon says why and stops. Only `--provider`, `--qwen-base-url` or `/model` sends it elsewhere, and the screen says where. The session file keeps the server's address without a user name or password. A session from an earlier version does not say where it ran: the terminal sends nothing until you type, and `ivon -p` asks for one of the flags. [docs/PROVIDERS.md](https://github.com/LemonTree-Media-LLC/ivon-agent/blob/main/docs/PROVIDERS.md#where-a-prompt-goes) lists every address Ivon sends to.
+
+The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. Enter sends a message, or queues it while a turn is running. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. A wait for a provider's rate limit counts down on the screen and ends at once. Ctrl-D exits an idle session. Press `?` for the shortcuts.
 
 Type `/` to filter the commands. `/model` (or F2) chooses the provider, model and reasoning level. Alt-, and Alt-. step the level, and `/model off` or `/model kimi-k3 low` sets it directly. The choice is kept for the session and becomes the default for later launches. `/status` shows the configuration and token usage, `/diff` shows the git diff, `/new` starts a new chat, and a line that starts with `!` runs a shell command in the project.
 
@@ -54,7 +56,7 @@ For MCP callers, `ivon -p --mcp-config ...` is an alias for `ivon runner -p --mc
 it preserves caller-owned system prompts, tool allowlists, saved history, and step/output limits.
 `python -m ivon` runs the same CLI from a checkout. Provider keys come from the process environment.
 Hosted model overrides do not require an Ivon account. `ivon runner` ignores the saved provider and
-model, and a `PROVIDER` in `IVON_ENV_FILE`: name them with the flags, or with `PROVIDER` and `MODEL`.
+model, and takes only addresses and `QWEN_` names from `IVON_ENV_FILE`: name them with the flags, or with `PROVIDER` and `MODEL`.
 
 ```sh
 ivon runner -p "Find footage about barbering" --mcp-config /path/to/tools.json \
