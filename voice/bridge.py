@@ -389,7 +389,7 @@ def serve(stdin, runtime: DockerRuntime, preamble: Callable[[list | None, str], 
 		gate.finish()
 		spoken = run.answer
 		max_seconds = options.get("max_answer_s", MAX_SPOKEN_S)
-		if run.ok and spoken and summarize and speech_seconds(speech_text(spoken)) > max_seconds:
+		if spoken and summarize and speech_seconds(speech_text(spoken)) > max_seconds:
 			try:
 				spoken = summarize(spoken, max_seconds)
 			except Exception as exc:  # Speech still has a local fallback if inference fails.

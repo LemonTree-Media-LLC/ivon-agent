@@ -36,14 +36,14 @@ class VoiceSummaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.ask_summary(provider, 'model', 'answer', 10)
 
-    def serve(self, answer, summarize, seconds=10):
+    def serve(self, answer, summarize, seconds=10, reason='done'):
         messages = [{'role': 'user', 'content': 'question'},
                     {'type': 'function_call', 'name': 'done', 'call_id': 'done1',
                      'arguments': json.dumps({'answer': answer})},
                     {'type': 'function_call_output', 'call_id': 'done1', 'output': answer},
                     {'role': 'assistant', 'content': answer}]
         output = io.StringIO()
-        with patch.object(bridge, 'agent_loop', return_value=AgentRun(messages, 'done', 1)), \
+        with patch.object(bridge, 'agent_loop', return_value=AgentRun(messages, reason, 1)), \
                 patch.object(bridge.sys, 'stdout', output), patch.object(bridge.sys, 'stderr', io.StringIO()):
             bridge.serve(io.StringIO(json.dumps({'type': 'clock', 'max_answer_s': seconds}) + '\n' +
                                     json.dumps({'type': 'prompt', 'text': 'question'}) + '\n'),
@@ -61,6 +61,11 @@ class VoiceSummaryTests(unittest.TestCase):
         self.assertEqual(events[-2]['answer'], original)
         self.assertEqual(events[-2]['spoken'], 'The test passed.')
         self.assertEqual(messages[-1]['content'], original)
+
+    def test_a_long_answer_given_without_its_tools_is_shortened_too(self):
+        original = 'The test passed. ' * 100
+        events, _ = self.serve(original, Mock(return_value='The test passed.'), reason='tools_withdrawn')
+        self.assertEqual((events[-1]['ok'], events[-1]['text'], events[-1]['spoken']), (False, original, 'The test passed.'))
 
     def test_short_answer_needs_no_extra_call(self):
         summarize = Mock()
