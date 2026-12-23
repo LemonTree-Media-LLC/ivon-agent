@@ -73,6 +73,49 @@ class AddressTests(unittest.TestCase):
                     self.assertGreaterEqual(len(seen), least)
                     self.assertEqual({url.partition("/v1")[0] for url in seen}, {"http://box:9000"})
 
+    def test_a_stop_during_any_request_makes_it_the_last(self):
+        long = [{"role": "system", "content": "s"}, *({"role": role, "content": f"{n} " + "word " * 3000} for n in range(12) for role in ("user", "assistant"))]
+        ask = partial(agent_loop, "hi", None, max_steps=1, extra_tools=(), builtins=False, verbose=False)
+        senders = {"summaries": lambda: ask(history=long, context_budget=ContextBudget("compaction")),
+                   "pictures": lambda: attach_images([], [{"type": "input_image", "image_url": "data:image/png;base64," + png()}] * 40, "look")}
+        for provider, model in (("qwen", "qwen4"), ("together", "kimi-k3"), ("anthropic", "claude-haiku-5-5"), ("openai", "gpt-6-luna")):
+            for name, send in senders.items():
+                last = more = 0
+                while more == last:  # stop during the first request, then during the second, until a run ends before that
+                    last, seen = last + 1, []
+
+                    def answer(_client, request, **_):
+                        seen.append(request.url.path)
+                        tokens = [0] * (len(request.content) // 5)
+                        body = {"id": "x", "created": 0, "created_at": 0, "object": "response", "type": "message", "role": "assistant", "model": "m", "status": "completed",
+                                "parallel_tool_calls": False, "tool_choice": "auto", "tools": [], "stop_reason": "end_turn", "usage": None,
+                                "content": [{"type": "text", "text": "seen"}], "count": len(tokens), "tokens": tokens, "max_model_len": 32768,
+                                "output": [{"id": "m", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "seen", "annotations": []}]}],
+                                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "seen"}}]}
+                        if "anthropic" == provider:
+                            body["usage"] = {"input_tokens": 1, "output_tokens": 1}
+                        return httpx.Response(200, request=request, json=body)
+                    waits = providers.RETRY_WAIT.set(providers.RetryWait(lambda: len(seen) >= last))
+                    with self.subTest(name, provider=provider, stopped_during=last), patch.dict(os.environ, {
+                            "PROVIDER": provider, "MODEL": model, "CONTEXT_WINDOW_TOKENS": "32768"}), \
+                            patch.object(httpx.Client, "send", answer), redirect_stderr(io.StringIO()):
+                        try:
+                            send()
+                        except providers.Stopped:
+                            pass
+                        finally:
+                            providers.RETRY_WAIT.reset(waits)
+                        self.assertLessEqual(len(seen), last)
+                    more = len(seen)
+                self.assertGreater(last, 2, (name, provider))
+
+    def test_the_container_managed_clients_ask_the_same_address(self):
+        for name, (variable, _) in providers.ADDRESSES.items():
+            with self.subTest(name), patch.dict(os.environ, {variable: "http://proxy.example/v1"}):
+                self.assertEqual(str(providers.make_provider(name, credential=lambda _: "k").client.base_url).rstrip("/"), "http://proxy.example/v1")
+            with self.subTest(name, value=""), patch.dict(os.environ, {variable: ""}), self.assertRaisesRegex(ValueError, variable):
+                providers.make_provider(name, credential=lambda _: "k")
+
 
 class ResumeTests(unittest.TestCase):
     def setUp(self):
@@ -186,7 +229,7 @@ class ResumeTests(unittest.TestCase):
 
     def test_the_printed_command_goes_back_to_the_provider_or_stops(self):
         session, _ = self.start("--provider", "together", "--model", "kimi-k3", **self.key)
-        self.assertEqual(self.ivon("-p", "more", "--resume", session, TOGETHER_API_KEY="together-key")[2], [("together", "Bearer together-key")])
+        self.assertEqual(self.ivon("-p", "more", "--resume", session, **self.key)[2], [("together", "Bearer together-key")])
         self.assertEqual(Model.requests[-1]["model"], "moonshotai/Kimi-K3")
         code, err, hits = self.ivon("-p", "more", "--resume", session)
         self.assertEqual((code, hits, err.count("\n")), (1, [], 1))
@@ -270,7 +313,7 @@ class ResumeTests(unittest.TestCase):
                 self.assertIn("pass --provider", err)
             file = self.saved(session)
             file.write_text(json.dumps({**json.loads(file.read_text()), "continue": True}))
-            said = f"Ivon did not record where this conversation ran. It now goes to Ivon's service at {self.cloud.url}."
+            said = f"Ivon did not record where this conversation ran. It now goes to Ivon's service at {self.cloud.url} as a@b.c."
             _, screen, _, hits = self.terminal(session, steps=[lambda text: said in text, lambda _: time.sleep(0.5) or True])
             self.assertEqual(hits, [])
             self.assertEqual(self.ivon("-p", "more", "--resume", session, "--qwen-base-url", self.own.url)[2], [("own", "Bearer EMPTY")])
@@ -287,6 +330,93 @@ class ResumeTests(unittest.TestCase):
         code, err, hits = self.ivon("-p", "more", "--resume", session)
         self.assertEqual((code, hits), (1, []))
         self.assertRegex(err, "^ivon: .*Ivon does not save.*QWEN_BASE_URL")
+
+    def test_a_key_stays_with_the_address_it_was_given_for(self):
+        both = {"QWEN_BASE_URL": self.other.url, "QWEN_API_KEY": "other-key"}
+        plain, _ = self.start("--qwen-base-url", self.own.url)
+        keyed, _ = self.start(QWEN_BASE_URL=self.own.url, QWEN_API_KEY="own-key")
+        hosted, _ = self.start("--provider", "together", "--model", "kimi-k3", **self.key)
+        cloud, _ = self.start()
+        own = [("own", "Bearer EMPTY")]
+        for name, argv, env, expected in (
+                ("a server without a key", ("-p", "q", "--resume", plain), both, own),
+                ("the same with a key alone", ("-p", "q", "--resume", plain), {"QWEN_API_KEY": "other-key"}, own),
+                ("a server with a key", ("-p", "q", "--resume", keyed), both, None),
+                ("its own pair", ("-p", "q", "--resume", keyed), {"QWEN_BASE_URL": self.own.url, "QWEN_API_KEY": "own-key"}, [("own", "Bearer own-key")]),
+                ("its key alone", ("-p", "q", "--resume", keyed), {"QWEN_API_KEY": "own-key"}, [("own", "Bearer own-key")]),
+                ("a proxy, the key alone", ("-p", "q", "--resume", hosted), {"TOGETHER_API_KEY": "real-key"}, None),
+                ("a proxy, another one named", ("-p", "q", "--resume", hosted), {"TOGETHER_API_KEY": "real-key", "TOGETHER_BASE_URL": self.other.url}, None),
+                ("Ivon's service", ("-p", "q", "--resume", cloud), both, [("cloud", "Bearer ivon_token")]),
+                ("the flag", ("-p", "q", "--qwen-base-url", self.own.url), both, own),
+                ("the flag on a session", ("-p", "q", "--resume", cloud, "--qwen-base-url", self.own.url), both, own),
+                ("the flag of the runner", ("runner", "-p", "q", "--qwen-base-url", self.own.url), both, own),
+                ("the flag with its key", ("-p", "q", "--qwen-base-url", self.own.url), {"QWEN_API_KEY": "own-key"}, [("own", "Bearer own-key")])):
+            with self.subTest(name):
+                with patch.object(ivon_account, "RUNNER", False):
+                    code, err, hits = self.ivon(*argv, **env)
+                self.assertEqual((code, hits), (0, expected) if expected else (1, []), err)
+                if not expected:
+                    self.assertRegex(err, "^ivon: this session ran on .*_API_KEY.*_BASE_URL=.*\n$")
+                if "flag" in name and env is both:
+                    self.assertIn(f"QWEN_API_KEY was given for {self.other.url}, so it is not sent to {self.own.url}", err)
+                self.assertNotIn("-key", err)
+        for command in (("-p", "q"), ("runner", "-p", "q")):
+            with patch.object(ivon_account, "RUNNER", False):
+                self.assertEqual(self.ivon(*command, "--qwen-base-url", self.own.url, QWEN_BASE_URL="http://[box", QWEN_API_KEY="other-key")[2], own)
+        code, _, _, hits = self.terminal(plain, env={**both, **self.key}, steps=[
+            "/model together kimi-k3 low\r", lambda text: "Model changed to kimi-k3" in text,
+            "/model qwen qwen4 on\r", lambda text: "Model changed to qwen4" in text, "more\r", lambda _: self.hits, lambda text: "Nothing to do." in text.split("› more")[-1]])
+        self.assertEqual((code, hits), (0, own))
+
+    def test_a_key_in_the_file_stays_with_the_address_in_the_file(self):
+        file = self.base / "keys.env"
+        file.write_text(f"QWEN_BASE_URL={self.other.url}\nQWEN_API_KEY=other-key\n")
+        for command in (("-p", "q"), ("runner", "-p", "q")):
+            for env, expected in (({}, ("other", "Bearer other-key")), ({"QWEN_BASE_URL": self.other.url + "/"}, ("other", "Bearer other-key")),
+                                  ({"QWEN_BASE_URL": self.own.url}, ("own", "Bearer EMPTY"))):
+                with self.subTest(command, env=env), patch.object(ivon_account, "RUNNER", False):
+                    code, err, hits = self.ivon(*command, IVON_ENV_FILE=str(file), **env)
+                    self.assertEqual((code, hits), (0, [expected]), err)
+
+    def test_another_signed_in_account_is_announced(self):
+        session, _ = self.start()
+        self.assertNotIn("It now goes to", self.ivon("-p", "more", "--resume", session)[1])
+        ivon_account.save("ivon_second", "d@e.f")
+        said = f"This conversation ran on Ivon's service at {self.cloud.url} as a@b.c. It now goes to Ivon's service at {self.cloud.url} as d@e.f."
+        file = self.saved(session)
+        file.write_text(json.dumps({**json.loads(file.read_text()), "continue": True}))
+        _, _, _, hits = self.terminal(session, steps=[lambda text: said in text, lambda _: time.sleep(0.5) or True])
+        self.assertEqual(hits, [])
+        code, err, hits = self.ivon("-p", "more", "--resume", session)
+        self.assertEqual((code, hits), (0, [("cloud", "Bearer ivon_second")]))
+        self.assertIn(said, err)
+
+    def test_a_damaged_session_file_gives_one_sentence(self):
+        session, _ = self.start("--qwen-base-url", self.own.url)
+        file = self.saved(session)
+        good = json.loads(file.read_text())
+        changed = lambda **settings: json.dumps({**good, "settings": {**good["settings"], **settings}})
+        for text in ("[]", "3", "{", "", json.dumps({**good, "settings": []}), json.dumps({**good, "messages": {}}), json.dumps({**good, "messages": ["x"]}),
+                     changed(provider="ollama"), changed(provider=3), changed(provider=["qwen"]), changed(model=3), changed(server=3), changed(server="box"), changed(effort=[])):
+            file.write_text(text)
+            with self.subTest(text[:40] + text[-60:]):
+                code, err, hits = self.ivon("-p", "more", "--resume", session)
+                self.assertEqual((code, hits, err.count("\n")), (1, [], 1), err)
+                self.assertRegex(err, "^ivon: .*saved session")
+                code, _, err, hits = self.terminal(session)
+                self.assertEqual((code, hits, err.count("\n")), (1, [], 1), err)
+        file.write_text(json.dumps({**good, "ran_on": 3}))
+        self.assertEqual(self.ivon("-p", "more", "--resume", session)[2], [("own", "Bearer EMPTY")])
+
+    def test_a_model_on_a_bad_address_changes_nothing(self):
+        session, _ = self.start("--qwen-base-url", self.own.url)
+        for bad in ("", "nope"):
+            env = {**self.key, "TOGETHER_BASE_URL": bad}
+            _, screen, _, hits = self.terminal(session, env=env, steps=[
+                "/model together kimi-k3 low\r", lambda text: "TOGETHER_BASE_URL" in text, "/status\r", lambda text: f"qwen at {self.own.url}" in text,
+                "more\r", lambda _: self.hits, lambda text: "Nothing to do." in text.split("› more")[-1]])
+            self.assertEqual(hits, [("own", "Bearer EMPTY")])
+            self.assertNotIn("Model changed", screen)
 
     def test_a_named_qwen_server_is_never_passed_over_for_another_provider(self):
         flags = ("--qwen-base-url", self.own.url)

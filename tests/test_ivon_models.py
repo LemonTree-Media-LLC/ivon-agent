@@ -363,6 +363,8 @@ class RunnerAccountTests(unittest.TestCase):
             "lower case in file": ({"IVON_ENV_FILE": filed("i.env", "qwen_base_url=http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
             "two on a line in file": ({"IVON_ENV_FILE": filed("j.env", "A=1 QWEN_BASE_URL=http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
             "open quote in file": ({"IVON_ENV_FILE": filed("k.env", "QWEN_BASE_URL=\"http://box/v1\nA=1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "swallowed by a quote in file": ({"IVON_ENV_FILE": filed("m.env", "NOTE=\"open\nQWEN_BASE_URL=http://box/v1\nEND=\"\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "swallowed without a sign in file": ({"IVON_ENV_FILE": filed("n.env", "NOTE='open\n  export QWEN_BASE_URL http://box/v1'\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
             "backend in file": ({"IVON_ENV_FILE": filed("l.env", "set IVON_API_URL=https://box\n")}, None, (), "cannot read IVON_API_URL in IVON_ENV_FILE"),
             "saved empty": ({}, '{"QWEN_BASE_URL": ""}', (), "QWEN_BASE_URL is empty"),
             "saved without scheme": ({}, '{"QWEN_BASE_URL": "box:9000"}', (), "QWEN_BASE_URL needs an HTTP(S) URL"),
@@ -390,7 +392,8 @@ class RunnerAccountTests(unittest.TestCase):
         env_file = self.base / "keys.env"
         os.environ.update(PROVIDER="qwen", MODEL="qwen4", IVON_ENV_FILE=str(env_file))
         for text in ("# QWEN_BASE_URL=http://old/v1\nQWEN_BASE_URL=http://box/v1\n", "A=1 # QWEN_BASE_URL was here\nexport QWEN_BASE_URL='http://box/v1' # mine\n",
-                     "QWEN_BASE_URL=http://box/v1\nCOPY=${QWEN_BASE_URL}\nMY_QWEN_BASE_URL=x\n"):
+                     "QWEN_BASE_URL=http://box/v1\nCOPY=${QWEN_BASE_URL}\nMY_QWEN_BASE_URL=x\n",
+                     "api_base_url=/x\nAPI_BASE_URL=/x\nNOTE=\"see QWEN_BASE_URL\"\nNOTE2=see QWEN_BASE_URL and ivon_api_url\nQWEN_BASE_URL=http://box/v1\n"):
             env_file.write_text(text)
             with self.subTest(text), patch.dict(os.environ):
                 load_env_file()

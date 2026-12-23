@@ -65,7 +65,9 @@ def saved_settings() -> dict[str, str]:
 
 
 # The variables that decide where a prompt goes.
-ADDRESS = re.compile(r"(?<!\w)([A-Z]+_BASE_URL|IVON_API_URL)(?!\w)", re.IGNORECASE)
+ADDRESS = re.compile(r"(?<!\w)((?:QWEN|FIREWORKS|TOGETHER|OPENAI|ANTHROPIC)_BASE_URL|IVON_API_URL)(?!\w)", re.IGNORECASE)
+# One inside another setting's value that opens a line or is followed by = or :, so not in a sentence about it.
+ASSIGNMENT = re.compile(rf"(?:^\s*(?:\w+\s+)?|(?=\w+\s*[=:])){ADDRESS.pattern}", re.IGNORECASE | re.MULTILINE)
 
 
 def load_env_file(prefix: str = "") -> None:
@@ -73,6 +75,7 @@ def load_env_file(prefix: str = "") -> None:
     env_file = os.environ.get("IVON_ENV_FILE")
     if env_file is None:
         return
+    from agent_loop.ivon_account import own_keys
     from dotenv import dotenv_values
     from dotenv.parser import parse_stream
     try:
@@ -80,13 +83,14 @@ def load_env_file(prefix: str = "") -> None:
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read IVON_ENV_FILE {env_file!r}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
     for line in parse_stream(io.StringIO(text)):
-        used = line.key if not line.error and ADDRESS.fullmatch(line.key or "") and line.key.isupper() else None
+        key = "" if line.error else line.key or ""
         said = re.sub(r"(^|\s)#.*|\$\{?\w+(?!:)", " ", line.original.string, flags=re.MULTILINE)  # no comment, no ${NAME}
-        if not used and (name := ADDRESS.search(said)):
+        search = (ASSIGNMENT if key and not ADDRESS.search(key) else ADDRESS).search
+        if not (ADDRESS.fullmatch(key) and key.isupper()) and (name := search(said)):
             name = name[1].upper()
             raise ValueError(f"cannot read {name} in IVON_ENV_FILE {env_file!r}; write {name}=URL")
     values = dotenv_values(stream=io.StringIO(text))
-    fill({name: value or "" for name, value in values.items() if name.startswith(prefix) or ADDRESS.fullmatch(name)})
+    fill(own_keys({name: value or "" for name, value in values.items() if name.startswith(prefix) or ADDRESS.fullmatch(name)}))
 
 
 def fill(values: dict[str, str]) -> None:
@@ -200,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
         fill(defaults)
+        if args.qwen_base_url is not None:
+            overrides.update(ivon_account.flagged_server(args.qwen_base_url))
         os.environ.update(overrides)
         fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
         if not args.resume:  # a saved session says itself which provider and server it runs on

@@ -249,7 +249,7 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 		if url is None or url.username or url.password or url.query or url.fragment:
 			print("ivon runner: --qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment", file=sys.stderr)
 			return 2
-		overrides["QWEN_BASE_URL"] = args.qwen_base_url
+		overrides.update(ivon_account.flagged_server(args.qwen_base_url))
 	if args.effort:
 		if provider == "qwen":
 			if args.effort not in ("off", "on", "none", "high"):

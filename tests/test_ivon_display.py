@@ -261,7 +261,7 @@ class TerminalTests(unittest.TestCase):
         return runtime
 
     def test_an_unfinished_task_continues_by_itself_only_where_it_ran(self):
-        kimi, own, cloud = ("together", "kimi-k3"), "qwen at http://box:9000/v1", f"Ivon's service at {ivon_account.gateway()}"
+        kimi, own, cloud = ("together", "kimi-k3"), "qwen at http://box:9000/v1", f"Ivon's service at {ivon_account.gateway()} as a@b.c"
         together = "together at https://api.together.xyz/v1"
         key, box = {"TOGETHER_API_KEY": "k"}, {"QWEN_BASE_URL": "http://user:secret@box:9000/v1"}
         ivon_account.save("ivon_token", "a@b.c")

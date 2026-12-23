@@ -125,7 +125,10 @@ def run(folder, args):
     with session_lock(directory / "lock"):
         history = directory / "conversation.json"
         if history.exists():
-            session.conversation = json.loads(history.read_text(encoding="utf-8"))
+            try:
+                session.conversation = json.loads(history.read_text(encoding="utf-8"))
+            except ValueError:
+                raise ValueError("the saved session is damaged: its file is not JSON") from None
         elif previous is not None:
             session.conversation = previous
         elif args.resume:

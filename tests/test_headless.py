@@ -299,6 +299,32 @@ class UsageEventTests(unittest.TestCase):
 			with_retries(ask)
 		self.assertEqual(ask.call_count, 1)
 
+	def test_a_turn_stopped_during_a_failing_request_asks_no_second_provider(self):
+		for pair in (FallbackProvider, lambda a, b: ModelFallbackProvider(a, b, "fireworks", "together", "moonshotai/Kimi-K3")):
+			for reply, refused in ((503, 0), (429, 1)):
+				stopped, second, err = [], FakeClient(), io.StringIO()
+				failing = httpx.MockTransport(lambda _: stopped.append(True) or httpx.Response(reply, json={}))
+				first = ChatProvider("fireworks", client=OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0, http_client=httpx.Client(transport=failing)))
+				token = RETRY_WAIT.set(RetryWait(lambda: bool(stopped)))
+				with self.subTest(reply), redirect_stderr(err):
+					got = self.counts(pair(first, ChatProvider("together", client=second)), name="fireworks")
+				RETRY_WAIT.reset(token)
+				self.assertEqual((got, second.seen, err.getvalue().count("[fallback]")), ((0, 1, refused), {}, 0))
+
+	def test_a_number_that_means_nothing_is_rejected(self):
+		for name, bad in (("AGENT_MAX_RETRY_WAIT_S", ("nan", "inf", "-inf", "-1")), ("AGENT_TIMEOUT_S", ("nan", "inf", "-1")), ("AGENT_MAX_RETRIES", ("-1",)),
+		                  ("QWEN_TEMPERATURE", ("nan", "inf", "-1", "warm")), ("QWEN_SEED", ("x",)), ("MAX_OUTPUT_TOKENS", ("0", "-5", "x")), ("QWEN_MAX_OUTPUT_TOKENS", ("0", "x")),
+		                  ("CONTEXT_WINDOW_TOKENS", ("-5", "x", "nan"))):
+			for value in bad:
+				with self.subTest(name, value=value), Stub() as stub, patch.dict(os.environ, {
+						"PROVIDER": "qwen", "MODEL": "qwen3.5-9b", "QWEN_BASE_URL": stub.url, "FALLBACK": "none", name: value}), redirect_stderr(io.StringIO()):
+					try:
+						said = loop.agent_loop("q", None, builtins=False, extra_tools=[], verbose=False).error
+					except ValueError as error:
+						said = str(error)
+					self.assertRegex(said, f"{name} must be ")
+					self.assertEqual(Model.requests, [])
+
 	def test_the_waits_of_one_call_have_a_limit(self):
 		minute = (429, {"Retry-After": "60"})
 		self.assertEqual(self.waits(minute, minute, minute, "ok"), (False, [60, 60]))  # a third would pass two minutes
