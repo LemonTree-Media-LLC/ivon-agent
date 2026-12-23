@@ -29,7 +29,7 @@ LOOPBACK = ("localhost", "127.0.0.1", "::1")
 SIGN_OUT_S = 5  # for the server's whole answer; httpx limits each read on its own
 SERVICE = "Ivon's service"  # in a saved session instead of the address, which may change
 RUNNER = False  # the launcher sets it for `ivon runner`, where Qwen 4 runs as the signed-in account
-CONNECTED = None  # the account whose token this process put into its environment
+CONNECTED = None  # the account whose token this process uses
 
 
 def api_url(env=None) -> str:
@@ -202,12 +202,29 @@ def connect(account: dict, env=None) -> None:
     CONNECTED = account
 
 
+def is_connected(account: dict) -> bool:
+    """Whether a saved sign-in is the one in use, or a newer one of the same account."""
+    return account["api_token"] == CONNECTED["api_token"] or bool(account.get("email")) and account["email"] == CONNECTED.get("email")
+
+
 def follow_sign_in() -> None:
     """Take the new token when the connected account has signed in again elsewhere, which ended the one in use."""
     if CONNECTED and in_use() and os.environ.get("QWEN_API_KEY") == CONNECTED["api_token"]:
         account = load()
-        if account and account.get("email") and account["email"] == CONNECTED.get("email") and account != CONNECTED:
+        if account and account != CONNECTED and is_connected(account):
             connect(account)
+
+
+def runner_account() -> dict:
+    """The sign-in for a request of `ivon runner`. A job stays with the account it started with."""
+    global CONNECTED
+    account = load()
+    if account is None:
+        raise ValueError("not signed in; run ivon login")
+    if CONNECTED and not is_connected(account):
+        raise ValueError(ENDED)
+    CONNECTED = account
+    return account
 
 
 def connect_for(providers, *, ask: bool) -> None:

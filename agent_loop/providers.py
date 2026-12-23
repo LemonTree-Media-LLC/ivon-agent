@@ -1416,9 +1416,7 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	if name != "qwen":
 		require_key(backend.api_key_env)
 	elif ivon_account.runner_needs_account():
-		if (account := ivon_account.load()) is None:
-			raise ValueError("not signed in; run ivon login")
-		return ChatProvider(backend=backend, timeout=timeout, api_key=account["api_token"])
+		return ChatProvider(backend=backend, timeout=timeout, api_key=ivon_account.runner_account()["api_token"])
 	else:
 		ivon_account.follow_sign_in()
 	return ChatProvider(backend=backend, timeout=timeout)
@@ -1631,6 +1629,8 @@ def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: floa
 
 def service_sentence(exc: Exception) -> str:
 	"""What to tell the user about a request that Ivon's own service refused, or '' for any other failure."""
+	if str(exc) == ivon_account.ENDED:
+		return ivon_account.ENDED
 	try:
 		status, url = exc.response.status_code, str(exc.response.request.url)
 		if not url.startswith(ivon_account.gateway() + "/"):

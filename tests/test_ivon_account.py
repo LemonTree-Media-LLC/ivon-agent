@@ -88,7 +88,8 @@ class SignInTests(unittest.TestCase):
 
     def command(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err), patch.object(ivon_account, "RUNNER", False):
+        with redirect_stdout(out), redirect_stderr(err), patch.object(ivon_account, "RUNNER", False), \
+                patch.object(ivon_account, "CONNECTED", None):
             try:
                 code = main(list(argv))
             except SystemExit as refused:
@@ -222,6 +223,24 @@ class SignInTests(unittest.TestCase):
                 _, _, _, hits = self.terminal(session, steps=[sign_in_elsewhere, "more\r", lambda _: expected in self.hits, lambda _: time.sleep(0.3) or True,
                                                               *([] if expected[0] == "cloud" else ["\x1b"])])
                 self.assertEqual(hits, [expected])
+
+    def test_a_runner_job_stays_with_the_account_it_started_with(self):
+        config = json.dumps({"mcpServers": {"fake": {"command": sys.executable, "args": [str(ROOT / "tests/fake_mcp.py")]}}})
+        for token, email, expected in (("ivon_new", "a@b.c", ["ivon_token", "ivon_new"]), ("ivon_new", "d@e.f", ["ivon_token"]), ("ivon_new", "", ["ivon_token"])):
+            with self.subTest(email=email):
+                ivon_account.save("ivon_token", "a@b.c")
+                self.hits.clear()
+                answer = Model.stream
+
+                def sign_in_between(request, call):
+                    ivon_account.save(token, email)
+                    answer(request, call)
+                with patch.object(Model, "stream", sign_in_between):
+                    code, out, _ = self.command("runner", "-p", "use echo hi", "--mcp-config", config)
+                self.assertEqual(list(dict.fromkeys(hit[1].removeprefix("Bearer ") for hit in self.hits)), expected)
+                self.assertEqual(code, 0 if len(expected) == 2 else 1)
+                if code:
+                    self.assertEqual(json.loads(out)["answer"], ivon_account.ENDED)
 
     def test_an_ended_sign_in_does_not_move_the_request_to_another_provider(self):
         self.ended = {"ivon_token"}
