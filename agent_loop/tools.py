@@ -509,7 +509,7 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 	done_tool = Tool(
 		name=DONE_TOOL,
 		description=(
-			"End the task and submit the final answer. This is the only way to finish, and it "
+			"End the task and submit the final answer. This tool "
 			"covers BOTH outcomes: if the task succeeded, `answer` is the complete reply for "
 			"the user; if it cannot be completed, call this anyway and use `answer` to say what "
 			"was tried and why it failed. `answer` must stand on its own - state the actual "
