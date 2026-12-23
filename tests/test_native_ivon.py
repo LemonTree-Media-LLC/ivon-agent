@@ -1,4 +1,7 @@
 # AI_OWNED
+from contextlib import redirect_stderr
+import io
+import json
 import os
 import platform
 from pathlib import Path
@@ -15,7 +18,7 @@ from unittest.mock import patch
 import PIL
 from PIL import Image
 
-from agent_loop import coding, embed, ivon_terminal
+from agent_loop import coding, embed, ivon_terminal, loop
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import Tool
@@ -82,6 +85,35 @@ class NativeIvonTests(unittest.TestCase):
                           + command[start].replace("serve(sys.argv[1])", "import PIL; print(PIL.__file__)"))
         done = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stdout.splitlines()), (0, ["[]", PIL.__file__]), done.stderr)
+
+    def test_a_command_may_stay_silent_for_ten_minutes(self):
+        clock, ends = [0.0], 600
+
+        def request(method, params, timeout=None):
+            if method != "process/read":
+                return {}
+            clock[0] = min(clock[0] + params["waitMs"] / 1000 + 0.001, max(clock[0], ends))
+            return {"nextSeq": 1, "chunks": [], "closed": clock[0] >= ends, "exitCode": 0 if clock[0] >= ends else None}
+        time_now = SimpleNamespace(monotonic=lambda: clock[0])
+        commands = coding.Commands(SimpleNamespace(cwd=Path.cwd(), _env=lambda _: {}))
+        commands.server, commands.shell = SimpleNamespace(request=request), "/bin/sh"
+        poll = Tool("write_stdin", "", {}, commands.write_stdin)
+        for tool in (poll, ivon_terminal.stoppable(poll, lambda: False)):
+            clock[0], polls = 0.0, []
+
+            def generate(messages, **_):
+                last = messages[-1].get("output") or ""
+                polls.append(last)
+                session = next(iter(commands.cursors), 0)
+                call = (("exec_command", {"cmd": "make"}) if len(polls) == 1 else ("done", {"answer": "built"}) if "exited" in last
+                        else ("write_stdin", {"session_id": session}))
+                return ModelTurn(None, [ToolCall(str(len(polls)), call[0], json.dumps(call[1]))], None, "completed")
+            with patch.object(coding, "time", time_now), patch.object(ivon_terminal, "time", time_now), \
+                    patch.object(loop, "generate", side_effect=generate), redirect_stderr(io.StringIO()):
+                done = loop.agent_loop("build", None, builtins=False, verbose=False,
+                                       extra_tools=[Tool("exec_command", "", {}, commands.exec_command), tool])
+            self.assertEqual((done.stop_reason, done.answer), ("done", "built"))
+            self.assertGreater(clock[0], 599)
 
     @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
     def test_a_poll_ends_with_its_command_and_with_the_turn(self):

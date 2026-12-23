@@ -70,7 +70,7 @@ class Commands:
             })
             if response["status"] != "accepted":
                 raise ValueError(f"Cannot write to session {session_id}: {response['status']}. Use tty=true to send input.")
-        wait = yield_time_ms if yield_time_ms is not None else (250 if chars else 5000)
+        wait = yield_time_ms if yield_time_ms is not None else (250 if chars else 30000)
         deadline = time.monotonic() + max(250, min(wait, 30000 if chars else 300000)) / 1000
         output = bytearray()
         while True:
