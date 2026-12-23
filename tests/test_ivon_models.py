@@ -271,6 +271,19 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(limits["deepseek-v4.1-flash"], 1024)
 
 
+    def test_a_model_that_always_reasons_gets_room_to_describe_an_image_batch(self):
+        limits, image = {}, {"type": "input_image", "image_url": "data:image/png;base64,AAAA"}
+        for model in ("kimi-k3", "qwen-3.8-max"):
+            provider = ChatProvider("fireworks", client=Mock())
+            def generate(messages, *_, **kw):
+                limits[model] = kw["max_output_tokens"]
+                return ModelTurn("seen", None, None, "completed")
+            with patch.dict(os.environ, {"PROVIDER": "fireworks", "MODEL": model}), patch.object(provider, "generate", generate):
+                attach_images([], [image] * 40, "look", provider=provider)
+        self.assertGreaterEqual(limits["kimi-k3"], 8192)
+        self.assertEqual(limits["qwen-3.8-max"], providers.answer_room(2048, CATALOG["fireworks"]["qwen-3.8-max"].id, "fireworks"))
+
+
 class RunnerAccountTests(unittest.TestCase):
     """`ivon runner -p` on Qwen 4 uses the sign-in, and only the model client ever holds the token."""
     setUp = terminal_tests.TerminalTests.setUp
@@ -294,7 +307,10 @@ class RunnerAccountTests(unittest.TestCase):
     def ivon(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = main(list(argv))
+            try:
+                code = main(list(argv))
+            except SystemExit as refused:
+                code = refused.code
         return code, out.getvalue(), err.getvalue()
 
     def save_settings(self, **values):
@@ -319,6 +335,97 @@ class RunnerAccountTests(unittest.TestCase):
                      patch("ivon.native.run", look), patch.object(embed, "run_headless", look):
                     self.assertEqual(self.ivon(*argv)[0], 0)
                 self.assertEqual(seen, [(server + "/", "EMPTY")], argv)
+
+    def test_a_chosen_server_that_cannot_be_used_stops_the_run(self):
+        """Signed in, so anything that is not refused would go to Ivon's service."""
+        ivon_account.save("ivon_token", "a@b.c")
+        os.environ.pop("PROVIDER"), os.environ.pop("MODEL")
+        filed = lambda name, text: (self.base / name).write_text(text) and str(self.base / name)
+        settings = config_dir() / "settings.json"
+        cases = {
+            "empty variable": ({"QWEN_BASE_URL": ""}, None, (), "QWEN_BASE_URL is empty"),
+            "blank variable": ({"QWEN_BASE_URL": " "}, None, (), "QWEN_BASE_URL is empty"),
+            "no scheme": ({"QWEN_BASE_URL": "box:9000/v1"}, None, (), "QWEN_BASE_URL needs an HTTP(S) URL"),
+            "bad port": ({"QWEN_BASE_URL": "http://box:port/v1"}, None, (), "QWEN_BASE_URL needs an HTTP(S) URL"),
+            "empty backend": ({"IVON_API_URL": ""}, None, (), "IVON_API_URL needs an HTTPS URL"),
+            "missing file": ({"IVON_ENV_FILE": str(self.base / "gone.env")}, None, (), "cannot read IVON_ENV_FILE"),
+            "missing file, saved server": ({"IVON_ENV_FILE": str(self.base / "gone.env")}, '{"QWEN_BASE_URL": "http://box/v1"}', (), "cannot read IVON_ENV_FILE"),
+            "folder as file": ({"IVON_ENV_FILE": str(self.base)}, None, (), "cannot read IVON_ENV_FILE"),
+            "empty file name": ({"IVON_ENV_FILE": ""}, None, (), "cannot read IVON_ENV_FILE"),
+            "empty in file": ({"IVON_ENV_FILE": filed("a.env", "QWEN_BASE_URL=\n")}, None, (), "QWEN_BASE_URL is empty"),
+            "bare name in file": ({"IVON_ENV_FILE": filed("b.env", "QWEN_BASE_URL\n")}, None, (), "QWEN_BASE_URL is empty"),
+            "unset name in file": ({"IVON_ENV_FILE": filed("c.env", "QWEN_BASE_URL=${NO_SUCH_NAME}\n")}, None, (), "QWEN_BASE_URL is empty"),
+            "after a byte order mark": ({"IVON_ENV_FILE": filed("e.env", "\ufeffQWEN_BASE_URL=\n")}, None, (), "QWEN_BASE_URL is empty"),
+            "malformed line in file": ({"IVON_ENV_FILE": filed("d.env", "A=1\nexport QWEN_BASE_URL http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "saved empty": ({}, '{"QWEN_BASE_URL": ""}', (), "QWEN_BASE_URL is empty"),
+            "saved without scheme": ({}, '{"QWEN_BASE_URL": "box:9000"}', (), "QWEN_BASE_URL needs an HTTP(S) URL"),
+            "saved number": ({}, '{"QWEN_BASE_URL": 3}', (), "invalid Ivon settings"),
+            "saved not JSON": ({}, '{"QWEN_BASE_URL": "http://box/v1"', (), "invalid Ivon settings"),
+            "empty flag": ({}, None, ("--qwen-base-url", ""), "--qwen-base-url needs an HTTP(S) URL"),
+            "empty flag, saved server": ({}, '{"QWEN_BASE_URL": "http://box/v1"}', ("--qwen-base-url", ""), "--qwen-base-url needs an HTTP(S) URL"),
+            "broken flag": ({}, None, ("--qwen-base-url", "http://[box"), "--qwen-base-url needs an HTTP(S) URL"),
+        }
+        for name, (env, saved, flags, sentence) in cases.items():
+            for argv, status in ((("-p", "q"), 1), (("runner", "-p", "q"), 2)):
+                with self.subTest(name, argv=argv), patch.dict(os.environ, env), patch.object(ivon_account, "RUNNER", False), \
+                     patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", side_effect=AssertionError("started")), \
+                     patch.object(embed, "run_headless", side_effect=AssertionError("started")):
+                    settings.unlink(missing_ok=True)
+                    if saved is not None:
+                        write_config(settings, saved)
+                    code, out, err = self.ivon(*argv, *flags)
+                    self.assertEqual((code, out), (2 if flags else status, ""))
+                    self.assertIn(sentence, err)
+                    if not flags:  # argparse shows the usage first
+                        self.assertEqual((err[:6], err.count("\n")), ("ivon: ", 1), err)
+
+    def test_an_empty_server_is_filled_from_the_file_and_then_from_the_settings(self):
+        env_file = self.base / "keys.env"
+        os.environ.update(PROVIDER="qwen", MODEL="qwen4", QWEN_BASE_URL="", IVON_ENV_FILE=str(env_file))
+        ivon_account.save("ivon_token", "a@b.c")
+        self.save_settings(QWEN_BASE_URL="http://saved.example/v1")
+        for text, server in (("QWEN_BASE_URL=http://filed.example/v1\n", "http://filed.example/v1/"), ("QWEN_BASE_URL=\n", "http://saved.example/v1/")):
+            env_file.write_text(text)
+            for argv in (("-p", "q"), ("runner", "-p", "q")):
+                seen = []
+
+                def look(*_, **__):
+                    seen.append(str(providers.make_provider("qwen").client.base_url))
+                    return {"ok": True, "messages": []} if argv[0] == "runner" else 0
+                with self.subTest(text, argv=argv), patch.dict(os.environ), patch.object(ivon_account, "RUNNER", False), \
+                     patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", look), patch.object(embed, "run_headless", look):
+                    self.assertEqual((self.ivon(*argv)[0], seen), (0, [server]))
+
+    def test_a_broken_qwen_address_does_not_stop_another_provider(self):
+        os.environ.update(PROVIDER="together", MODEL="kimi-k3", QWEN_BASE_URL="", TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        with patch.object(ivon_account, "RUNNER", False), patch("ivon.cli.choose_workspace", return_value=True), \
+             patch("ivon.native.run", return_value=0), patch.object(embed, "run_headless", return_value={"ok": True, "messages": []}):
+            self.assertEqual((self.ivon("-p", "q")[0], self.ivon("runner", "-p", "q")[0]), (0, 0))
+
+    def test_an_empty_provider_variable_does_not_hide_the_saved_provider(self):
+        ivon_account.save("ivon_token", "a@b.c")
+        self.save_settings(PROVIDER="together", MODEL="kimi-k3")
+        os.environ.update(PROVIDER="", MODEL="", TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        with patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", lambda folder, args: ivon_terminal.apply_settings({}, headless=True) or 0):
+            self.assertEqual(self.ivon("-p", "q")[0], 0)
+            self.assertEqual((os.environ["PROVIDER"], os.environ.get("QWEN_BASE_URL")), ("together", None))
+
+    def test_the_terminal_will_not_switch_to_a_server_it_cannot_use(self):
+        ivon_account.save("ivon_token", "a@b.c")
+        os.environ.update(PROVIDER="together", MODEL="kimi-k3", QWEN_BASE_URL="", TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        self.assertEqual(display.refusal("qwen", "qwen4"), "QWEN_BASE_URL is empty; set it to your Qwen server, or unset it to use Ivon's service.")
+        with self.assertRaisesRegex(ValueError, "QWEN_BASE_URL is empty"):
+            ivon_terminal.apply_settings({"provider": "qwen", "model": "qwen4"})
+        self.assertEqual((os.environ["PROVIDER"], os.environ["QWEN_BASE_URL"]), ("together", ""))
+        os.environ.pop("QWEN_BASE_URL")
+        os.environ["PROVIDER"] = "ollama"
+        ivon_terminal.apply_settings({})
+        self.assertIn("Unknown provider 'ollama'", ivon_terminal.STATE["notice"])
+
+    def test_a_model_choice_never_erases_settings_it_cannot_read(self):
+        write_config(config_dir() / "settings.json", '{"QWEN_BASE_URL": "http://box/v1"')
+        ivon_terminal.save_choice({"provider": "together", "model": "kimi-k3", "effort": "low"})
+        self.assertIn("http://box/v1", (config_dir() / "settings.json").read_text())
 
     def test_the_prompt_reaches_the_saved_server_and_not_ivon(self):
         with Stub() as private, Stub() as gateway:
@@ -349,10 +456,7 @@ class RunnerAccountTests(unittest.TestCase):
             self.assertEqual(self.ivon("-p", "q", *second), (1, "", sentence))
             self.assertEqual(self.ivon("runner", "-p", "q"), (2, "", sentence))
             self.assertEqual(self.ivon("runner", "-p", "q", *second), (2, "", sentence))
-            self.save_settings(QWEN_BASE_URL=3)
-            self.assertEqual(self.ivon("runner", "-p", "q"), (2, "", "ivon: invalid Ivon settings\n"))
         with patch.object(ivon_account, "RUNNER", False), patch.object(embed, "run_headless", side_effect=lambda *_, **__: {"ok": True, "messages": []}):
-            (config_dir() / "settings.json").unlink()
             os.environ.pop("FALLBACK_PROVIDER"), os.environ.pop("FALLBACK_MODEL")
             self.assertEqual(self.ivon("runner", "-p", "q", "--provider", "together")[0], 0)
             with patch.dict(os.environ, {"QWEN_BASE_URL": ivon_account.gateway(), "QWEN_API_KEY": "ivon_given"}):
