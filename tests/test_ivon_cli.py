@@ -48,6 +48,21 @@ class IvonCliTests(unittest.TestCase):
         self.project.mkdir()
         self.assertFalse(choose_workspace(self.project, ask=False))
 
+    def test_explicit_print_workspace_does_not_persist_or_override_trust(self):
+        with patch("ivon.native.run", return_value=0) as run:
+            args = ["--cwd", str(self.project), "-p", "inspect", "--provider", "openai"]
+            self.assertEqual(main(args), 0)
+            self.assertEqual(run.call_args.args[0], self.project.resolve())
+            self.assertFalse(project_record(self.project).exists())
+            for bad in ("", str(self.project / "absent")):
+                with self.assertRaises(SystemExit):
+                    main(["--cwd", bad, "-p", "inspect"])
+            with patch("sys.stdin", io.StringIO("no\n")):
+                choose_workspace(self.project, ask=True, reconsider=True)
+            with self.assertRaises(SystemExit):
+                main(args)
+            run.assert_called_once()
+
     def test_saved_settings_and_piped_headless_run(self):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["config", "--provider", "qwen", "--model", "test-model"]), 0)

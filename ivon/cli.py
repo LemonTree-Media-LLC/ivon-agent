@@ -29,13 +29,14 @@ def project_record(folder: Path) -> Path:
     return config_dir() / "projects" / key
 
 
-def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bool:
+def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False, explicit: bool = False) -> bool:
     record = project_record(folder)
     if not reconsider:
         try:
             return record.read_text(encoding="utf-8") == "trusted\n"
         except FileNotFoundError:
-            pass
+            if explicit:
+                return True
     if not ask:
         return False
     print(f"\nTrust this folder?\n  {str(folder)!r}\n\n"
@@ -61,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="revisit folder trust, configure model defaults, or sign in to or out of your Ivon account")
     parser.add_argument("-p", "--print", dest="prompt", nargs="?", const="", metavar="PROMPT",
                         help="run once, or read the prompt from stdin")
-    parser.add_argument("--resume", metavar="ID", help="resume a saved session for this trusted folder")
+    parser.add_argument("--cwd", help="workspace folder (default: current folder)")
+    parser.add_argument("--resume", metavar="ID", help="resume a saved session for this workspace")
     parser.add_argument("--output-format", choices=["text", "json", "stream-json"], default="text")
     parser.add_argument("--max-steps", type=int, default=100)
     parser.add_argument("--nudge-steps", type=int)
@@ -131,8 +133,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ivon_account.sign_in()
             return 0
-        folder = Path.cwd().resolve()
-        trusted = choose_workspace(folder, ask=terminal and not headless, reconsider=bool(args.command))
+        if args.cwd is not None and not args.cwd.strip():
+            parser.error("--cwd needs a workspace path")
+        folder = Path(args.cwd or ".").expanduser().resolve()
+        if not folder.is_dir():
+            parser.error(f"workspace is not a directory: {folder}")
+        trusted = choose_workspace(folder, ask=terminal and not headless, reconsider=bool(args.command),
+                                   explicit=headless and args.cwd is not None)
         if args.command:
             print("Trusted project." if trusted else "Folder is untrusted.")
             return 0
