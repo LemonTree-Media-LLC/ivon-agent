@@ -111,6 +111,12 @@ def serve_tools(registry):
         if method == "initialize":
             response["result"] = {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}},
                                   "serverInfo": {"name": "ivon-workspace", "version": "1"}}
+        elif method == "ivon/preview":
+            from .preview import snapshot
+            try:
+                response["result"] = snapshot(request["params"]["folder"])
+            except (OSError, ValueError, TypeError) as error:
+                response["error"] = {"code": -32602, "message": str(error)}
         elif method == "tools/list":
             response["result"] = {"tools": list(public.values())}
         elif method == "tools/call" and request["params"]["name"] in public:

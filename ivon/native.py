@@ -93,6 +93,7 @@ def project_tools(folder, scratch, sandbox_home, private_roots):
 
 
 def run(folder, args):
+    from .preview import Preview
     from agent_loop import ivon_terminal, mcp
     from agent_loop.tools import Tool, ToolResult, web_fetch, web_search
     from agent_loop.web import WebClient
@@ -147,6 +148,8 @@ def run(folder, args):
                     elif name == "web_search":
                         execute = partial(web_search, web)
                     session.project_tools.append(Tool(name, entry["description"], entry["inputSchema"], execute))
+                preview = Preview(server, session.conversation)
+                session.project_tools.append(preview.tool())
                 args.version = version("ivon-agent")
                 settings = dict(session.conversation.get("settings", {}))
                 if args.provider:
@@ -161,6 +164,8 @@ def run(folder, args):
                 try:
                     return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
                 finally:
+                    if args.prompt is None:
+                        preview.stop()
                     if history.exists():
                         print(f"Resume with ivon --resume {session_id}", file=sys.stderr)
             except mcp.McpError as error:

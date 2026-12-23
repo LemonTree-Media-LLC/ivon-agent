@@ -19,6 +19,9 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 
+[project.optional-dependencies]
+preview = ["playwright>=1.49,<2"]
+
 [project.urls]
 Source = "https://github.com/LemonTree-Media-LLC/ivon-agent"
 
