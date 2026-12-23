@@ -46,8 +46,8 @@ def active_model() -> str:
 
 
 def place(provider, server) -> str:
-    if server == ivon_account.SERVICE or ivon_account.is_service(server):
-        return ivon_account.SERVICE
+    if server == ivon_account.SERVICE:
+        server = ivon_account.gateway({})
     name = ivon_account.SERVICE if ivon_account.is_gateway(server) else provider
     return f"{name} at {server}"
 
@@ -58,6 +58,11 @@ def destination(provider=None) -> str:
     where = place(provider, ivon_account.without_login(server_url(provider)))
     account = ivon_account.active() if provider == "qwen" else ""
     return f"{where} as {account}" if account else where
+
+
+def lasting(where: str) -> str:
+    """A destination as a session keeps it: the address of Ivon's own service may change."""
+    return where.replace(place("qwen", ivon_account.SERVICE), ivon_account.SERVICE)
 
 
 def settings_now() -> dict:
@@ -75,7 +80,7 @@ def new_place(conversation) -> str | None:
     """A sentence for a conversation whose next message goes somewhere it has not run, else None."""
     ran_on, here = conversation.get("ran_on"), destination()
     ran_on = ran_on if isinstance(ran_on, str) else None
-    if not conversation.get("messages") or ran_on == here:
+    if not conversation.get("messages") or ran_on and lasting(ran_on) == lasting(here):
         return None
     origin = f"This conversation ran on {ran_on}." if ran_on else "Ivon did not record where this conversation ran."
     return f"{origin} It now goes to {here}."
@@ -173,7 +178,7 @@ def permissions(runtime):
 def run(runtime, prompt, args, emit=None, control=None):
     history = runtime.conversation.get("messages", [])
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
-    runtime.conversation.update(settings=settings_now(), ran_on=destination())
+    runtime.conversation.update(settings=settings_now(), ran_on=lasting(destination()))
     runtime.in_turn = True
     waits = RETRY_WAIT.set(RETRY_WAIT.get() or RetryWait(lambda: runtime.stop_requested))
     try:

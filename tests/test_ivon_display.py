@@ -217,7 +217,7 @@ class TerminalTests(unittest.TestCase):
                          "Provider:     Ivon's service at", "Unrecognized command '/nope'"):
             self.assertIn(expected, screen)
         self.assertEqual(calls, [("first task", "qwen", "qwen4", None), ("second task", "qwen", "qwen4", "none")])
-        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "high", "server": display.QWEN_URL})
+        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "high", "server": ivon_account.SERVICE})
         self.assertEqual(os.environ["QWEN_BASE_URL"], display.QWEN_URL)
         config = self.base / "config" / "ivon"
         self.assertEqual(json.loads((config / "settings.json").read_text()), {"PROVIDER": "qwen", "MODEL": "qwen4"})
@@ -233,7 +233,7 @@ class TerminalTests(unittest.TestCase):
             "\x04"], lambda *_: None)
         self.assertIn("• Model changed to qwen4 thinking off (qwen)", screen)
         self.assertEqual(screen.count("Model changed"), 1)
-        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "none", "server": display.QWEN_URL})
+        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "none", "server": ivon_account.SERVICE})
         self.assertTrue(runtime.saved)
 
     def test_steer_queue_and_ask_separately_during_a_tool(self):
