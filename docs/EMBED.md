@@ -57,6 +57,11 @@ keyword arguments and an `on_event` callback, and returns the result plus `messa
     {"type":"text","delta"}          the done() answer as it streams
     {"type":"result","ok","answer","stop_reason","steps","ms","usage","calls","failed_attempts","refused_attempts","session","error"?}
 
+`stop_reason` is `done` for a normal finish and the only one with `ok` true. `tools_withdrawn` means the
+model kept repeating the same calls, so Ivon left it only `done`: `answer` holds what it then said, `error`
+says that the task may be unfinished, and the exit status is 1. Reading a result again after a summary removed
+it is no repeat, up to 5 times per result. The others are `stalled`, `max_steps` and `error`.
+
 `usage` is the total of the run so far, not a difference, with the fields of `result.usage`,
 and counts summaries and image batches too. A caller can stop a run on `usage.cost_usd`.
 When `calls` rises and the tokens do not, the provider reported no usage for that call;

@@ -217,9 +217,9 @@ class AgentRun:
 	"""What one agent_loop call did, as a struct rather than a bare message list.
 	"""
 	messages: list[InputItem]
-	stop_reason: Literal["done", "max_steps", "error", "stalled"]
+	stop_reason: Literal["done", "tools_withdrawn", "max_steps", "error", "stalled"]
 	steps: int
-	error: str = ""  # set only when stop_reason == "error"
+	error: str = ""  # why the run did not end with a normal `done`
 	history_cleared: bool = False
 
 	@property
@@ -239,6 +239,7 @@ class AgentRun:
 
 MAX_STALLED_TURNS = 2
 MAX_REPEATED_TURNS = 3
+MAX_REREADS = 5  # how often one result may count as new again after a summary removed it
 MAX_RECOVERY_TURNS = 2
 REPETITION_NUDGE = (
 	"Your recent tool calls repeated earlier calls with identical results and made no "
@@ -246,6 +247,7 @@ REPETITION_NUDGE = (
 	"already collected to answer the user; if it is insufficient, explain what you found "
 	"and what remains unresolved."
 )
+TOOLS_WITHDRAWN = "Ivon withdrew its tools because the model kept repeating the same calls, so the task may be unfinished."
 STALL_NUDGE = (
 	"Your last response contained no tool call. Every turn must call exactly one tool. "
 	"Do not explain your reasoning first - call the tool now, and if the task is already "
@@ -381,7 +383,7 @@ def agent_loop(
 
 
 	stalled = 0
-	seen_results = set()
+	seen_results = {}  # each call and result: where its latest output is, and how often it came
 	repeated = 0
 	recovery = False
 	recovery_turns = 0
@@ -411,6 +413,7 @@ def agent_loop(
 				messages, schema, current_start, max_output_tokens, ask, managed_provider, reminder, thinking=thinking)
 			if cleared:
 				current_start, history_cleared = 1, True
+			summarized = messages[0].get("_handoff", [0])[0]
 			turn = ask(
 				**({"provider": managed_provider} if managed_provider else {}),
 				messages=request_messages,
@@ -478,8 +481,10 @@ def agent_loop(
 				      "content": result.to_model_output()[:EVENT_CONTENT_CHARS],
 				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
 			fingerprint = (call.name, arguments, result.ok, result.output)
-			new_result |= fingerprint not in seen_results
-			seen_results.add(fingerprint)
+			last, times = seen_results.get(fingerprint, (0, 0))
+			# The model must read again what a summary took out of its sight. A few times, that is progress.
+			new_result |= not times or (last < summarized and times <= MAX_REREADS)
+			seen_results[fingerprint] = len(messages), times + 1
 			trace(f"[LOG] {result.output[:300]}")
 			messages.append(FunctionCallOutputItem(
 				type='function_call_output',
@@ -513,6 +518,8 @@ def agent_loop(
 			runtime.checkpoint(messages, interactive=runtime.conversation.get("interactive", False))
 		if answer is not None:
 			messages.append(Message(role='assistant', content=answer))
+			if recovery:
+				return finish_run("tools_withdrawn", step, TOOLS_WITHDRAWN)
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
 			repeated = 0 if new_result else repeated + 1

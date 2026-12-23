@@ -250,12 +250,12 @@ def print_run(runtime, args):
     failure = "" if result.ok else display.explain_error(
         result.error or result.answer or f"stopped without an answer ({result.stop_reason})", active_provider(), interactive=False)
     if args.output_format == "json":
-        print(json.dumps({"ok": result.ok, "answer": result.answer if result.ok else failure,
-                          "steps": result.steps, "stop_reason": result.stop_reason}, ensure_ascii=False), flush=True)
+        print(json.dumps({"ok": result.ok, "answer": result.answer or failure, "steps": result.steps, "stop_reason": result.stop_reason,
+                          **({"error": failure} if failure and result.answer else {})}, ensure_ascii=False), flush=True)
     elif args.output_format == "text":
-        if result.ok:
+        if result.answer:
             print(result.answer, flush=True)
-        else:
+        if failure:
             print(f"ivon: {failure}", file=sys.stderr, flush=True)
     return 0 if result.ok else 1
 
