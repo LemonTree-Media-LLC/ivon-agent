@@ -34,6 +34,7 @@ from .providers import (
 	FallbackProvider,
 	CostTracker,
 	TRACKER,
+	answer_room,
 	default_model,
 	image_limit,
 	image_parts,
@@ -123,9 +124,10 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 	# Each request contains only its batch and task, so earlier images cannot exhaust
 	# later batches' limits. Keep labels with their images, including PDF page numbers.
 	batch, count, summary = [], 0, ""
-	budget = ContextBudget("auto-clear", window=window, output=2048)
+	room = answer_room(2048, model, name)
+	budget = ContextBudget("auto-clear", window=window, output=room)
 	def batch_size():
-		available = (window - ContextBudget.size([prompt, summary], []) - 3072) // IMAGE_TOKENS
+		available = (window - ContextBudget.size([prompt, summary], []) - room - 1024) // IMAGE_TOKENS
 		if available < 1:
 			raise ValueError("image task and summary leave no context for an image")
 		return min(limit, available)
@@ -137,7 +139,7 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 		budget.prepare(request, [], 1)
 		turn = generate(
 			messages=request,
-			provider=provider, model=model, tools=[], max_output_tokens=2048, thinking=False,
+			provider=provider, model=model, tools=[], max_output_tokens=room, thinking=False,
 			**({"tracker": tracker} if tracker else {}),
 		)
 		if not turn.text:
