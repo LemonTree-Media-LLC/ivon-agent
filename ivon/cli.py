@@ -2,13 +2,14 @@
 
 import argparse
 import hashlib
+import io
 import json
 from importlib.metadata import version
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
-from urllib.parse import urlsplit
 
 
 def config_dir() -> Path:
@@ -53,25 +54,39 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
 
 def saved_settings() -> dict[str, str]:
     path = config_dir() / "settings.json"
-    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8")) if os.path.lexists(path) else {}
+    except ValueError:
+        settings = None
     if not isinstance(settings, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
                                              for k, v in settings.items()):
-        raise ValueError("invalid Ivon settings")
+        raise ValueError(f"invalid Ivon settings in {path}; correct or delete the file")
     return settings
 
 
 def load_env_file(prefix: str = "") -> None:
-    if env_file := os.environ.get("IVON_ENV_FILE"):
-        from dotenv import dotenv_values
-        for name, value in dotenv_values(env_file).items():
-            if value is not None and name.startswith(prefix):
-                os.environ.setdefault(name, value)
+    """Fill in what the environment leaves out or empty from IVON_ENV_FILE."""
+    env_file = os.environ.get("IVON_ENV_FILE")
+    if env_file is None:
+        return
+    from dotenv import dotenv_values
+    try:
+        text = Path(env_file).read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as error:
+        raise ValueError(f"cannot read IVON_ENV_FILE {env_file!r}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
+    values = dotenv_values(stream=io.StringIO(text))
+    if "QWEN_BASE_URL" not in values and re.search(r"^\s*(export\s+)?QWEN_BASE_URL\b", text, re.MULTILINE):
+        raise ValueError(f"cannot read QWEN_BASE_URL in IVON_ENV_FILE {env_file!r}; write QWEN_BASE_URL=URL")
+    fill({name: value or "" for name, value in values.items() if name.startswith(prefix)})
+
+
+def fill(values: dict[str, str]) -> None:
+    os.environ.update({name: value for name, value in values.items() if not os.environ.get(name)})
 
 
 def use_saved_server(settings: dict[str, str]) -> None:
     """The user's own Qwen server, once saved, takes the requests that would go to Ivon's service."""
-    if not os.environ.get("QWEN_BASE_URL") and settings.get("QWEN_BASE_URL"):
-        os.environ["QWEN_BASE_URL"] = settings["QWEN_BASE_URL"]
+    fill({name: value for name, value in settings.items() if name == "QWEN_BASE_URL"})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,8 +135,9 @@ def main(argv: list[str] | None = None) -> int:
             from agent_loop.providers import DEFAULT_MODELS
             overrides["MODEL"] = "qwen4" if args.provider == "qwen" else DEFAULT_MODELS[args.provider]
         if args.qwen_base_url is not None:
-            url = urlsplit(args.qwen_base_url)
-            if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
+            from agent_loop.ivon_account import server_parts
+            url = server_parts(args.qwen_base_url)
+            if url is None or url.username or url.password or url.query or url.fragment:
                 parser.error("--qwen-base-url needs an HTTP(S) URL without credentials, a query or a fragment")
         if args.command == "config":
             if args.prompt is not None or args.resume:
@@ -174,8 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         active_provider = overrides.get("PROVIDER") or os.environ.get("PROVIDER") or defaults.get("PROVIDER")
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
-        for key, value in defaults.items():
-            os.environ.setdefault(key, value)
+        fill(defaults)
         os.environ.update(overrides)
         fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
         if (active_provider in (None, "qwen") or fallback == "qwen") and ivon_account.required():

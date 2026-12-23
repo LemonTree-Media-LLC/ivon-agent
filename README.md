@@ -27,6 +27,8 @@ Other models run on your own provider key, taken from the environment, and need 
 
 To use your own server that serves `qwen4` instead, set `QWEN_BASE_URL` or save it with `ivon config --provider qwen --qwen-base-url URL`; no account is needed then.
 
+`IVON_ENV_FILE` may name a file of `NAME=value` lines. It fills in variables that are unset or empty, and a saved server fills in `QWEN_BASE_URL` after that. A chosen server that cannot be used stops the run, and the prompt is never sent to Ivon's service instead: this covers a `QWEN_BASE_URL` that is still empty or is no HTTP(S) URL, an `IVON_ENV_FILE` that cannot be read, and saved settings that cannot be read. To use Ivon's service, leave `QWEN_BASE_URL` unset.
+
 The first interactive launch asks whether to trust the current folder. Trust opens a persistent native session with project access. Declining exits. Ivon can run shell commands and edit files in its workspace without per-action approvals. Decisions are remembered per folder. Use `ivon trust` to revisit one. On normal exit a trusted session prints its resume command. Use `ivon --resume SESSION_ID` from the same trusted folder.
 
 The terminal follows the OpenAI Codex TUI. Finished messages, commands and edits are printed into your terminal's own scrollback, so scrolling, selecting and copying work as usual. Enter sends a message, or queues it while a turn is running. Alt-Enter or Ctrl-J adds a line and Up recalls previous input. Esc or Ctrl-C interrupts a running turn at a step boundary and hands queued messages back for editing. Ctrl-D exits an idle session. Press `?` for the shortcuts.
