@@ -71,6 +71,9 @@ class NativeIvonTests(unittest.TestCase):
                     self.assertIn("World", call("exec_command", cmd="cat a.txt")["output"])
                     self.assertFalse(call("exec_command", cmd="echo denied > ../outside")["ok"])
                     self.assertEqual(outside.read_text(), "keep")
+                    failed = call("exec_command", cmd="echo changed > scene.js && exit 1")
+                    self.assertFalse(failed["ok"])
+                    self.assertEqual(failed["metadata"]["changed_files"], ["scene.js"])
                     running = call("exec_command", cmd="read value; echo got:$value", tty=True, yield_time_ms=250)
                     session = running["metadata"]["session_id"]
                     result = call("write_stdin", session_id=session, chars="hi\n", yield_time_ms=5000)

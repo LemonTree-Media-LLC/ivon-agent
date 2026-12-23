@@ -464,6 +464,26 @@ class DockerRuntime:
 
 	# -- state --------------------------------------------------------------
 
+	@mounted_filesystem
+	def file_versions(self, path="."):
+		"""Best-effort change detection for small projects, inside the sandbox."""
+		root = self._resolve(path)
+		if root == Path.home():
+			return None
+		files = {}
+		for directory, dirs, names in os.walk(root):
+			dirs[:] = [d for d in dirs if d not in {".git", ".venv", "__pycache__", "node_modules"}]
+			if len(files) + len(names) > 2000:
+				return None
+			for name in names:
+				file = Path(directory) / name
+				try:
+					stat = file.lstat()
+				except OSError:
+					continue
+				files[str(file.relative_to(root))] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+		return files
+
 	def snapshot(self) -> str:
 		"""Commit the workspace and return the sha. Cheap: git is already in the image."""
 		r = self.run("git add -A && git commit-tree $(git write-tree) -p HEAD -m snapshot", cwd=str(self.root))

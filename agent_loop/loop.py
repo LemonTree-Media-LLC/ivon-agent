@@ -469,6 +469,8 @@ def agent_loop(
 				result = ToolResult(ok=False, output="Call blocked: only `done` is available during repetition recovery.")
 			else:
 				result = registry.execute(call)
+			if changed := result.metadata.get("changed_files"):
+				result.output = f"Observed file changes: {json.dumps(changed)}\n{result.output}"
 			attachments.extend(result.metadata.get("attachments", []))
 			if call.name != DONE_TOOL:
 				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,
