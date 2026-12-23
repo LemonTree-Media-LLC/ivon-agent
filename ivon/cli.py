@@ -54,7 +54,9 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["runner"] or any(a.split("=", 1)[0] == "--mcp-config" for a in argv):
+        from agent_loop import ivon_account
         from agent_loop.embed import cli
+        ivon_account.RUNNER = True
         return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4")
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
