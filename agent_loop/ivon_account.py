@@ -20,7 +20,8 @@ try:
 except ModuleNotFoundError:
     import httpx
 
-API_URL = "https://lemontree-media-llc--ivon-app-mcp-app.modal.run"
+API_URL = "https://api.ivon.ai"
+FORMER_GATEWAY = "https://lemontree-media-llc--ivon-app-mcp-app.modal.run/v1"  # in sessions saved before 0.3.0
 PROFILE = "https://ivon.ai/profile"
 ENDED = "Your Ivon sign-in has ended; run ivon login"
 SAVED = "credentials.json"

@@ -31,6 +31,7 @@ class SignInTests(unittest.TestCase):
     def setUp(self):
         self.resume.setUp(self)
         self.polls, self.asked, self.revoked, self.ended, self.limit, self.largest = [], [], [], set(), None, 10 ** 9
+        self.told = []  # the server and the token of each sign-in request
         self.begin, self.logout = (200, START), (200, {"revoked": True})
         real, stream = Model.do_POST, Model.stream
 
@@ -44,8 +45,11 @@ class SignInTests(unittest.TestCase):
 
         def post(request):
             token = (request.headers["Authorization"] or "").removeprefix("Bearer ")
-            if request.server.server_port != self.cloud.httpd.server_port or not (
-                    request.path.startswith("/cli/") or token in self.ended or self.limit
+            if request.path.startswith("/cli/"):
+                self.told.append((request.server.server_port, token))
+            elif request.server.server_port != self.cloud.httpd.server_port:
+                return real(request)
+            if not (request.path.startswith("/cli/") or token in self.ended or self.limit
                     or int(request.headers["Content-Length"]) > self.largest):
                 return real(request)
             body = request.rfile.read(int(request.headers["Content-Length"] or 0))
@@ -179,6 +183,28 @@ class SignInTests(unittest.TestCase):
             self.assertIn("did not confirm", ivon_account.sign_out(Slow))
         self.assertLess(time.monotonic() - began, 2)
         self.assertIsNone(ivon_account.stored())
+
+    # ----- a service that has moved --------------------------------------------
+
+    def test_a_sign_in_and_a_session_from_the_former_address(self):
+        former, now = self.other, self.cloud
+        os.environ.pop("IVON_API_URL")
+        with patch.object(ivon_account, "API_URL", former.url.removesuffix("/v1")):
+            ivon_account.save("ivon_token", "a@b.c")
+            session, _ = self.start()
+        file = self.saved(session)
+        value = json.loads(file.read_text())
+        value["settings"]["server"], value["ran_on"] = former.url, f"Ivon's service at {former.url} as a@b.c"
+        file.write_text(json.dumps(value))
+        with patch.object(ivon_account, "API_URL", now.url.removesuffix("/v1")), patch.object(ivon_account, "FORMER_GATEWAY", former.url):
+            for argv in (("-p", "hi"), ("-p", "more", "--resume", session)):
+                self.assertEqual(self.ivon(*argv), (1, "ivon: not signed in; run ivon login\n", []))
+            self.polls = [GRANT]
+            self.assertEqual(self.command("login")[0], 0)
+            code, err, hits = self.ivon("-p", "more", "--resume", session)
+        self.assertEqual((code, hits), (0, [("cloud", "Bearer ivon_new")]))
+        self.assertIn(f"ran on Ivon's service at {former.url} as a@b.c. It now goes to Ivon's service at {now.url} as a@b.c.", err)
+        self.assertEqual(self.told, [(now.httpd.server_port, ""), (former.httpd.server_port, "ivon_token")])
 
     # ----- a sign-in that has ended --------------------------------------------
 

@@ -137,6 +137,7 @@ class IvonCliTests(unittest.TestCase):
         for url in ("http://example.org", "https://user:pw@example.org", "ftp://localhost"):
             with self.assertRaises(ValueError):
                 ivon_account.api_url({"IVON_API_URL": url})
+        self.assertEqual(ivon_account.api_url({}), "https://api.ivon.ai")
         self.assertEqual(ivon_account.api_url({"IVON_API_URL": "http://127.0.0.1:8765/"}), "http://127.0.0.1:8765")
 
     def test_the_model_service_needs_an_account_and_a_named_server_does_not(self):

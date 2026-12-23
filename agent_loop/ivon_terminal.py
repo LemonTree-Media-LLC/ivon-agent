@@ -139,7 +139,7 @@ def open_session(conversation, args) -> None:
 def return_to(settings) -> None:
     """Name the server a session ran on again, whatever the environment or the saved settings name now."""
     provider, server = settings["provider"], settings["server"]
-    if server == ivon_account.SERVICE:
+    if server == ivon_account.SERVICE or (server == ivon_account.FORMER_GATEWAY and not ivon_account.is_gateway(server)):
         server = ivon_account.gateway({})
     variable, _ = ADDRESSES[provider]
     if ivon_account.is_gateway(server):  # the account signs in there

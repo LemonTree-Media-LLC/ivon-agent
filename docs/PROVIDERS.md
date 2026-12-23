@@ -194,9 +194,10 @@ succeeds while doing it. Without that counter the only evidence would be the inv
 `server_url(provider)` in `agent_loop/providers.py` decides the address of every model request, and nothing
 else does. It takes the provider's variable (`QWEN_BASE_URL`, `TOGETHER_BASE_URL`, `FIREWORKS_BASE_URL`,
 `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`), else the provider's own address. A variable that is set but empty or
-no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service in the `ivon` command
-and port 9000 on this machine in `python -m agent_loop`. A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE`
-and then the saved server fill it in when it is unset or empty.
+no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service
+(`https://api.ivon.ai/v1`) in the `ivon` command and port 9000 on this machine in `python -m agent_loop`. A session on
+Ivon's service keeps that name instead of the address, and a sign-in goes only to the server that issued it.
+A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE` and then the saved server fill it in when it is unset or empty.
 
 A key goes only to the address it was given with. When `--qwen-base-url` or a resumed session replaces the address
 that the environment names, `QWEN_API_KEY` stays behind; a session that ran with a key, or on a hosted provider's
