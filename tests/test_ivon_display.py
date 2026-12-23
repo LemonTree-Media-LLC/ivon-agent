@@ -435,7 +435,8 @@ class TerminalTests(unittest.TestCase):
 
                 ivon_account.save("ivon_token", "a@b.c")
                 ivon_terminal.apply_settings({})
-                self.drive(runtime, ["slow\r", lambda _: prompts, "later\t", "now\r", command + "\r"], fake_run)
+                with patch.object(ivon_account, "revoke", return_value=""):  # which would ask the real service
+                    self.drive(runtime, ["slow\r", lambda _: prompts, "later\t", "now\r", command + "\r"], fake_run)
                 self.assertEqual((prompts, stopped), (["slow"], [True]))
 
     def test_a_turn_ends_when_the_terminal_goes_away(self):
