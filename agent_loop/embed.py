@@ -24,10 +24,10 @@ import time
 import uuid
 from dataclasses import asdict
 
-from . import mcp
+from . import ivon_account, mcp
 from .context import ContextBudget, model_limits
 from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
-from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, TRACKER, default_model
+from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, CostTracker, default_model, without_keys
 from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 100
@@ -122,10 +122,10 @@ class SavedResults:
 		             "required": ["ref", "query"]}, self.search)
 
 
-def usage_since(before: dict) -> dict:
-	now = asdict(TRACKER.total)
-	return {k: round(now[k] - before.get(k, 0), 8) if isinstance(now[k], float) else now[k] - before.get(k, 0)
-	        for k in now}
+def totals(tracker: CostTracker) -> dict:
+	"""What a run has used so far. `failed_attempts` are requests whose tokens and cost nobody reported."""
+	usage = {k: round(v, 8) if isinstance(v, float) else v for k, v in asdict(tracker.total).items()}
+	return {"usage": usage, "calls": tracker.calls, "failed_attempts": tracker.failed_attempts}
 
 
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,
@@ -136,7 +136,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then usage / tool_use / tool_result / text as they happen, then result.
-	`usage` follows each model call and is the total of the run so far.
+	`usage` follows each model call and each failed attempt, and is the total of the run so far.
 	Raises Refused, before starting anything, if `allowed_tools` names a non-MCP tool.
 	"""
 	if type(max_steps) is not int or max_steps < 1:
@@ -149,7 +149,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		check_allowed(allowed_tools)
 	emit = on_event or (lambda _: None)
 	started, session = time.monotonic(), uuid.uuid4().hex
-	before, calls = asdict(TRACKER.total), TRACKER.calls
+	# Told after every model call, a summary or an image batch included, so a caller can stop a run that costs too much.
+	tracker = CostTracker(on_record=lambda: emit({"type": "usage", **totals(tracker)}))
 	system = SYSTEM_PROMPT if system_prompt is None else system_prompt
 	if append_system_prompt:
 		system = f"{system.rstrip()}\n\n{append_system_prompt}"
@@ -162,14 +163,12 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 
 	def forward(event: dict) -> None:
 		if event["type"] == "result":
-			event = {**event, "ms": round((time.monotonic() - started) * 1000), "usage": usage_since(before),
-			         "calls": TRACKER.calls - calls, "session": session}
+			event = {**event, "ms": round((time.monotonic() - started) * 1000), **totals(tracker),
+			         "session": session}
 			final.update(event)
 		emit(event)
 
 	run: AgentRun | None = None
-	# After every model call, a summary or an image batch included, so a caller can stop a run that costs too much.
-	TRACKER.on_record = lambda: emit({"type": "usage", "usage": usage_since(before), "calls": TRACKER.calls - calls})
 	try:
 		cap = max_tool_output or tool_output_cap()
 		can_search = allowed_tools is None or any(fnmatch.fnmatchcase(saved.name, p) for p in allowed_tools)
@@ -178,17 +177,15 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
 			run = agent_loop(prompt, None, max_steps=max_steps, nudge_steps=nudge_steps, system_prompt=system, history=sent,
-			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
+			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking, tracker=tracker,
 			                 extra_tools=tools, builtins=False, on_event=forward,
 			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
 			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
-		error = f"{type(exc).__name__}: {exc}"
+		error = without_keys(f"{type(exc).__name__}: {exc}")
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
-	finally:
-		TRACKER.on_record = None
 	messages = list(run.messages) if run else history
 	if run and history and tool_history == "drop":
 		messages = [*history, *run.messages[len(sent):]]
@@ -272,6 +269,10 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 	before = {key: os.environ.get(key) for key in overrides}
 	os.environ.update(overrides)
 	try:
+		asked = provider.lower(), os.getenv("FALLBACK_PROVIDER", "").strip().lower()
+		if "qwen" in asked and ivon_account.runner_needs_account() and not ivon_account.load():
+			print("ivon: not signed in; run ivon login", file=sys.stderr)
+			return 2
 		return _cli(args)
 	finally:
 		for key, value in before.items():

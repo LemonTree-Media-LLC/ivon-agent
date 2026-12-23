@@ -22,6 +22,7 @@ import threading
 import time
 import unittest
 from contextlib import nullcontext, redirect_stderr
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -30,8 +31,12 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from agent_loop import embed
-from agent_loop.providers import CATALOG, TRACKER, CostTracker, ModelTurn, ToolCall, Usage, compute_cost
+from agent_loop.providers import (
+	CATALOG, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, ToolCall, Usage, compute_cost,
+)
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
+
+from tests.test_providers import FailingClient, status_error
 
 loop = importlib.import_module("agent_loop.loop")
 main_module = importlib.import_module("agent_loop.__main__")
@@ -177,7 +182,7 @@ class RegistryTests(unittest.TestCase):
 
 
 class UsageEventTests(unittest.TestCase):
-	"""`usage` events in process, where one tracker serves every run."""
+	"""`usage` events in process, where every run has a tracker of its own."""
 
 	def run_with(self, provider, prompt="hi", **kw):
 		got = []
@@ -192,19 +197,58 @@ class UsageEventTests(unittest.TestCase):
 		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn())))
 		self.assertEqual([(e["calls"], e["usage"]["cost_usd"], e["usage"]["output_tokens"]) for e in usage], [(1, 0, 0)])
 
-	def test_no_event_leaks_into_a_later_run(self):
-		def fail(*_, **__):
-			raise ValueError("bad request")
-		first, usage = self.run_with(Mock(generate=fail))
-		self.assertEqual((first[-1]["type"], usage), ("result", []))
-		self.assertIsNone(TRACKER.on_record)
-		with patch.object(embed, "agent_loop", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
-			self.run_with(Mock())
-		self.assertIsNone(TRACKER.on_record)
-		length = len(first)
-		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn(Usage(10, 0, 5, 0, 0.25)))))
-		self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(1, 0.25)])
-		self.assertEqual(len(first), length)
+	def test_a_request_refused_before_it_is_sent_is_no_failed_attempt(self):
+		got, usage = self.run_with(Mock(generate=Mock(side_effect=ValueError("bad level"))))
+		self.assertEqual((got[-1]["type"], got[-1]["failed_attempts"], usage), ("result", 0, []))
+
+	def attempts(self, provider, retries="3"):
+		with patch.dict(os.environ, {"AGENT_MAX_RETRIES": retries}), patch("agent_loop.providers.time.sleep"):
+			got, usage = self.run_with(provider)
+		return got[-1], [(e["calls"], e["failed_attempts"]) for e in usage]
+
+	def test_failed_and_retried_requests_are_counted_as_they_happen(self):
+		down, ok = status_error(503), self.turn(Usage(10, 0, 5, 0, 0.25))
+		end, seen = self.attempts(Mock(generate=Mock(side_effect=[down, down, down, ok])))
+		self.assertEqual((end["ok"], end["calls"], end["failed_attempts"]), (True, 1, 3))
+		self.assertEqual(seen, [(0, 1), (0, 2), (0, 3), (1, 3)])
+		end, seen = self.attempts(Mock(generate=Mock(side_effect=down)), retries="1")
+		self.assertEqual((end["ok"], end["calls"], end["failed_attempts"], seen), (False, 0, 2, [(0, 1), (0, 2)]))
+
+	def test_a_request_the_first_provider_failed_is_counted_when_another_covers(self):
+		def model(*results):
+			return Mock(spec=["generate"], generate=Mock(side_effect=results))
+		down = status_error(503)
+		end, seen = self.attempts(ModelFallbackProvider(model(down), model(self.turn()), "qwen", "together", "m"))
+		self.assertEqual((end["calls"], end["failed_attempts"], end["usage"]["fallback_calls"], seen), (1, 1, 1, [(1, 1)]))
+		end, seen = self.attempts(ModelFallbackProvider(model(down, down), model(down, self.turn()), "qwen", "together", "m"))
+		self.assertEqual((end["calls"], end["failed_attempts"], seen), (1, 3, [(0, 2), (1, 3)]))
+		pair = FallbackProvider(ChatProvider("fireworks", client=FailingClient(down)), ChatProvider("together", client=FailingClient(down)))
+		with patch.dict(os.environ, {"PROVIDER": "fireworks", "MODEL": "kimi-k3"}):
+			end, seen = self.attempts(pair, retries="0")
+		self.assertEqual((end["ok"], end["failed_attempts"], seen), (False, 2, [(0, 2)]))
+
+	def test_overlapping_runs_keep_their_own_totals_and_events(self):
+		both, got, before = threading.Barrier(2, timeout=10), {}, (TRACKER.calls, asdict(TRACKER.total))
+
+		def generate(messages, model, tools, **_):
+			both.wait()  # neither run finishes a call before the other has started one
+			cost = 1.0 if "first" in str(messages) else 0.25
+			return self.turn(Usage(int(cost * 100), 0, 1, 0, cost))
+
+		def run(prompt):
+			events = got[prompt] = []
+			got[prompt + " end"] = embed.run_headless(prompt, on_event=events.append, max_steps=2)
+		with patch.object(loop, "make_provider", return_value=Mock(generate=generate, spec=["generate"])), redirect_stderr(io.StringIO()):
+			threads = [threading.Thread(target=run, args=(prompt,)) for prompt in ("first", "second")]
+			for thread in threads:
+				thread.start()
+			for thread in threads:
+				thread.join()
+		for prompt, cost in (("first", 1.0), ("second", 0.25)):
+			usage = [e for e in got[prompt] if e["type"] == "usage"]
+			self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(1, cost)])
+			self.assertEqual((got[prompt + " end"]["calls"], got[prompt + " end"]["usage"]["cost_usd"]), (1, cost))
+		self.assertEqual((TRACKER.calls, asdict(TRACKER.total)), before)  # a run's cost is in its own result only
 
 	def test_summaries_and_image_batches_are_reported_as_they_finish(self):
 		order = []

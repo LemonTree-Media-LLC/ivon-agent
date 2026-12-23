@@ -9,6 +9,7 @@ All narration goes to stderr. stdout belongs to the result JSON (see __main__.py
 text (the `done` answer as it streams) and result - beside the stderr trace, not instead.
 """
 
+from functools import partial
 import json
 import os
 import re
@@ -40,6 +41,7 @@ from .providers import (
 	make_provider,
 	close_provider,
 	with_retries,
+	without_keys,
 )
 
 from .context import IMAGE_TOKENS, ContextBudget, model_limits
@@ -85,14 +87,15 @@ def generate(
 		overrides["max_output_tokens"] = max_output_tokens
 	if thinking is not None:
 		overrides["thinking"] = thinking
+	tracker = tracker or TRACKER
 	turn = with_retries(
 		lambda: provider.generate(
 			messages, model, tools, stream=stream, on_text=on_text, on_tool_call=on_tool_call,
 			timeout=timeout, tool_choice=tool_choice, **overrides,
 		),
-		max_retries=max_retries,
+		max_retries=max_retries, on_failure=tracker.record_failure,
 	)
-	(tracker or TRACKER).record(turn)
+	tracker.record(turn)
 	return turn
 
 
@@ -101,7 +104,7 @@ def stream(t: str) -> None:
 
 
 def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
-                  *, provider: Provider | None = None) -> None:
+                  *, provider: Provider | None = None, tracker: CostTracker | None = None) -> None:
 	"""Keep a small image batch; automatically read larger inputs a batch at a time."""
 	provider, model = provider or make_provider(), default_model()
 	primary = provider.primary if isinstance(provider, FallbackProvider) else provider
@@ -109,8 +112,7 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 	spec = model_spec(model, name)
 	limit = min(image_limit(model, name), spec.image_batch)
 	window = min(spec.context, model_limits()[0])
-	if isinstance(provider, FallbackProvider):
-		twin = provider._twin(model)
+	if isinstance(provider, FallbackProvider) and (twin := provider._twin(model)):
 		limit = min(limit, image_limit(twin, provider.secondary.backend.name))
 		window = min(window, model_spec(twin, provider.secondary.backend.name).context)
 	attachment = Message(role="user", content=parts)
@@ -136,6 +138,7 @@ def attach_images(messages: list[InputItem], parts: list[dict], prompt: str,
 		turn = generate(
 			messages=request,
 			provider=provider, model=model, tools=[], max_output_tokens=2048, thinking=False,
+			**({"tracker": tracker} if tracker else {}),
 		)
 		if not turn.text:
 			raise ValueError("image batch returned no observations")
@@ -318,6 +321,7 @@ def agent_loop(
 	save_tool_result: Callable[[str], str] | None = None,
 	max_tool_output: int = MAX_OUTPUT_CHARS,
 	nudge_steps: int | None = None,
+	tracker: CostTracker | None = None,
 ) -> AgentRun:
 	"""Run tools until the model calls `done`.
 
@@ -334,7 +338,9 @@ def agent_loop(
 
 	`extra_tools` and `builtins` go to build_registry: MCP-only is `runtime=None,
 	builtins=False`. `on_event` receives the run as events (module docstring).
+	`tracker` counts this run's model calls apart from the process's own TRACKER.
 	"""
+	ask = partial(generate, tracker=tracker) if tracker else generate
 	trace = log if verbose else (lambda *_: None)
 	on_tool_call = stream_tool_calls if verbose else (lambda t, kind: kind == "function_call" and log(f"  [{t}]"))
 	emit = on_event or (lambda _: None)
@@ -400,10 +406,10 @@ def agent_loop(
 					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
 					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
 			request_messages, cleared = context_budget.request(
-				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder, thinking=thinking)
+				messages, schema, current_start, max_output_tokens, ask, managed_provider, reminder, thinking=thinking)
 			if cleared:
 				current_start, history_cleared = 1, True
-			turn = generate(
+			turn = ask(
 				**({"provider": managed_provider} if managed_provider else {}),
 				messages=request_messages,
 				tools=schema,
@@ -416,8 +422,9 @@ def agent_loop(
 			)
 			context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
-			log(f"[ERROR] generate failed at step {step}: {type(exc).__name__}: {exc}")
-			return finish_run("error", step - 1, f"{type(exc).__name__}: {exc}")
+			error = without_keys(f"{type(exc).__name__}: {exc}")
+			log(f"[ERROR] generate failed at step {step}: {error}")
+			return finish_run("error", step - 1, error)
 		finally:
 			if managed_provider:
 				close_provider(managed_provider)
@@ -489,9 +496,10 @@ def agent_loop(
 				if runtime is not None and runtime.credentials:
 					image_provider = make_provider(credential=runtime.credentials.credential)
 				attach_images(messages, attachments, prompt,
-				              **({"provider": image_provider} if image_provider else {}))
+				              **({"provider": image_provider} if image_provider else {}),
+				              **({"tracker": tracker} if tracker else {}))
 			except Exception as exc:
-				messages.append(Message(role="user", content=f"image_view could not attach images: {exc}"))
+				messages.append(Message(role="user", content=without_keys(f"image_view could not attach images: {exc}")))
 			finally:
 				if image_provider:
 					close_provider(image_provider)
