@@ -44,6 +44,7 @@ from .providers import (
 	model_spec,
 	make_provider,
 	close_provider,
+	describe,
 	with_retries,
 	without_keys,
 )
@@ -558,7 +559,7 @@ def agent_loop(
 			)
 			context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
-			error = without_keys(f"{type(exc).__name__}: {exc}")
+			error = describe(exc)
 			log(f"[ERROR] generate failed at step {step}: {error}")
 			return finish_run("error", step - 1, error)
 		finally:
