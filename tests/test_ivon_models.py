@@ -73,7 +73,7 @@ class SessionTests(unittest.TestCase):
     def test_switching_model_in_the_terminal(self):
         runtime, calls = Runtime(self.base), []
 
-        def fake_run(session, prompt, args, emit=None):
+        def fake_run(session, prompt, args, emit=None, *_):
             calls.append((os.environ["PROVIDER"], os.environ["MODEL"], os.environ.get("REASONING_EFFORT")))
             return AgentRun([{"role": "assistant", "content": "ok"}], "max_steps", 1)
 
