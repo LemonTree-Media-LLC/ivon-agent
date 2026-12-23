@@ -138,13 +138,21 @@ class ContextBudget:
 			return count + images * IMAGE_TOKENS, window
 
 		def summarize(text, limit):
-			turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
-			                          {"role": "user", "content": text}], tools=[], provider=provider,
-			                max_output_tokens=limit, thinking=False)
-			if not turn.text or not turn.text.strip() or turn.stop_reason == "incomplete":
+			cut = ""
+			for _ in range(2):  # a summary that came back empty or cut off is asked for once more
+				turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
+				                          {"role": "user", "content": text}], tools=[], provider=provider,
+				                max_output_tokens=limit, thinking=False)
+				note = (turn.text or "").strip()
+				if note and turn.stop_reason != "incomplete":
+					break
+				cut = note or cut
+			else:
+				note = cut
+			if not note:
 				raise ValueError("Context handoff did not complete")
 			self.summary_calls += 1
-			return turn.text.strip()
+			return note
 		tokenize = count_qwen if isinstance(primary, ChatProvider) and primary.backend.name == "qwen" else None
 		updated = self._compact(view, tools, current_start, reserve or self.output, checkpoint, summarize, tokenize)
 		if updated:

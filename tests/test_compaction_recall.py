@@ -1,5 +1,6 @@
 # AI_OWNED
 """Working-context boundaries, persisted evidence, and bounded producer reads."""
+from itertools import cycle
 import json
 import sys
 from types import SimpleNamespace
@@ -104,6 +105,20 @@ class CompactionRecallTests(unittest.TestCase):
         self.assertNotIn("_handoff", run.messages[0])
         self.assertEqual(history, before)
         self.assertEqual(run.messages[1:len(history)], history[1:])
+
+    def test_a_summary_that_fails_once_does_not_end_the_run(self):
+        good, empty, cut = ModelTurn("Receipt recorded.", [], Usage(), "completed"), ModelTurn("", [], Usage(), "completed"), ModelTurn("Receipt rec", [], Usage(), "incomplete")
+        for replies, note in (([empty, good], "Receipt recorded."), ([cut, good], "Receipt recorded."), ([cut, cut], "Receipt rec"), ([cut, empty], "Receipt rec")):
+            case, raw = fixture(17)
+            history, budget = make_history(case, raw, SavedResults({}), "handoff")
+            summaries = cycle(replies)  # each summary takes two
+
+            def generate(messages, tools, **_):
+                return next(summaries) if not tools else ModelTurn(None, [ToolCall("finish", "done", '{"answer":"ok"}')], Usage(input_tokens=400), "completed")
+            with self.subTest([turn.text for turn in replies]), patch("agent_loop.loop.generate", side_effect=generate):
+                run = agent_loop(QUESTION, None, history=history, context_budget=budget, builtins=False, max_output_tokens=512, verbose=False)
+                self.assertTrue(run.ok, run.error)
+                self.assertTrue(run.messages[0]["_handoff"][1].startswith(note))
 
     def test_parallel_outputs_share_the_batch_budget(self):
         saved = SavedResults({})
