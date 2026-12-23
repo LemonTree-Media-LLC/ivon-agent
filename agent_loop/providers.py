@@ -23,6 +23,7 @@ import os
 import random
 import re
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Literal, Protocol, TypedDict
@@ -404,13 +405,18 @@ class CostTracker:
 	"""Accumulates usage across calls so the agent loop can report totals / enforce budgets."""
 	total: Usage = field(default_factory=Usage)
 	calls: int = 0
+	on_record: Callable[[], None] | None = None  # sees the totals right after each call
+	_lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
 	def record(self, turn) -> None:
 		"""`turn` is anything with a `.usage`; typed loosely so this module needs no
 		provider import and can be shared by every backend."""
-		self.calls += 1
-		if turn.usage is not None:
-			self.total = self.total + turn.usage
+		with self._lock:  # calls may finish on several threads; none is lost or reported out of order
+			self.calls += 1
+			if turn.usage is not None:
+				self.total = self.total + turn.usage
+			if self.on_record is not None:
+				self.on_record()
 
 	def summary(self) -> str:
 		u = self.total
