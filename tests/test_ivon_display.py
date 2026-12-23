@@ -19,8 +19,7 @@ from agent_loop import ivon_account
 from agent_loop import ivon_display as display
 from agent_loop import ivon_terminal
 from agent_loop.loop import AgentRun
-from agent_loop.providers import ChatProvider, _httpx as httpx
-from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.providers import ChatProvider, ModelTurn, ToolCall, _httpx as httpx
 from agent_loop.tools import Tool
 
 
@@ -64,8 +63,8 @@ class DisplayTests(unittest.TestCase):
                                         interactive=False)
         self.assertEqual(offline, "Could not reach Qwen at http://box:9000/v1. Check the network and try again.")
         refused = "AuthenticationError: Error code: 401 - {'error': {'message': 'Sign in'}}"
-        self.assertIn("Run ivon login", display.explain_error(refused, "qwen", {}))
-        self.assertIn("Run ivon login", display.explain_error(refused, "qwen", {"QWEN_BASE_URL": display.QWEN_URL}))
+        self.assertIn("run ivon login", display.explain_error(refused, "qwen", {}))
+        self.assertIn("run ivon login", display.explain_error(refused, "qwen", {"QWEN_BASE_URL": display.QWEN_URL}))
         self.assertEqual(display.explain_error(refused, "qwen", {"QWEN_BASE_URL": "http://box:9000/v1"}), refused)
         self.assertEqual(display.explain_error("ValueError: other", "qwen"), "ValueError: other")
 
@@ -376,6 +375,34 @@ class TerminalTests(unittest.TestCase):
                 self.assertIs(session.conversation["continue"], False)
                 self.assertEqual(session.conversation["messages"][-1]["content"], "go")
 
+    def test_a_side_question_stops_with_the_terminal_and_holds_the_model(self):
+        for key in ("\x1b", "/quit\r"):
+            with self.subTest(key=key):
+                session, requests = self.native((429, {"Retry-After": "90"}), (400, {}))
+                began = time.monotonic()
+                leave = [] if key == "/quit\r" else [lambda text: "side question was stopped" in text, "\x04"]
+                screen = self.drive(session, ["/btw why?\r", lambda _: requests, "/model qwen qwen4\r",
+                                              lambda text: "'/model' is disabled" in text, key, *leave], ivon_terminal.run)
+                self.assertEqual(len(requests), 1)
+                self.assertLess(time.monotonic() - began, 8)
+                self.assertNotIn("Model changed", screen)
+
+    def test_messages_an_interrupt_returned_are_not_sent_after_a_model_change(self):
+        runtime, started, release, asked = Runtime(self.base), threading.Event(), threading.Event(), []
+
+        def generate(messages, tools, **_):
+            asked.append(messages[-1]["content"])
+            return ModelTurn(None, [ToolCall("1", "build", "{}")], None, "completed")
+        runtime.project_tools = [Tool("build", "", {}, lambda: started.set() or release.wait(8) and "built")]
+        self.enterContext(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
+        ivon_terminal.apply_settings({"provider": "together", "model": "kimi-k3"})
+        with patch("agent_loop.loop.generate", side_effect=generate):
+            screen = self.drive(runtime, ["scene\r", lambda _: started.is_set(), "steered\r", "queued\t", "\x1b",
+                                          lambda _: runtime.stop_requested, lambda _: release.set() or True, lambda text: "Unsent messages returned" in text,
+                                          "\x03", "/model low\r", lambda text: "Model changed" in text, "\x04"], ivon_terminal.run)
+        self.assertEqual(asked, ["scene"])
+        self.assertIn("Conversation interrupted", screen)
+
     def test_quitting_ends_the_turn_and_drops_what_was_queued(self):
         for command in ("/quit", "/logout"):
             with self.subTest(command):
@@ -391,7 +418,7 @@ class TerminalTests(unittest.TestCase):
 
                 ivon_account.save("ivon_token", "a@b.c")
                 ivon_terminal.apply_settings({})
-                self.drive(runtime, ["slow\r", lambda _: prompts, "later\r", command + "\r"], fake_run)
+                self.drive(runtime, ["slow\r", lambda _: prompts, "later\t", "now\r", command + "\r"], fake_run)
                 self.assertEqual((prompts, stopped), (["slow"], [True]))
 
     def test_a_turn_ends_when_the_terminal_goes_away(self):
@@ -412,7 +439,8 @@ class TerminalTests(unittest.TestCase):
                 keyboard.send_text("slow\r")
                 while not prompts:
                     time.sleep(0.01)
-                keyboard.send_text("later\r")
+                keyboard.send_text("later\t")
+                keyboard.send_text("now\r")
                 time.sleep(0.2)
                 keyboard.close()
             threading.Thread(target=hang_up, daemon=True).start()

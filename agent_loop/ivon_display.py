@@ -13,7 +13,7 @@ import re
 import unicodedata
 
 from .providers import BACKENDS, CATALOG, DEFAULT_MODELS, alias_for, retirement
-from .ivon_account import API_URL, named_server
+from .ivon_account import API_URL, ENDED, named_server
 
 COMMANDS = {
     "/model": "choose the model and reasoning effort",
@@ -214,7 +214,7 @@ def explain_error(text: str, provider: str, env=None, interactive: bool = True) 
     other = "run /model to choose another provider" if interactive else "pass --provider to use another one"
     if "AuthenticationError" in text or "Error code: 401" in text:
         if provider == "qwen" and env.get("QWEN_BASE_URL", QWEN_URL).rstrip("/") == QWEN_URL:
-            return "Your Ivon sign-in is missing or no longer valid. Run ivon login, then try again."
+            return ENDED
         if name := key_name(provider):
             return f"{provider} did not accept {name}. Check the key, or {other}."
     if "API_KEY is not set" in text:
