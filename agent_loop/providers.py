@@ -133,7 +133,8 @@ DEFAULT_MAX_OUTPUT_TOKENS = 8192
 # `retired` is the day a platform stopped serving a model, or the day we found it gone. The
 # entry stays, because stored eval runs are priced by it, but Ivon does not offer the model
 # and nothing falls over to it. Checked 2026-12-23 against Together's and OpenAI's
-# deprecation pages and model lists, and Fireworks' serverless pricing page.
+# deprecation pages and model lists, and Fireworks' serverless pricing page. `replacement` is
+# what Ivon still offers in its place, which may be on another platform.
 #
 # `reasoning` is not cosmetic. GLM 5.3 and Kimi K3 reason unconditionally: a request that
 # asks either of them for effort "none" is rejected outright, or accepted and ignored
@@ -158,6 +159,10 @@ class Model:
 	image_formats: tuple[str, ...] | None = None  # native accepted formats; None: unverified
 	rejected_image_formats: tuple[str, ...] = ()  # '*': all; unlisted formats are unverified
 	retired: str = ""  # the platform no longer serves it
+	replacement: str = ""  # what to use once it is retired
+	cache_write: float = 1.0  # price of a token written to the cache, as a multiple of `input`
+	# (tokens, input multiple, output multiple): a longer prompt pays these for the whole request.
+	long_prompt: tuple[int, float, float] | None = None
 
 
 # Effort ladders, named once so the tables below stay readable.
@@ -180,9 +185,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		# Fireworks and floats to whatever is current, which would silently change what a
 		# stored eval number means.
 		"deepseek-v4-pro":  Model("accounts/fireworks/models/deepseek-v4-pro-0813",   1.32, 0.044, 3.96, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23"),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23", replacement="deepseek-v4.1-flash from together"),
 		"deepseek-v4-flash": Model("accounts/fireworks/models/deepseek-v4-flash-0731", 0.22, 0.007, 0.66, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23"),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-23", replacement="deepseek-v4.1-flash from together"),
 		"glm-5.3":          Model("accounts/fireworks/models/glm-5p3",          1.40, 0.26,  4.40, _ALWAYS_ON,  _M, 32_768, max_images=0,
 		                         image_formats=(), rejected_image_formats=("*",)),
 		"glm-5.3-flash":    Model("accounts/fireworks/models/glm-5p3-flash",    0.15, 0.03,  0.50, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
@@ -193,15 +198,15 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"kimi-k3":          Model("accounts/fireworks/models/kimi-k3",          3.00, 0.30, 15.00, _ALWAYS_ON,  _M, 32_768, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 		"qwen-3.7-plus":    Model("accounts/fireworks/models/qwen3p7-plus",     0.40, 0.08,  1.60, _TOGGLEABLE, 262_144, max_images=30, vision=True, image_batch=8,
-		                         image_formats=None, retired="2026-12-23"),
+		                         image_formats=None, retired="2026-12-23", replacement="qwen-3.8-max"),
 		"qwen-3.8-max":     Model("accounts/fireworks/models/qwen3p8-max",      2.00, 0.25,  6.00, _TOGGLEABLE, _M, max_images=30, vision=True, image_batch=8,
 		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",)),
 	},
 	"together": {
 		"deepseek-v4-pro":  Model("deepseek-ai/DeepSeek-V4-Pro-0813",   1.32, 0.13, 3.96, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-09"),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-12-09", replacement="deepseek-v4.1-flash"),
 		"deepseek-v4-flash": Model("deepseek-ai/DeepSeek-V4-Flash-0731", 0.14, 0.03, 0.28, _TOGGLEABLE, _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",), retired="2026-10-22"),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-10-22", replacement="deepseek-v4.1-flash"),
 		# The newer Flash tier (Together's pricing page, 2026-12-07). Vision verified 2026-12-07: a JPEG data URL is described
 		# correctly (200, 0.6 s); its maximum images per request is not published.
 		# Its ladder has no "medium": the API takes none, low, high, xhigh or max (probed 2026-12-10).
@@ -216,9 +221,9 @@ CATALOG: dict[str, dict[str, Model]] = {
 		# rate, which over-states the cost rather than under-stating it.
 		# "max" is a 400 here, unlike on Fireworks (probed 2026-12-10).
 		"qwen-3.7-plus":    Model("Qwen/Qwen3.7-Plus",                  0.32, 0.32, 1.28, ("none", "low", "medium", "high"), 1_000_000, vision=True, image_batch=8, streaming_only=True,
-		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",), retired="2026-12-23"),
+		                         image_formats=_EXTENDED_IMAGES, rejected_image_formats=("pdf",), retired="2026-12-23", replacement="deepseek-v4.1-flash"),
 		"qwen-3.8-max":     Model("Qwen/Qwen3.8-2.4T-A95B",             2.00, 0.25, 6.00, ("low", "medium", "xhigh"), _M, max_images=0,
-		                         image_formats=(), rejected_image_formats=("*",), retired="2026-11-04"),
+		                         image_formats=(), rejected_image_formats=("*",), retired="2026-11-04", replacement="qwen-3.8-max from fireworks"),
 	},
 	# Self-hosted vLLM on the local box: the GPU is already paid for, so per-token is 0.
 	"qwen": {
@@ -229,35 +234,36 @@ CATALOG: dict[str, dict[str, Model]] = {
 		"qwen4": Model("qwen4", 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, vision=True, image_batch=4),
 	},
 	# Claude through the Messages API (the official SDK, not an OpenAI-compatible shim).
-	# $0.10 in / $0.50 out up to 100K prompt tokens ($0.50 / $2.50 above that, which these
-	# prompts never reach); cache reads at a tenth of the input rate. Effort low..max,
-	# medium when unset; thinking is adaptive and can be turned off at high or below.
+	# A prompt above 100,000 tokens, cached ones included, costs five times as much; the
+	# five-minute cache write that every request here asks for costs 1.25 times the input rate
+	# (Claude's pricing page, 2026-12-23). Effort low..max, medium when unset; thinking is
+	# adaptive and can be turned off at high or below.
 	"anthropic": {
 		"claude-haiku-5-5": Model("claude-haiku-5-5", 0.10, 0.01, 0.50, ("low", "medium", "high", "xhigh", "max"), _M, 32_768,
-		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES),
+		                         vision=True, image_batch=8, image_formats=_WEB_IMAGES, cache_write=1.25, long_prompt=(100_000, 5, 5)),
 	},
 	"openai": {
 		# OpenAI shuts gpt-5.4-nano down on 2027-04-01 and names gpt-6-luna as its replacement.
 		"gpt-5.4-nano": Model("gpt-5.4-nano", 0.20, 0.02, 1.25, ("none", "low", "medium", "high", "xhigh"), 400_000, max_images=1500, vision=True, image_batch=8,
 		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
 		"gpt-5-nano":   Model("gpt-5-nano",   0.05, 0.005, 0.40, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11"),
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
 		"gpt-5-mini":   Model("gpt-5-mini",   0.25, 0.025, 2.00, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11"),
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
 		"gpt-5":        Model("gpt-5",        1.25, 0.125, 10.00, ("minimal", "low", "medium", "high"), 400_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11"),
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES, retired="2026-12-11", replacement="gpt-6-luna"),
 		# From its model page, 2026-12-23. The window is 1,050,000 tokens, of which input may take 922,000.
+		# The other prices apply up to 272,000 input tokens. Cache writes are billed from GPT-5.6 on.
 		"gpt-6-luna":   Model("gpt-6-luna",   0.10, 0.01, 0.50, ("none", "low", "medium", "high", "xhigh", "max"), 922_000, max_images=1500, vision=True, image_batch=8,
-		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES),
+		                         image_formats=_WEB_IMAGES, rejected_image_formats=("bmp", "tiff", "ppm", "heif", "heic", "avif", "pdf") + _RAW_IMAGES,
+		                         cache_write=1.25, long_prompt=(272_000, 2, 1.5)),
 	},
 }
 
-# USD per 1M tokens, keyed by (platform, id-on-the-wire). Derived, never edited: the
-# catalog is the one place a price is written down.
-PRICING: dict[tuple[str, str], dict[str, float]] = {
-	(provider, m.id): {"input": m.input, "cached_input": m.cached_input, "output": m.output}
-	for provider, models in CATALOG.items()
-	for m in models.values()
+# Prices keyed by (platform, id-on-the-wire). Derived, never edited: the catalog is the one
+# place a price is written down.
+PRICING: dict[tuple[str, str], Model] = {
+	(provider, m.id): m for provider, models in CATALOG.items() for m in models.values()
 }
 
 
@@ -289,6 +295,21 @@ def model_spec(model_id: str, provider: str) -> Model | None:
 	return None
 
 
+def retirement(model_id: str, provider: str) -> str | None:
+	"""Why a model can no longer be asked for, in one sentence that names what to use. None while it is served."""
+	spec = model_spec(model_id, provider)
+	if spec is not None and spec.retired:
+		return f"{provider} no longer serves {alias_for(model_id, provider)}; use {spec.replacement}"
+	if (provider, model_id) == ("qwen", QWEN_MODEL) and ivon_account.in_use():  # another server may still have it
+		return f"Ivon no longer serves {QWEN_MODEL}; use qwen4"
+	return None
+
+
+def refuse_retired(model_id: str, provider: str) -> None:
+	if reason := retirement(model_id, provider):
+		raise ValueError(reason)
+
+
 EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
@@ -306,6 +327,15 @@ def accepted_effort(effort: str, model: str, provider: str, covering: bool = Fal
 		return min(spec.reasoning, key=lambda level: (abs(EFFORT_ORDER.index(level) - at), -EFFORT_ORDER.index(level)))
 	levels = ", ".join("off" if level == "none" else level for level in spec.reasoning)
 	raise ValueError(f"{alias_for(model, provider)} does not take effort {effort!r}; it takes these reasoning levels: {levels}")
+
+
+REASONING_ROOM = 8192
+
+
+def answer_room(limit: int, model: str, provider: str) -> int:
+	"""The output limit for a short side answer: a model that cannot stop reasoning thinks inside it first."""
+	spec = model_spec(model, provider)
+	return limit if spec is None or spec.reasoning[0] in ("none", "minimal") else max(limit, REASONING_ROOM)
 
 
 def image_parts(messages) -> list[dict]:
@@ -382,21 +412,24 @@ class Usage:
 
 
 def compute_cost(model: str, input_tokens: int, cached_input_tokens: int,
-                 output_tokens: int, provider: str = "") -> float:
+                 output_tokens: int, provider: str = "", cache_write_tokens: int = 0) -> float:
 	"""Return USD cost for one call, or 0.0 if that platform has no price for the model.
 
 	`provider` is not optional in spirit: two platforms serve GLM 5.3 under the same id at
 	different cached rates, so a price without a platform is a coin flip. It defaults to
-	"" so an unpriced call is free rather than a crash mid-eval.
+	"" so an unpriced call is free rather than a crash mid-eval. Tokens read from the cache
+	and tokens written to it are both part of `input_tokens`.
 	"""
 	price = PRICING.get((provider, model))
 	if price is None:
 		return 0.0
-	uncached = max(input_tokens - cached_input_tokens, 0)
+	limit, more_in, more_out = price.long_prompt or (0, 1, 1)
+	if input_tokens <= limit:
+		more_in = more_out = 1
+	fresh = max(input_tokens - cached_input_tokens - cache_write_tokens, 0) + cache_write_tokens * price.cache_write
 	return (
-		uncached * price["input"]
-		+ cached_input_tokens * price["cached_input"]
-		+ output_tokens * price["output"]
+		(fresh * price.input + cached_input_tokens * price.cached_input) * more_in
+		+ output_tokens * price.output * more_out
 	) / 1_000_000
 
 
@@ -405,7 +438,10 @@ class CostTracker:
 	"""Accumulates usage across calls so the agent loop can report totals / enforce budgets."""
 	total: Usage = field(default_factory=Usage)
 	calls: int = 0
-	on_record: Callable[[], None] | None = None  # sees the totals right after each call
+	# Requests that failed, whether retried, served by a fallback or given up on. A provider may
+	# still bill what they did, and reports no usage for it.
+	failed_attempts: int = 0
+	on_record: Callable[[], None] | None = None  # sees the totals right after each call or failure
 	_lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
 	def record(self, turn) -> None:
@@ -415,6 +451,13 @@ class CostTracker:
 			self.calls += 1
 			if turn.usage is not None:
 				self.total = self.total + turn.usage
+				self.failed_attempts += turn.usage.fallback_calls
+			if self.on_record is not None:
+				self.on_record()
+
+	def record_failure(self, attempts: int) -> None:
+		with self._lock:
+			self.failed_attempts += attempts
 			if self.on_record is not None:
 				self.on_record()
 
@@ -598,8 +641,8 @@ class OpenAIProvider:
 				cached_input_tokens=cached,
 				output_tokens=response.usage.output_tokens,
 				reasoning_tokens=reasoning,
-				cost_usd=compute_cost(model, response.usage.input_tokens, cached,
-				                      response.usage.output_tokens, "openai"),
+				cost_usd=compute_cost(model, response.usage.input_tokens, cached, response.usage.output_tokens, "openai",
+				                      cache_write_tokens=getattr(in_details, "cache_write_tokens", 0) or 0),
 			)
 
 		return ModelTurn(
@@ -1163,13 +1206,8 @@ class AnthropicProvider:
 			written = u.get("cache_creation_input_tokens") or 0
 			total_in = (u.get("input_tokens") or 0) + read + written  # Claude counts the three apart
 			out = u.get("output_tokens") or 0
-			price = PRICING.get((self.name, model))
-			usage = Usage(
-				input_tokens=total_in, cached_input_tokens=read, output_tokens=out,
-				# A cache write costs a quarter more than plain input.
-				cost_usd=compute_cost(model, total_in, read, out, self.name)
-				         + (written * price["input"] * 0.25 / 1_000_000 if price else 0.0),
-			)
+			usage = Usage(input_tokens=total_in, cached_input_tokens=read, output_tokens=out,
+			              cost_usd=compute_cost(model, total_in, read, out, self.name, cache_write_tokens=written))
 		stop = {"end_turn": "completed", "tool_use": "completed", "stop_sequence": "completed",
 		        "max_tokens": "incomplete", "model_context_window_exceeded": "incomplete"}.get(stop_reason, stop_reason)
 		return ModelTurn(text=text or None, tool_calls=calls or None, usage=usage, stop_reason=stop)
@@ -1194,6 +1232,23 @@ def can_fail_over(exc: Exception) -> bool:
 	# still mapping 429 to RateLimitError: 401/403 a bad or missing key, 404 a model this
 	# platform does not serve, 408/429 a request it would not take right now.
 	return isinstance(exc, APIStatusError) and exc.status_code in (401, 403, 404, 408, 429)
+
+
+def failed_attempts(exc: Exception) -> int:
+	"""The provider requests behind a failure: none for our own refusal, which is raised before anything is sent."""
+	return getattr(exc, "failed_attempts", 0 if type(exc) is ValueError else 1)
+
+
+def cover(generate: Callable[[], ModelTurn]) -> ModelTurn:
+	"""Ask the second provider, and count the request the first one failed on the turn or on the error."""
+	try:
+		turn = generate()
+	except Exception as exc:
+		exc.failed_attempts = 1 + (type(exc) is not ValueError)
+		raise
+	turn.usage = turn.usage or Usage()  # a turn without usage must still count
+	turn.usage.fallback_calls += 1
+	return turn
 
 
 class FallbackProvider:
@@ -1224,8 +1279,7 @@ class FallbackProvider:
 		return entry.id if entry and not entry.retired else None
 
 	def generate(self, messages: Messages, model: str, tools: list[dict] | None, **kw) -> ModelTurn:
-		if image_parts(messages):
-			twin = self._twin(model)
+		if image_parts(messages) and (twin := self._twin(model)):
 			validate_images(messages, twin, self.secondary.backend.name)
 		try:
 			return self.primary.generate(messages, model, tools, **kw)
@@ -1235,12 +1289,7 @@ class FallbackProvider:
 				raise
 			print(f"[fallback] {self.primary.backend.name} -> {self.secondary.backend.name} "
 			      f"({type(exc).__name__}: {without_keys(str(exc))}); retrying as {twin}", file=sys.stderr, flush=True)
-			turn = self.secondary.generate(messages, twin, tools, **kw)
-			# Attribute the call before it reaches the tracker. A turn with no usage still
-			# gets one, or a fallback that returned nothing would not be counted.
-			turn.usage = (turn.usage or Usage())
-			turn.usage.fallback_calls += 1
-			return turn
+			return cover(lambda: self.secondary.generate(messages, twin, tools, **kw))
 
 
 # Who covers for whom when the primary will not serve. Fireworks and Together carry the
@@ -1257,11 +1306,13 @@ def require_key(name: str) -> None:
 
 
 def without_keys(text: str) -> str:
-	"""`text` with any provider key taken out: some platforms quote the key they refuse."""
+	"""`text` with every provider key and the sign-in token taken out: some servers quote the one they refuse."""
 	for name in KEY_NAMES:
 		key = os.getenv(name, "").strip()
 		if len(key) >= 8:
 			text = text.replace(key, f"[{name}]")
+	if account := ivon_account.load():
+		text = text.replace(account["api_token"], "[sign-in token]")
 	return text
 
 
@@ -1275,7 +1326,9 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	# request 1 beats finding it out on request 200 of an eval shard.
 	if name != "qwen":
 		require_key(backend.api_key_env)
-	elif not os.getenv(backend.base_url_env) and (account := ivon_account.for_runner()):
+	elif ivon_account.runner_needs_account():
+		if (account := ivon_account.load()) is None:
+			raise ValueError("not signed in; run ivon login")
 		return ChatProvider(backend=backend, timeout=timeout, base_url=ivon_account.gateway(), api_key=account["api_token"])
 	return ChatProvider(backend=backend, timeout=timeout)
 
@@ -1334,6 +1387,8 @@ class ModelFallbackProvider:
 		self.primary_name, self.secondary_name, self.model = primary_name, secondary_name, model
 		self.name = primary_name  # whose catalog entry sizes an image batch
 		secondary.covering = True
+		if isinstance(secondary, ChatProvider) and secondary.reasoning_effort is None:
+			secondary.reasoning_effort = "high"  # by itself a hosted model reasons at its deepest level
 
 	def generate(self, messages, model, tools, **kw):
 		emitted = False
@@ -1352,17 +1407,24 @@ class ModelFallbackProvider:
 				raise
 			print(f"[fallback] {self.primary_name}/{model} -> {self.secondary_name}/{self.model} "
 			      f"({type(exc).__name__})", file=sys.stderr, flush=True)
-			# The primary's Qwen on/off switch is not a hosted model's reasoning effort.
-			turn = self.secondary.generate(messages, self.model, tools, **{**kw, "thinking": None})
-			turn.usage = turn.usage or Usage()
-			turn.usage.fallback_calls += 1
-			return turn
+			# Off stays off. Qwen's "on" is not a level, so the second model keeps its own.
+			off = kw.get("thinking") is False or (kw.get("thinking") is None and (
+				getattr(self.primary, "thinking", None) is False or os.getenv("REASONING_EFFORT") == "none"))
+			kw["thinking"] = False if off else None
+			if not tools and kw.get("max_output_tokens"):  # a summary or an image batch, sized for the first model
+				kw["max_output_tokens"] = answer_room(kw["max_output_tokens"], self.model, self.secondary_name)
+			return cover(lambda: self.secondary.generate(messages, self.model, tools, **kw))
 
 
 def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
                   credential: Callable[[str], str] | None = None) -> Provider:
 	"""FALLBACK_PROVIDER + FALLBACK_MODEL opt in to a different model; otherwise retain platform failover."""
 	primary_name = (name or os.getenv("PROVIDER", DEFAULT_PROVIDER)).lower()
+	try:
+		chosen = default_model(primary_name)
+	except ValueError:  # MODEL belongs to another provider; the caller names the model itself
+		chosen = ""
+	refuse_retired(chosen, primary_name)
 	secondary_name = os.getenv("FALLBACK_PROVIDER", "").strip().lower()
 	model = os.getenv("FALLBACK_MODEL", "").strip()
 	if not secondary_name and not model:
@@ -1370,6 +1432,7 @@ def make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	if not secondary_name or not model:
 		raise ValueError("set both FALLBACK_PROVIDER and FALLBACK_MODEL, or neither")
 	model = resolve_model(model, secondary_name)
+	refuse_retired(model, secondary_name)
 	if (primary_name, default_model(primary_name)) == (secondary_name, model):
 		raise ValueError("fallback must name a different provider or model")
 	primary = _make_provider(primary_name, timeout, credential, platform_fallback=False)
@@ -1449,13 +1512,17 @@ def with_retries(
 	max_retries: int = DEFAULT_MAX_RETRIES,
 	base_delay: float = 1.0,
 	max_delay: float = 30.0,
+	on_failure: Callable[[int], None] | None = None,
 ) -> ModelTurn:
-	"""Call fn, retrying transient failures with exponential backoff + jitter."""
+	"""Call fn, retrying transient failures with exponential backoff + jitter. `on_failure` hears of
+	every failure as it happens, with the number of provider requests behind it."""
 	max_retries = _env("AGENT_MAX_RETRIES", max_retries, int)
 	for attempt in range(max_retries + 1):
 		try:
 			return fn()
 		except Exception as exc:
+			if on_failure is not None and (attempts := failed_attempts(exc)):
+				on_failure(attempts)
 			if not is_retryable(exc) or attempt == max_retries:
 				exc.args = tuple(without_keys(arg) if isinstance(arg, str) else arg for arg in exc.args)
 				raise

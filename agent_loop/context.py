@@ -10,7 +10,7 @@ from openai import APIStatusError
 
 from .providers import (
 	DEFAULT_FALLBACK, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROVIDER,
-	ChatProvider, FallbackProvider, alias_for, default_model, image_parts, is_retryable, model_spec, resolve_model,
+	ChatProvider, FallbackProvider, alias_for, answer_room, default_model, image_parts, is_retryable, model_spec, resolve_model,
 )
 
 IMAGE_TOKENS = 4096  # Conservative reserve for converter output at <=512px.
@@ -69,10 +69,8 @@ class ContextBudget:
 		self.window, self.output = (window, output or DEFAULT_MAX_OUTPUT_TOKENS) if window is not None else model_limits()
 		self.anchor = None
 		self.summary_calls = 0
-		# A model that cannot stop reasoning thinks inside this limit before it writes a word.
 		provider = os.getenv("PROVIDER", DEFAULT_PROVIDER).lower()
-		spec = model_spec(default_model(provider), provider)
-		self.handoff = 1024 if spec is None or spec.reasoning[0] in ("none", "minimal") else 8192
+		self.handoff = answer_room(1024, default_model(provider), provider)
 
 	@staticmethod
 	def size(messages, tools, *, bytes_per_token=1):

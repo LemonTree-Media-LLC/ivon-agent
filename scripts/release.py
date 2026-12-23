@@ -4,9 +4,10 @@
     python3 scripts/release.py            everything except the upload
     python3 scripts/release.py --upload   also upload, from a clean origin/main with a LICENSE file
 
-Needs a uv recent enough to install the final release of every Python below. The upload reads UV_PUBLISH_TOKEN, a PyPI token scoped to the ivon-agent project, from the
-environment and never prints it. A version PyPI already has is never replaced: raise `version` in
-pyproject.toml instead. Running it again after a successful release changes nothing.
+Needs a uv recent enough to install the final release of every Python below. The upload reads
+UV_PUBLISH_TOKEN, a PyPI token scoped to the ivon-agent project, from the environment and never prints it. A version PyPI already has is never replaced: raise `version` in
+pyproject.toml instead. After an upload that stopped half way, running it again sends only the missing
+file; after a successful one it changes nothing.
 """
 import argparse
 import hashlib
@@ -90,11 +91,12 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def compare(artifacts: list[Path], files: list[dict] | None) -> str:
-    if files is None:
-        return "new"
-    known = {row["filename"]: row["digests"]["sha256"] for row in files}
-    return "published" if all(known.get(path.name) == digest(path) for path in artifacts) else "conflict"
+def unpublished(artifacts: list[Path], files: list[dict] | None) -> list[Path]:
+    """The files PyPI still lacks. Refuses when it holds one of them with other bytes."""
+    known = {row["filename"]: row["digests"]["sha256"] for row in files or []}
+    if changed := [path.name for path in artifacts if known.get(path.name, digest(path)) != digest(path)]:
+        raise ValueError(f"PyPI has {', '.join(changed)} with other bytes; raise the version in pyproject.toml")
+    return [path for path in artifacts if path.name not in known]
 
 
 def upload_blocker() -> str | None:
@@ -115,6 +117,8 @@ def main() -> int:
     parser.add_argument("--upload", action="store_true", help="publish to PyPI after every check has passed")
     parser.add_argument("--python", action="append", help=f"Python to test on; repeatable (default: {' '.join(PYTHONS)})")
     args = parser.parse_args()
+    if args.upload and args.python:
+        parser.error("--upload checks every supported Python; leave out --python")
     sys.stdout.reconfigure(line_buffering=True)  # in order with the tools it runs
     if args.upload and (reason := upload_blocker()):
         print(f"release: refusing to upload: {reason}", file=sys.stderr)
@@ -129,23 +133,26 @@ def main() -> int:
         if found := problems(artifacts, set(git("ls-files").splitlines())):
             print("release: these must not be published:\n  " + "\n  ".join(found), file=sys.stderr)
             return 1
-        state = compare(artifacts, served(version))
-        if state == "published":
+        try:
+            missing = unpublished(artifacts, served(version))
+        except ValueError as error:
+            print(f"release: {error}", file=sys.stderr)
+            return 1
+        if not missing:
             print(f"{PROJECT} {version} is already on PyPI with these bytes; nothing to do")
             return 0
-        if state == "conflict":
-            print(f"release: {PROJECT} {version} is on PyPI with other bytes; raise the version in pyproject.toml", file=sys.stderr)
-            return 1
+        if missing != artifacts:
+            print(f"An earlier upload stopped half way; PyPI still lacks {', '.join(path.name for path in missing)}")
         names = [str(path) for path in artifacts]
         run("uvx", "--quiet", TWINE, "check", "--strict", *names, env=clean)
         pythons = [part for version_name in args.python or PYTHONS for part in ("--python", version_name)]
-        run(sys.executable, "-m", "tests.verify_package", *names, *pythons, env=clean)
+        run(sys.executable, "-m", "tests.verify_package", *names, *pythons, "--sandbox", env=clean)
         if not args.upload:
-            print(f"{PROJECT} {version} is ready and unused on PyPI; nothing was uploaded")
+            print(f"{PROJECT} {version} is ready; nothing was uploaded")
             return 0
-        run("uv", "publish", *names)
+        run("uv", "publish", *map(str, missing))
         for _ in range(30):  # PyPI's cache may keep the earlier 404 for a few minutes
-            if compare(artifacts, served(version)) == "published":
+            if not unpublished(artifacts, served(version)):
                 print(f"Published https://pypi.org/project/{PROJECT}/{version}/")
                 return 0
             time.sleep(10)

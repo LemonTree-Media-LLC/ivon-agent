@@ -12,7 +12,7 @@ import os
 import re
 import unicodedata
 
-from .providers import BACKENDS, CATALOG, DEFAULT_MODELS, alias_for
+from .providers import BACKENDS, CATALOG, DEFAULT_MODELS, alias_for, retirement
 from .ivon_account import API_URL
 
 COMMANDS = {
@@ -105,6 +105,9 @@ def refusal(provider: str, model: str | None, env=None) -> str | None:
     if not provider_ready(provider, env):
         return f"{key_name(provider)} is not set. Export it and start Ivon again to use {provider}."
     if model and not offered(provider, model):
+        entry = CATALOG[provider].get(model)
+        if reason := retirement(entry.id if entry else model, provider):
+            return f"{reason}."
         others = [other for other in SUPPORTED if offered(other, model)]
         fix = f"It runs on: {', '.join(others)}." if others else f"Choose one of: {', '.join(SUPPORTED[provider])}."
         return f"{provider} does not offer {model}. {fix}"

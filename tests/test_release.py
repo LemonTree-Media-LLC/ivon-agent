@@ -1,5 +1,6 @@
 # AI_OWNED
 """The release command's refusals. Run with python -m unittest tests.test_release. Nothing here reaches a network."""
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import os
@@ -61,10 +62,55 @@ class ReleaseTests(unittest.TestCase):
     def test_a_published_version_is_never_replaced(self):
         files = self.artifacts({})
         served = [{"filename": f.name, "digests": {"sha256": hashlib.sha256(f.read_bytes()).hexdigest()}} for f in files]
-        self.assertEqual(release.compare(files, None), "new")
-        self.assertEqual(release.compare(files, served), "published")
-        self.assertEqual(release.compare(files, served[:1]), "conflict")
-        self.assertEqual(release.compare(files, [{**row, "digests": {"sha256": "0"}} for row in served]), "conflict")
+        self.assertEqual(release.unpublished(files, None), files)
+        self.assertEqual(release.unpublished(files, served), [])
+        with self.assertRaisesRegex(ValueError, "other bytes"):
+            release.unpublished(files, [{**row, "digests": {"sha256": "0"}} for row in served])
+
+    def release(self, *argv, served=(), token="pypi-x"):
+        """Run the command with the build, the network and every tool replaced. Returns its exit code and the tools it ran."""
+        ran, answers = [], list(served)
+
+        def run(*args, **_):
+            ran.append(args)
+            if args[:2] == ("uv", "build"):
+                self.out = Path(args[args.index("--out-dir") + 1])
+                self.built = self.artifacts({})
+        with patch.object(release, "run", run), patch.object(release, "problems", return_value=[]), patch.object(release, "git", return_value=""), \
+             patch.object(release, "served", side_effect=lambda _: answers.pop(0)(self.built)), patch.dict(os.environ, {"UV_PUBLISH_TOKEN": token}), \
+             patch.object(release.time, "sleep"), patch("sys.argv", ["release.py", *argv]), redirect_stdout(io.TextIOWrapper(io.BytesIO())), \
+             redirect_stderr(io.StringIO()) as err:
+            try:
+                code = release.main()
+            except SystemExit as stop:
+                code = stop.code
+        self.err = err.getvalue()
+        return code, ran
+
+    @staticmethod
+    def rows(files):
+        return [{"filename": f.name, "digests": {"sha256": release.digest(f)}} for f in files]
+
+    def test_a_half_finished_upload_sends_only_the_missing_file(self):
+        code, ran = self.release("--upload", served=[lambda built: self.rows(built[:1]), self.rows])
+        published = [args[2:] for args in ran if args[:2] == ("uv", "publish")]
+        self.assertEqual((code, [[Path(name).suffix for name in names] for names in published]), (0, [[".gz"]]))
+
+    def test_a_half_finished_upload_of_other_bytes_is_not_completed(self):
+        code, ran = self.release("--upload", served=[lambda built: [{**row, "digests": {"sha256": "0"}} for row in self.rows(built[:1])]])
+        self.assertEqual((code, [args for args in ran if args[:2] == ("uv", "publish")]), (1, []))
+        self.assertIn("raise the version", self.err)
+
+    def test_the_project_sandbox_is_checked_on_every_python(self):
+        code, ran = self.release(served=[lambda _: None])
+        verify = next(args for args in ran if "tests.verify_package" in args)
+        self.assertIn("--sandbox", verify)
+        self.assertEqual((code, [verify[i + 1] for i, arg in enumerate(verify) if arg == "--python"]), (0, list(release.PYTHONS)))
+
+    def test_an_upload_cannot_skip_a_python(self):
+        code, ran = self.release("--upload", "--python", "3.12")
+        self.assertEqual((code, ran), (2, []))
+        self.assertIn("--python", self.err)
 
     def test_upload_needs_a_licence_main_and_a_token(self):
         with patch.dict(os.environ), patch.object(release, "git", return_value="abc"), patch.object(release, "ROOT", self.out):

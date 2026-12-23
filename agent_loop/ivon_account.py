@@ -84,10 +84,17 @@ def connect(account: dict, env=None) -> None:
     env["QWEN_BASE_URL"], env["QWEN_API_KEY"] = gateway(env), account["api_token"]
 
 
-def for_runner() -> dict | None:
-    """The account for `ivon runner`. Its token goes to the model client and never into the
-    environment, which the caller's MCP servers inherit."""
-    return load() if RUNNER else None
+def in_use(env=None) -> bool:
+    """Whether Qwen requests go to Ivon's own model service."""
+    env = os.environ if env is None else env
+    return RUNNER if not env.get("QWEN_BASE_URL") else env["QWEN_BASE_URL"].rstrip("/") == gateway(env)
+
+
+def runner_needs_account(env=None) -> bool:
+    """`ivon runner` asks Ivon's service as the signed-in account, unless its caller brings a token for it.
+    The account's token goes to the model client and never into the environment, which MCP servers inherit."""
+    env = os.environ if env is None else env
+    return RUNNER and in_use(env) and not (env.get("QWEN_BASE_URL") and env.get("QWEN_API_KEY"))
 
 
 def active(env=None) -> str:

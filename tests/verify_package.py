@@ -165,6 +165,9 @@ def drive(bin_dir: Path, version: str, url: str, home: Path, sandbox: bool) -> l
     check(done.returncode == 0 and "data:image/" in json.dumps(Model.requests[-1]), "image", done)
     done, events = runner("please refuse", *qwen)
     check(done.returncode == 1 and events[-1]["stop_reason"] == "error" and "401" in events[-1]["error"], "provider error", done)
+    check((events[-1]["calls"], events[-1]["failed_attempts"]) == (0, 1), "failed attempts", done)
+    done = ivon("runner", "-p", "say hello")
+    check((done.returncode, done.stderr) == (2, "ivon: not signed in; run ivon login\n"), "no sign-in and no server", done)
     passed += ["qwen4 text", "tool call", "image", "provider error"]
 
     long = home / "history.json"

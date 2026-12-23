@@ -18,7 +18,7 @@ from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
 from .loop import SYSTEM_PROMPT, agent_loop
 from . import ivon_account
-from .providers import DEFAULT_PROVIDER, TRACKER, default_model
+from .providers import DEFAULT_PROVIDER, TRACKER, default_model, retirement
 from .runtime import DockerRuntime
 from .tools import BUILTIN_TOOLS
 
@@ -112,6 +112,8 @@ def apply_settings(settings, *, headless=False):
             ivon_account.connect(account)
         elif not os.environ.get("QWEN_BASE_URL"):
             os.environ["QWEN_BASE_URL"] = display.QWEN_URL
+    if headless and (reason := retirement(model, provider)):
+        raise ValueError(reason)
     effort = settings.get("effort")
     if effort is None and settings.get("thinking") is False:  # sessions saved before reasoning levels
         effort = "none"

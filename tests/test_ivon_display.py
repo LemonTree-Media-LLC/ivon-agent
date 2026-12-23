@@ -315,6 +315,7 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(seen[-1], ("qwen", "qwen4", "high"))
         with self.assertRaisesRegex(ValueError, "qwen4 takes these reasoning levels: off, on"):
             headless("go", "text", effort="low")
+        os.environ["QWEN_BASE_URL"] = "http://box.example:9000/v1"  # a user's own server may serve any model
         for flags, expected in (({"provider": "openai", "model": "gpt-6-luna"}, ("openai", "gpt-6-luna")),
                                 ({"provider": "qwen", "model": "qwen3.5-9b"}, ("qwen", "qwen3.5-9b")),
                                 ({"provider": "fireworks", "model": "kimi-k3"}, ("fireworks", "accounts/fireworks/models/kimi-k3"))):
