@@ -197,6 +197,14 @@ no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's 
 and port 9000 on this machine in `python -m agent_loop`. A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE`
 and then the saved server fill it in when it is unset or empty.
 
+A key goes only to the address it was given with. When `--qwen-base-url` or a resumed session replaces the address
+that the environment names, `QWEN_API_KEY` stays behind; a session that ran with a key, or on a hosted provider's
+other address, stops and says which two variables to set together. A key in `IVON_ENV_FILE` is left out when the
+environment names another address than the file. A conversation that moves to another signed-in account says so.
+
+A stopped turn sends nothing more: each provider reaches its client only through `ProviderClient.client`, which
+checks for the stop first.
+
 Every place in the package that sends a prompt, a conversation or a part of one:
 
 | What is sent | Where in the code | What picks the address | Test |
@@ -222,7 +230,8 @@ Every place in the package that sends a prompt, a conversation or a part of one:
 - D: `test_ivon_overrides.FallbackWiringTests`, `test_ivon_models.RunnerAccountTests.test_qwen4_covers_for_another_model_as_the_signed_in_account`
 - E: `test_ivon_resume.ResumeTests`
 - F: `test_ivon_display.TerminalTests`
-- G: `test_headless.UsageEventTests.test_a_stopped_turn_sends_no_more_requests`
+- G: `test_headless.UsageEventTests.test_a_stopped_turn_sends_no_more_requests`, and
+  `test_ivon_resume.AddressTests.test_a_stop_during_any_request_makes_it_the_last` for summaries, token counts and pictures
 - H: `test_mcp`, the streamable HTTP test
 - I: `test_web`
 
