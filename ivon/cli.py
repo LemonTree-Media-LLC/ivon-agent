@@ -51,12 +51,41 @@ def choose_workspace(folder: Path, *, ask: bool, reconsider: bool = False) -> bo
     return trusted
 
 
+def saved_settings() -> dict[str, str]:
+    path = config_dir() / "settings.json"
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not isinstance(settings, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
+                                             for k, v in settings.items()):
+        raise ValueError("invalid Ivon settings")
+    return settings
+
+
+def load_env_file(prefix: str = "") -> None:
+    if env_file := os.environ.get("IVON_ENV_FILE"):
+        from dotenv import dotenv_values
+        for name, value in dotenv_values(env_file).items():
+            if value is not None and name.startswith(prefix):
+                os.environ.setdefault(name, value)
+
+
+def use_saved_server(settings: dict[str, str]) -> None:
+    """The user's own Qwen server, once saved, takes the requests that would go to Ivon's service."""
+    if not os.environ.get("QWEN_BASE_URL") and settings.get("QWEN_BASE_URL"):
+        os.environ["QWEN_BASE_URL"] = settings["QWEN_BASE_URL"]
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["runner"] or any(a.split("=", 1)[0] == "--mcp-config" for a in argv):
         from agent_loop import ivon_account
         from agent_loop.embed import cli
         ivon_account.RUNNER = True
+        try:
+            load_env_file("QWEN_")
+            use_saved_server(saved_settings())
+        except (ValueError, OSError) as error:
+            print(f"ivon: {error}", file=sys.stderr)
+            return 2
         return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4")
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
@@ -78,10 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     defaults_file = config_dir() / "settings.json"
     try:
-        defaults = json.loads(defaults_file.read_text(encoding="utf-8")) if defaults_file.is_file() else {}
-        if not isinstance(defaults, dict) or any(k not in ("PROVIDER", "MODEL", "QWEN_BASE_URL") or not isinstance(v, str)
-                                                  for k, v in defaults.items()):
-            raise ValueError("invalid Ivon settings")
+        defaults = saved_settings()
         overrides = {k: v for k, v in (("PROVIDER", args.provider), ("MODEL", args.model),
                                        ("QWEN_BASE_URL", args.qwen_base_url)) if v is not None}
         if bool(args.fallback_provider) != bool(args.fallback_model):
@@ -143,18 +169,16 @@ def main(argv: list[str] | None = None) -> int:
                 print("Folder is untrusted. Use ivon trust to revisit this choice.", file=sys.stderr)
                 return 0
             parser.error("this folder is untrusted; run ivon trust in the project first")
-        if env_file := os.environ.get("IVON_ENV_FILE"):
-            from dotenv import dotenv_values
-            for name, value in dotenv_values(env_file).items():
-                if value is not None:
-                    os.environ.setdefault(name, value)
+        load_env_file()
+        use_saved_server(defaults)
         active_provider = overrides.get("PROVIDER") or os.environ.get("PROVIDER") or defaults.get("PROVIDER")
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
         for key, value in defaults.items():
             os.environ.setdefault(key, value)
         os.environ.update(overrides)
-        if active_provider in (None, "qwen") and ivon_account.required():
+        fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
+        if (active_provider in (None, "qwen") or fallback == "qwen") and ivon_account.required():
             # Ivon's model service runs as the signed-in account. A Qwen server named by the user needs none.
             account = ivon_account.load()
             if account is None:
