@@ -64,20 +64,29 @@ def saved_settings() -> dict[str, str]:
     return settings
 
 
+# The variables that decide where a prompt goes.
+ADDRESS = re.compile(r"(?<!\w)([A-Z]+_BASE_URL|IVON_API_URL)(?!\w)", re.IGNORECASE)
+
+
 def load_env_file(prefix: str = "") -> None:
-    """Fill in what the environment leaves out or empty from IVON_ENV_FILE."""
+    """Fill in what the environment leaves out or empty from IVON_ENV_FILE: the names with this prefix, and every address."""
     env_file = os.environ.get("IVON_ENV_FILE")
     if env_file is None:
         return
     from dotenv import dotenv_values
+    from dotenv.parser import parse_stream
     try:
         text = Path(env_file).read_text(encoding="utf-8-sig")
     except (OSError, ValueError) as error:
         raise ValueError(f"cannot read IVON_ENV_FILE {env_file!r}: {getattr(error, 'strerror', None) or 'not UTF-8 text'}") from None
+    for line in parse_stream(io.StringIO(text)):
+        used = line.key if not line.error and ADDRESS.fullmatch(line.key or "") and line.key.isupper() else None
+        said = re.sub(r"(^|\s)#.*|\$\{?\w+(?!:)", " ", line.original.string, flags=re.MULTILINE)  # no comment, no ${NAME}
+        if not used and (name := ADDRESS.search(said)):
+            name = name[1].upper()
+            raise ValueError(f"cannot read {name} in IVON_ENV_FILE {env_file!r}; write {name}=URL")
     values = dotenv_values(stream=io.StringIO(text))
-    if "QWEN_BASE_URL" not in values and re.search(r"^\s*(export\s+)?QWEN_BASE_URL\b", text, re.MULTILINE):
-        raise ValueError(f"cannot read QWEN_BASE_URL in IVON_ENV_FILE {env_file!r}; write QWEN_BASE_URL=URL")
-    fill({name: value or "" for name, value in values.items() if name.startswith(prefix)})
+    fill({name: value or "" for name, value in values.items() if name.startswith(prefix) or ADDRESS.fullmatch(name)})
 
 
 def fill(values: dict[str, str]) -> None:
@@ -193,14 +202,10 @@ def main(argv: list[str] | None = None) -> int:
         fill(defaults)
         os.environ.update(overrides)
         fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
-        if (active_provider in (None, "qwen") or fallback == "qwen") and ivon_account.required():
-            # Ivon's model service runs as the signed-in account. A Qwen server named by the user needs none.
-            account = ivon_account.load()
-            if account is None:
-                if headless:
-                    raise ValueError("not signed in; run ivon login")
-                account = ivon_account.sign_in()
-            ivon_account.connect(account)
+        if not args.resume:  # a saved session says itself which provider and server it runs on
+            asked = active_provider or "qwen", fallback
+            ivon_account.check_server_flag(args.qwen_base_url, *asked)
+            ivon_account.connect_for(asked, ask=not headless)
         from .native import run
         return run(folder, args)
     except (OSError, ValueError) as error:

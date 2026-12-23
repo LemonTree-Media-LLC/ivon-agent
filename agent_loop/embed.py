@@ -272,6 +272,7 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 	try:
 		asked = provider.lower(), os.getenv("FALLBACK_PROVIDER", "").strip().lower()
 		try:
+			ivon_account.check_server_flag(args.qwen_base_url, *asked)
 			if "qwen" in asked and ivon_account.runner_needs_account() and not ivon_account.load():
 				raise Refused("not signed in; run ivon login")
 		except ValueError as refusal:
