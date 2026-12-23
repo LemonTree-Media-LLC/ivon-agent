@@ -166,7 +166,8 @@ original error is raised rather than a quietly different model being run.
 
 **What it falls over on** is "the platform will not serve this", not "this request is
 wrong": 5xx, timeouts, transport errors, 401/403 (dead key), 404 (model absent),
-408/429. A **400 propagates untouched** — it will be just as malformed on the second
+408/429. An ended Ivon sign-in is not covered: it stops and asks the user to sign in
+again. A **400 propagates untouched** — it will be just as malformed on the second
 platform, so falling over pays twice for the same rejection and buries the bug.
 
 **It is eager.** The first 503 goes to Together rather than sleeping through a backoff;
