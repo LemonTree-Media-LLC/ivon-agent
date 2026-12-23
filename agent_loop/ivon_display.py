@@ -17,6 +17,8 @@ from .ivon_account import API_URL
 COMMANDS = {
     "/model": "choose the model and reasoning effort",
     "/status": "show the session configuration and token usage",
+    "/btw": "ask a separate read-only question",
+    "/side": "ask a separate read-only question",
     "/diff": "show git diff, including untracked files",
     "/new": "start a new chat in this session",
     "/settings": "choose the model and reasoning effort",
@@ -26,9 +28,9 @@ COMMANDS = {
     "/exit": "exit Ivon",
 }
 # Shown by the popup. Aliases still run when typed in full.
-HIDDEN_COMMANDS = ("/settings", "/exit")
+HIDDEN_COMMANDS = ("/settings", "/exit", "/side")
 # Refused while a turn is running, like Codex's available_during_task.
-IDLE_COMMANDS = ("/model", "/settings", "/new")
+IDLE_COMMANDS = ("/model", "/settings", "/new", "/diff")
 MAX_POPUP_ROWS = 8
 OUTPUT_PREVIEW_LINES = 3
 DIFF_PREVIEW_LINES = 40
@@ -682,7 +684,8 @@ def shimmer(text: str, elapsed: float) -> list:
 
 
 SHORTCUTS = [
-    ("/", "Commands"), ("enter", "Send, or queue while working"),
+    ("/", "Commands"), ("enter", "Send or steer current task"),
+    ("tab", "Queue a follow-up"), ("/btw", "Ask separately"),
     ("!", "Shell command"), ("esc", "Interrupt"),
     ("alt+enter", "New line"), ("ctrl+c", "Clear, interrupt or quit"),
     ("↑ / ↓", "Input history"), ("ctrl+d", "Quit"),

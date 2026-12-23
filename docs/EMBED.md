@@ -48,6 +48,18 @@ request (nothing started). stderr is logs, including each MCP server's stderr.
 In-process: `from agent_loop.embed import run_headless` takes the same options as
 keyword arguments and an `on_event` callback, and returns the result plus `messages`.
 
+## Steering an in-process task
+
+Create one `TurnControl()` from `agent_loop.embed` per call and pass it to
+`run_headless(..., control=control)`. From another thread call
+`control.send(session, action, text)` with the `init` event's session ID.
+An expired or different ID raises `ValueError`.
+
+- `steer` returns `waiting`. A `steer` event lists the messages sent with the next model request.
+- `queue` saves a later prompt in `control.queued`. After the run, start each as a new turn with the returned history.
+- `side` returns an independent answer using the earlier conversation, without tools.
+- `interrupt` requests a stop. Return queued and undelivered (`control.pending`) messages to the user for editing.
+
 ## Events (stream-json, one JSON object per line)
 
     {"type":"init","provider","model","tools":[...],"session"}

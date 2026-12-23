@@ -16,7 +16,7 @@ import time
 
 from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
-from .loop import TASK_RULES, agent_loop
+from .loop import TASK_RULES, TurnControl, agent_loop
 from . import ivon_account
 from .coding import coding_tools
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model, model_spec
@@ -47,7 +47,7 @@ def permissions(runtime):
     return "Isolated container, no escalation"
 
 
-def run(runtime, prompt, args, emit=None):
+def run(runtime, prompt, args, emit=None, control=None):
     history = runtime.conversation.get("messages", [])
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
     runtime.in_turn = True
@@ -67,7 +67,7 @@ def run(runtime, prompt, args, emit=None):
                           f"OS: {platform.system()}. Shell: {'cmd.exe' if os.name == 'nt' else '/bin/sh'}. "
                           f"Workspace: {runtime.cwd}. Permissions: {permissions(runtime)}. "
                           "Report denied operations and their reason. Never request escalation.",
-                          verbose=False, max_steps=args.max_steps, nudge_steps=nudge,
+                          verbose=False, max_steps=args.max_steps, nudge_steps=nudge, control=control,
                           thinking=display.thinking_argument(active_provider(), STATE["effort"]), on_event=emit)
     finally:
         runtime.in_turn = False
@@ -271,6 +271,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     busy_label = "Working"
     started = 0.0
     queue = []
+    control = None
     user_interrupted = False
     shortcuts = False
     selected = 0
@@ -360,9 +361,14 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         answer["started"] = printed_answer = True
 
     def on_event(event):
-        nonlocal live_cell, answer
+        nonlocal live_cell, answer, printed_answer
         kind = event["type"]
-        if kind == "tool_use":
+        if kind == "steer":
+            commit_cell()
+            answer, printed_answer = None, False
+            for text in event["messages"]:
+                emit(display.user_cell(text, columns() + 1))
+        elif kind == "tool_use":
             commit_answer(final=True)
             answer = None
             if live_cell is not None and live_cell.accepts(event):
@@ -397,6 +403,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         line = [(DIM, "• ")] + display.shimmer(busy_label, elapsed) + [
             (DIM, f" ({elapsed_compact(int(elapsed))} • "), ("", "esc"), (DIM, " to interrupt)")]
         lines = [[], line]
+        if control and control.pending:
+            lines.append([(DIM, "  Waiting to steer the current task")])
         if queue:
             lines.extend([[], [(DIM, "• Queued follow-up inputs")]])
             for item in queue[:3]:
@@ -593,6 +601,13 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         prompts, previous = [], 0
         emit(display.notice("Started a new chat. Earlier messages are out of the model's context.", columns()))
 
+    async def ask_side(task, question):
+        try:
+            reply = await asyncio.to_thread(task.send, task.task_id, "side", question)
+            emit([[(display.BOLD, "Side answer")]] + display.markdown(reply, columns()))
+        except Exception as error:  # noqa: BLE001
+            emit(display.error_cell(display.explain_error(str(error), active_provider()), columns()))
+
     def dispatch(text):
         nonlocal shortcuts
         words = text.split()
@@ -603,6 +618,13 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             emit(display.error_cell(f"'{name}' is disabled while a task is in progress.", columns()))
         elif name in ("/model", "/settings"):
             model_command(words[1:]) if words[1:] else pick_provider()
+        elif name in ("/btw", "/side"):
+            if len(words) == 1:
+                emit(display.notice(f"Type a question after {name}.", columns()))
+            else:
+                emit(display.user_cell(text, columns() + 1))
+                task = control or TurnControl(runtime.conversation.get("messages", []))
+                app.create_background_task(ask_side(task, text.split(maxsplit=1)[1]))
         elif name == "/status":
             show_status()
         elif name == "/diff":
@@ -635,13 +657,13 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         app.create_background_task(tick())
 
     async def respond(prompt):
-        nonlocal busy, user_interrupted, answer, printed_answer
+        nonlocal busy, user_interrupted, answer, printed_answer, control
         loop = asyncio.get_running_loop()
         try:
             # The loop also logs provider output to stderr. The TUI renders structured events.
             with redirect_stderr(Quiet()):
                 result = await asyncio.to_thread(run, runtime, prompt, args,
-                                                 lambda event: loop.call_soon_threadsafe(on_event, event))
+                                                 lambda event: loop.call_soon_threadsafe(on_event, event), control)
             await asyncio.sleep(0)  # let the last streamed events land before closing the turn
             commit_cell()
             commit_answer(final=True)
@@ -662,15 +684,20 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             emit(display.error_cell(display.explain_error(f"{type(error).__name__}: {error}", active_provider()), columns()))
         finally:
             answer, printed_answer = None, False
+            control.close()
+            unsent = control.pending
+            control = None
             if runtime.stop_requested:
                 if user_interrupted:
                     runtime.checkpoint(runtime.conversation.get("messages", []), interactive=True)
-                    if queue and not composer.text:  # Codex hands queued messages back for editing
-                        text = "\n".join(queue)
-                        composer.document = Document(text, len(text))
+                    unsent.extend(queue)
                     queue.clear()
                 else:
                     app.exit()
+            if unsent:
+                text = "\n".join([*unsent, composer.text] if composer.text else unsent)
+                composer.document = Document(text, len(text))
+                emit(display.notice("Task ended. Unsent messages returned for editing.", columns()))
             user_interrupted = False
             runtime.stop_requested = False
             busy = False
@@ -682,7 +709,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
             submit(queue.pop(0))
 
     def submit(prompt):
-        nonlocal busy, busy_label, started, previous
+        nonlocal busy, busy_label, started, previous, control
+        control = TurnControl(runtime.conversation.get("messages", []))
         busy, busy_label, started = True, "Working", time.monotonic()
         if prompt is not None:
             prompts.append(prompt)
@@ -699,8 +727,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     popup = Condition(lambda: bool(choices()))
 
     @keys.add("enter", filter=in_composer)
-    def send(event):
-        nonlocal shortcuts
+    def send(event, *, later=False):
+        nonlocal shortcuts, previous
         names = choices()
         text = names[min(selected, len(names) - 1)] if names else composer.text.strip()
         if not text:
@@ -714,6 +742,14 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
                 emit(display.error_cell("Shell commands are disabled while a task is in progress.", columns()))
             else:
                 run_shell(text[1:].strip())
+        elif control and not later:
+            try:
+                control.send(control.task_id, "steer", text)
+                prompts.append(text)
+                previous = len(prompts)
+            except ValueError as error:
+                composer.document = Document(text, len(text))
+                emit(display.notice(str(error), columns()))
         elif busy:
             queue.append(text)
         else:
@@ -738,7 +774,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     @keys.add("tab", filter=Condition(lambda: picker is None and not choices() and bool(composer.text.strip())))
     def queue_key(event):
-        send(event)
+        send(event, later=True)
 
     @keys.add("escape", ",", filter=in_composer)
     @keys.add("escape", ".", filter=in_composer)
@@ -865,7 +901,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         elif composer.text.startswith("!"):
             left, right = [(DIM, "  ")], "Shell mode"
         elif busy and composer.text:
-            left = [("bold", "  tab"), (DIM, " to queue message · "), ("bold", "esc"), (DIM, " to interrupt")]
+            left = [("bold", "  enter"), (DIM, " to steer · "), ("bold", "tab"), (DIM, " to queue")]
         elif composer.text:
             left = [("", "  ")]
         else:

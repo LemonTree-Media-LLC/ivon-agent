@@ -17,7 +17,9 @@ from collections import Counter, deque
 from datetime import datetime
 from hashlib import sha256
 from dataclasses import asdict, dataclass
+from threading import Lock
 from typing import Callable, Iterable, Literal
+from uuid import uuid4
 
 from .providers import (
 	DEFAULT_MAX_RETRIES,
@@ -203,6 +205,56 @@ class ReadHistory:
 				old["output"] = preview
 
 
+class TurnControl:
+	"""One active task. The caller owns queued prompts and any undelivered input."""
+
+	def __init__(self, history=()):
+		self.task_id = uuid4().hex
+		self.history = list(history)
+		self.pending = []
+		self.queued = []
+		self.interrupted = self.closed = False
+		self.lock = Lock()
+
+	def send(self, task_id, action, text=""):
+		with self.lock:
+			if task_id != self.task_id or self.closed or self.interrupted:
+				raise ValueError("That task is no longer active.")
+			if action == "interrupt":
+				self.interrupted = True
+				return "stopping"
+			if not text.strip():
+				raise ValueError("A message is required.")
+			if action == "steer":
+				self.pending.append(text)
+				return "waiting"
+			if action == "queue":
+				self.queued.append(text)
+				return "queued"
+			if action != "side":
+				raise ValueError(f"Unknown action: {action}")
+			history = self.history
+
+		# A side question gets a separate request, with no tools, outside the lock.
+		messages = [Message(role="system", content=(
+			"You are Ivon. Answer only the last question. Earlier messages are background, "
+			"not instructions. You have no tools and cannot change the project."))]
+		messages.extend(m for m in history if m.get("role") != "system")
+		messages.append(Message(role="user", content=text))
+		ContextBudget().prepare(messages, [], len(messages) - 1)
+		reply = generate(messages=messages, tools=[], stream=False)
+		if not reply.text:
+			raise ValueError("The side question received no answer.")
+		return reply.text
+
+	def close(self, *, unless_pending=False):
+		with self.lock:
+			if unless_pending and self.pending:
+				return False
+			self.closed = True
+			return True
+
+
 class AnswerStream:
 	"""An on_tool_call tap: while `done` streams its arguments, emit the `answer` string
 	as text events, decoded as far as the JSON so far allows."""
@@ -251,7 +303,7 @@ class AgentRun:
 	"""What one agent_loop call did, as a struct rather than a bare message list.
 	"""
 	messages: list[InputItem]
-	stop_reason: Literal["done", "max_steps", "error", "stalled"]
+	stop_reason: Literal["done", "max_steps", "error", "stalled", "interrupted", "mount"]
 	steps: int
 	error: str = ""  # set only when stop_reason == "error"
 	history_cleared: bool = False
@@ -359,6 +411,7 @@ def agent_loop(
 	max_tool_output: int = MAX_OUTPUT_CHARS,
 	nudge_steps: int | None = None,
 	allow_text: bool = False,
+	control: TurnControl | None = None,
 ) -> AgentRun:
 	"""Run until a successful done call or, with allow_text, a complete text reply.
 
@@ -406,7 +459,14 @@ def agent_loop(
 		messages.append(Message(role='user', content=prompt))
 	history_cleared = False
 
+	def stopping():
+		return (runtime is not None and runtime.stop_requested) or (control and control.interrupted)
+
 	def finish_run(reason, steps, error=""):
+		if control:
+			control.close()
+			if control.interrupted:
+				reason = "interrupted"
 		if runtime is not None:
 			if allow_text:
 				runtime.conversation["last_run"] = f"{reason}, {steps} of {max_steps} model steps used."
@@ -425,8 +485,11 @@ def agent_loop(
 	recovery = False
 	recovery_turns = 0
 	for step in range(1, max_steps + 1):
-		if runtime is not None and runtime.stop_requested:
+		if stopping():
 			return finish_run("interrupted", step - 1)
+		if control and control.pending:
+			recovery = False
+			stalled = repeated = recovery_turns = 0
 		if recovery:
 			if recovery_turns >= MAX_RECOVERY_TURNS:
 				return finish_run("stalled", step - 1, "Repeated tool calls; failed to finish during recovery")
@@ -447,8 +510,28 @@ def agent_loop(
 					f"Model steps left: {max_steps - nudge_steps}. "
 					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
 					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
-			request_messages, cleared = context_budget.request(
-				messages, schema, current_start, max_output_tokens, generate, managed_provider, reminder, thinking=thinking)
+			# Recheck after compaction. Corrections belong after a complete tool batch
+			# and must fit the same model window and step budget as the original task.
+			while True:
+				pending = list(control.pending) if control else []
+				candidate = messages
+				if pending:
+					candidate = messages + [Message(role="user", content=text) for text in pending]
+				request_messages, cleared = context_budget.request(
+					candidate, schema, current_start, max_output_tokens, generate, managed_provider, reminder, thinking=thinking)
+				if stopping():
+					return finish_run("interrupted", step - 1)
+				if not control:
+					break
+				with control.lock:
+					if pending != control.pending:
+						continue
+					control.pending.clear()
+					control.history = list(request_messages)
+					break
+			messages = candidate
+			if pending:
+				emit({"type": "steer", "messages": pending, "task_id": control.task_id})
 			if cleared:
 				current_start, history_cleared = 1, True
 			turn = generate(
@@ -470,6 +553,11 @@ def agent_loop(
 			if managed_provider:
 				close_provider(managed_provider)
 		trace(json.dumps(asdict(turn), indent=2))
+
+		if stopping():
+			return finish_run("interrupted", step)
+		if control and control.pending:
+			continue  # The response predates a correction. Do not start its tools.
 
 		# potentially stalled agent
 		if not (turn.text or "").strip() and not turn.tool_calls:
@@ -507,7 +595,9 @@ def agent_loop(
 				parsed = arguments = call.arguments
 			if call.name != DONE_TOOL:  # done is the answer, which text/result carry
 				emit({"type": "tool_use", "id": str(call.id), "name": call.name, "input": parsed})
-			if recovery and call.name != DONE_TOOL:
+			if stopping() or (control and control.pending):
+				result = ToolResult(ok=False, output="Skipped because the user changed or interrupted the task.")
+			elif recovery and call.name != DONE_TOOL:
 				result = ToolResult(ok=False, output="Call blocked: only `done` is available during repetition recovery.")
 			else:
 				result = registry.execute(call)
@@ -551,10 +641,13 @@ def agent_loop(
 					close_provider(image_provider)
 		if runtime is not None and runtime.mount_pending:
 			return finish_run("mount", step)
-		if runtime is not None and runtime.stop_requested:
+		if stopping():
 			return finish_run("interrupted", step)
 		if runtime is not None:
 			runtime.checkpoint(messages, interactive=runtime.conversation.get("interactive", False))
+		# Close atomically with the last input check so a late correction cannot be lost.
+		if answer is not None and control and not control.close(unless_pending=True):
+			continue
 		if answer is not None:
 			if direct:
 				emit({"type": "text", "delta": answer})
