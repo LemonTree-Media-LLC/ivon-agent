@@ -157,7 +157,7 @@ def run(folder, args):
                 if args.model:
                     settings["model"] = args.model
                 ivon_terminal.apply_settings(settings, headless=args.prompt is not None)
-                print(f"Session {session_id}", file=sys.stderr)
+                print(f"Session {session_id} · Workspace {folder} · {ivon_terminal.permissions(session)}", file=sys.stderr)
                 try:
                     return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
                 finally:

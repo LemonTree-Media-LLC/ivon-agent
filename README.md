@@ -30,7 +30,7 @@ printf 'Summarize the README' | ivon -p --output-format json
 ivon -p "Run the unit tests" --max-steps 30 --nudge-steps 18
 ```
 
-Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with optional provider/model overrides. `--effort off` or `--effort on` sets the reasoning level for one run. First run `ivon trust` interactively in a new project. Headless runs require recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
+Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with optional provider/model overrides. `--effort off` or `--effort on` sets the reasoning level for one run. Use `ivon --cwd path/to/project -p "task"` to run in a new folder without saving a trust decision. A saved refusal still blocks access. Without `--cwd`, print mode requires recorded trust. Output formats are `text`, `json` and newline-delimited `stream-json`. A failed run has a nonzero exit status.
 
 Model credentials stay in the Ivon process. The project worker receives an allowlisted environment. Project tools can read and write the trusted project and scratch files under the platform sandbox policy. The launcher keeps settings and conversation state private. A sandbox setup failure stops the run.
 

@@ -313,9 +313,8 @@ PERSONA = '''
 	- Short by default: the answer first, the reasons after, and only the ones that matter.
 '''
 
-SYSTEM_PROMPT = PERSONA + '''
+TASK_RULES = '''
 	RULES:
-	- You have access to your own linux computer, a working directory, and fs + shell tools
 	- Use web search and fetch for user's reqeusts relating to recent news, movies, etc
 	- Follow the latest request. Answer questions from recent results without resuming
 	  earlier work. "Why is it bright?" asks for an explanation. "Can you dim it?" requests an edit.
@@ -324,6 +323,9 @@ SYSTEM_PROMPT = PERSONA + '''
 	- If you announce that you are going to call a tool, call it in the same turn.
 	- Finish with a concise, self-contained answer, including what changed or failed.
 '''
+
+
+SYSTEM_PROMPT = PERSONA + TASK_RULES
 
 
 def stamp(system_prompt: str, now: datetime | None = None) -> str:

@@ -9,13 +9,14 @@ import asyncio
 from contextlib import redirect_stderr
 import json
 import os
+import platform
 import re
 import sys
 import time
 
 from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
-from .loop import SYSTEM_PROMPT, agent_loop
+from .loop import TASK_RULES, agent_loop
 from . import ivon_account
 from .coding import coding_tools
 from .providers import DEFAULT_PROVIDER, TRACKER, default_model, model_spec
@@ -40,6 +41,12 @@ def active_model() -> str:
         return os.getenv("MODEL", "")
 
 
+def permissions(runtime):
+    if hasattr(runtime, "project_tools"):
+        return "Codex sandbox, workspace and scratch writes, no escalation"
+    return "Isolated container, no escalation"
+
+
 def run(runtime, prompt, args, emit=None):
     history = runtime.conversation.get("messages", [])
     nudge = args.nudge_steps or (max(1, args.max_steps * 3 // 5) if args.max_steps > 1 else None)
@@ -56,8 +63,10 @@ def run(runtime, prompt, args, emit=None):
             names.discard("view_image")
         return agent_loop(prompt, runtime, history=history, allow_text=True, tools=names,
                           builtins=native_tools is None, extra_tools=extra,
-                          system_prompt=SYSTEM_PROMPT + "\nYou are Ivon, a terminal coding agent. "
-                          f"Your working directory is {runtime.cwd}. Relative paths and shell commands start there.",
+                          system_prompt=TASK_RULES + "\nYou are Ivon, a terminal coding agent. "
+                          f"OS: {platform.system()}. Shell: {'cmd.exe' if os.name == 'nt' else '/bin/sh'}. "
+                          f"Workspace: {runtime.cwd}. Permissions: {permissions(runtime)}. "
+                          "Report denied operations and their reason. Never request escalation.",
                           verbose=False, max_steps=args.max_steps, nudge_steps=nudge,
                           thinking=display.thinking_argument(active_provider(), STATE["effort"]), on_event=emit)
     finally:
@@ -251,7 +260,6 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     runtime.conversation["interactive"] = True
     apply_flags(runtime, args)
     native = hasattr(runtime, "project_tools")
-    scope = "Trusted folder" if native or runtime.cwd != runtime.root else "Isolated container"
     location = str(runtime.cwd) if native else os.getenv("IVON_PROJECT_NAME") or "/work"
     output = screen or create_output()
     colours = palette(None if keyboard is not None else terminal_background())
@@ -524,7 +532,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         saved = runtime.conversation.get("settings") or {}
         total = TRACKER.total
         rows = [("Model", f"{active_model()} {effort_text()}".strip()), ("Provider", active_provider()),
-                ("Directory", display.short_path(location)), ("Permissions", scope)]
+                ("Directory", display.short_path(location)), ("Permissions", permissions(runtime))]
         if account := ivon_account.active():
             rows.insert(2, ("Account", account))
         if directory := getattr(runtime, "directory", None):
