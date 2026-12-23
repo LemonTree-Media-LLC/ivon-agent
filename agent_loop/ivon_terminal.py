@@ -9,6 +9,7 @@ import argparse
 import asyncio
 from contextlib import redirect_stderr, suppress
 from contextvars import copy_context
+from dataclasses import replace
 import json
 import math
 import os
@@ -169,6 +170,34 @@ FILE_TOOLS = {"fs_list", "fs_read", "fs_search", "fs_write", "fs_patch", "shell_
 SERVER_TOOLS = {"exec_command", "write_stdin", "apply_patch"}
 
 
+POLL_MS, SLICE_MS = 30000, 1000  # what an empty poll waits by default in coding.py, and how long Esc waits for it
+
+
+def stoppable(tool, stopped):
+    """`write_stdin` with its empty polls cut into slices, between which the user can stop the turn."""
+    def execute(**arguments):
+        wait, limit = arguments.get("yield_time_ms"), arguments.get("max_output_tokens")
+        wait = POLL_MS if wait is None else wait
+        if arguments.get("chars") or type(wait) is not int or type(limit) not in (int, type(None)):
+            return tool.execute(**arguments)
+        text, changed, deadline = "", set(), time.monotonic() + min(wait, 300000) / 1000
+        while True:
+            left = int((deadline - time.monotonic()) * 1000)
+            result = tool.execute(**{**arguments, "yield_time_ms": max(250, min(left, SLICE_MS)),
+                                     **({"max_output_tokens": limit - len(text) // 4} if limit else {})})
+            status, _, output = result.output.partition("\nOutput:\n")
+            text += output
+            changed.update(result.metadata.get("changed_files", ()))
+            if ("session_id" not in result.metadata or result.metadata.get("truncated") or stopped()
+                    or len(text) >= (limit or 5000) * 4 or time.monotonic() >= deadline):
+                break
+        result.output = f"{status}\nOutput:\n{text}"
+        if changed:
+            result.metadata["changed_files"] = sorted(changed)[:30]
+        return result
+    return replace(tool, execute=execute)
+
+
 def permissions(runtime):
     if hasattr(runtime, "project_tools"):
         return "Codex sandbox, workspace and scratch writes, no escalation"
@@ -184,6 +213,7 @@ def run(runtime, prompt, args, emit=None, control=None):
     try:
         native_tools = getattr(runtime, "project_tools", None)
         extra = coding_tools(runtime) if native_tools is None else native_tools
+        extra = [stoppable(t, lambda: runtime.stop_requested) if t.name == "write_stdin" else t for t in extra]
         names = {t.name for t in extra}
         if native_tools is None:
             names.update({"web_search", "web_fetch"})

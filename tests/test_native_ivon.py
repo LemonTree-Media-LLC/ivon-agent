@@ -6,6 +6,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -13,12 +15,13 @@ from unittest.mock import patch
 import PIL
 from PIL import Image
 
-from agent_loop import embed, ivon_terminal
+from agent_loop import coding, embed, ivon_terminal
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import Tool
 from ivon.cli import choose_workspace, project_record, write_config
 from ivon.native import project_tools, session_lock
+from ivon.worker import Workspace
 
 
 class NativeIvonTests(unittest.TestCase):
@@ -79,6 +82,24 @@ class NativeIvonTests(unittest.TestCase):
                           + command[start].replace("serve(sys.argv[1])", "import PIL; print(PIL.__file__)"))
         done = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stdout.splitlines()), (0, ["[]", PIL.__file__]), done.stderr)
+
+    @unittest.skipIf(os.name == "nt", "needs a POSIX shell")
+    def test_a_poll_ends_with_its_command_and_with_the_turn(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            runtime, stopped = Workspace(scratch), threading.Event()
+            tools = {tool.name: tool.execute for tool in coding.coding_tools(runtime)}
+            poll = ivon_terminal.stoppable(Tool("write_stdin", "", {}, tools["write_stdin"]), stopped.is_set).execute
+            try:
+                for command, stop_after, expected in (("sleep 1.5; echo built; exit 3", None, "Process exited with code 3\nOutput:\nbuilt\n"),
+                                                      ("sleep 60", 0.3, "Process running with session ID")):
+                    session = tools["exec_command"](cmd=command, yield_time_ms=250).metadata["session_id"]
+                    began = time.monotonic()
+                    if stop_after:
+                        threading.Timer(stop_after, stopped.set).start()
+                    self.assertIn(expected, poll(session_id=session).output)
+                    self.assertLess(time.monotonic() - began, 5)
+            finally:
+                runtime.teardown()
 
     @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
     def test_a_shell_command_has_no_network(self):
