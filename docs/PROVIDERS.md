@@ -174,7 +174,9 @@ at 24 shards Fireworks load-sheds with 503 *inside* your rate limit, and that is
 case this exists for. `with_retries` still wraps the pair from the loop, so both
 platforms failing is what gets retried — up to four attempts at the pair.
 
-**It is never silent.** Every fall-over prints to stderr and increments
+**It is never silent.** Every fall-over prints to stderr, which `ivon -p` and `ivon runner` pass
+on, and the terminal shows it above the composer once per turn for each reason. The session keeps the
+provider the user chose, so the next request asks that one first. Every fall-over also increments
 `Usage.fallback_calls`, which rides the same accumulator as cost — so it sums through
 `CostTracker`, through the per-task deltas in `evals/harness.py`, through the merge
 across 24 shards, and lands in the run's JSON:
