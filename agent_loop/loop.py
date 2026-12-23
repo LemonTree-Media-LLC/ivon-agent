@@ -182,7 +182,7 @@ class ReadHistory:
 		self.large = deque()
 		self.size = 0
 
-	def shorten(self, name, arguments, result):
+	def shorten(self, name, arguments, result, position=0, summarized=0):
 		if not self.save or not result.ok or result.metadata.get("session_id") is not None:
 			return
 		if name not in ("fs_read", "exec_command", "shell_run") or result.metadata.get("changed_files"):
@@ -190,9 +190,10 @@ class ReadHistory:
 		key = (name, arguments)
 		text = result.output
 		version = sha256(text.encode()).digest()
-		previous = self.latest.get(key)
-		self.latest[key] = version
-		if previous == version and len(text) > 512:
+		previous, full = self.latest.get(key, (None, 0))
+		if previous != version or full < summarized:  # new, or a summary took the full output out of sight
+			self.latest[key] = version, position
+		elif len(text) > 512:
 			header = text.splitlines()[0] if result.metadata.get("truncated") and text.startswith("[truncated ") else (
 				preview_result(text, 512, self.save).splitlines()[0])
 			result.output = f"Unchanged output. {header} Try a narrower search or test a change."
@@ -621,8 +622,7 @@ def agent_loop(
 			# Compare original output before replacing duplicate reads with saved references.
 			fingerprint = (call.name, arguments, result.ok, result.output)
 			last, times = seen_results.get(fingerprint, (0, 0))
-			if not last or last >= summarized:
-				reads.shorten(call.name, arguments, result)
+			reads.shorten(call.name, arguments, result, len(messages), summarized)
 			attachments.extend(result.metadata.get("attachments", []))
 			if call.name != DONE_TOOL:
 				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,

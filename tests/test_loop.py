@@ -76,6 +76,15 @@ class ReadHistoryTests(unittest.TestCase):
         self.assertEqual(outputs[2], "after" * 500)
         self.assertIn("fs_read", [t["name"] for t in generate.call_args_list[2].kwargs["tools"]])
 
+    def test_a_result_that_a_summary_removed_is_shown_in_full_again(self):
+        reads = loop.ReadHistory(lambda text: "Saved to copy")
+        shown = []
+        for position, summarized in ((2, 0), (4, 0), (6, 3), (8, 3)):  # the summary keeps the short second result
+            result = ToolResult(True, "a" * 4000)
+            reads.shorten("fs_read", "{}", result, position, summarized)
+            shown.append(len(result.output) == 4000)
+        self.assertEqual(shown, [True, False, True, False])
+
     def test_rolling_limit_archives_older_outputs(self):
         reads = loop.ReadHistory(lambda text: "Saved to copy")
         items = [{"output": "x" * 20000} for _ in range(6)]
