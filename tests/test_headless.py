@@ -21,16 +21,16 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
 from agent_loop import embed
-from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.providers import CATALOG, TRACKER, CostTracker, ModelTurn, ToolCall, Usage, compute_cost
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
 loop = importlib.import_module("agent_loop.loop")
@@ -176,6 +176,80 @@ class RegistryTests(unittest.TestCase):
 		self.assertNotIn("mount_volume", {t["name"] for t in build_registry(runtime).schema()})
 
 
+class UsageEventTests(unittest.TestCase):
+	"""`usage` events in process, where one tracker serves every run."""
+
+	def run_with(self, provider, prompt="hi", **kw):
+		got = []
+		with patch.object(loop, "make_provider", return_value=provider), redirect_stderr(io.StringIO()):
+			embed.run_headless(prompt, on_event=got.append, max_steps=2, **kw)
+		return got, [e for e in got if e["type"] == "usage"]
+
+	def turn(self, usage=None):
+		return ModelTurn(None, [ToolCall("c1", "done", '{"answer": "ok"}')], usage, "completed")
+
+	def test_a_call_without_usage_is_still_counted(self):
+		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn())))
+		self.assertEqual([(e["calls"], e["usage"]["cost_usd"], e["usage"]["output_tokens"]) for e in usage], [(1, 0, 0)])
+
+	def test_no_event_leaks_into_a_later_run(self):
+		def fail(*_, **__):
+			raise ValueError("bad request")
+		first, usage = self.run_with(Mock(generate=fail))
+		self.assertEqual((first[-1]["type"], usage), ("result", []))
+		self.assertIsNone(TRACKER.on_record)
+		with patch.object(embed, "agent_loop", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+			self.run_with(Mock())
+		self.assertIsNone(TRACKER.on_record)
+		length = len(first)
+		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn(Usage(10, 0, 5, 0, 0.25)))))
+		self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(1, 0.25)])
+		self.assertEqual(len(first), length)
+
+	def test_summaries_and_image_batches_are_reported_as_they_finish(self):
+		order = []
+
+		def generate(messages, model, tools, **_):
+			order.append("call")
+			if not tools:
+				return ModelTurn("notes", None, Usage(1, 0, 1, 0, 0.5), "completed")
+			pictured = any(m.get("type") == "function_call_output" for m in messages)
+			name, args = ("done", '{"answer": "ok"}') if pictured else ("mcp__fake__pages", "{}")
+			return ModelTurn(None, [ToolCall(f"c{len(order)}", name, args)], Usage(1, 0, 1, 0, 0.5), "completed")
+
+		pages = [part for n in range(20) for part in (
+			{"type": "input_text", "text": f"page {n}"}, {"type": "input_image", "image_url": "data:image/png;base64," + png()})]
+		tool = Tool("mcp__fake__pages", "pages", {"type": "object", "properties": {}}, lambda: ToolResult(True, "pages", {"attachments": pages}))
+		history = [{"role": role, "content": f"{n} " + "word " * 1500} for n in range(12) for role in ("user", "assistant")]
+		got = []
+		with patch.dict(os.environ, {"PROVIDER": "together", "MODEL": "deepseek-v4.1-flash", "CONTEXT_WINDOW_TOKENS": "32768"}), \
+		     patch.object(loop, "make_provider", return_value=Mock(generate=generate, spec=["generate"])), \
+		     patch.object(embed.mcp, "connect", return_value=nullcontext((None, [tool]))), redirect_stderr(io.StringIO()) as err:
+			end = embed.run_headless("read the pages", history=history, max_steps=4,
+			                         on_event=lambda e: (got.append(e), order.append(e["type"])))
+		self.assertTrue(end["ok"], err.getvalue())
+		usage = [e for e in got if e["type"] == "usage"]
+		self.assertGreaterEqual(len(usage), 5)  # a summary, two steps and at least two image batches
+		self.assertEqual([(e["calls"], e["usage"]["cost_usd"]) for e in usage], [(n, n / 2) for n in range(1, len(usage) + 1)])
+		self.assertEqual(len(usage), order.count("call"))
+		self.assertTrue(all(order[i + 1] == "usage" for i, what in enumerate(order) if what == "call"), order)
+
+	def test_calls_recorded_from_threads_keep_every_token_and_report_in_order(self):
+		tracker, seen = CostTracker(), []
+		tracker.on_record = lambda: seen.append((tracker.calls, tracker.total.input_tokens))
+		switch = sys.getswitchinterval()
+		sys.setswitchinterval(1e-6)
+		try:
+			threads = [threading.Thread(target=lambda: [tracker.record(self.turn(Usage(1, 0, 0, 0, 0))) for _ in range(500)]) for _ in range(8)]
+			for thread in threads:
+				thread.start()
+			for thread in threads:
+				thread.join()
+		finally:
+			sys.setswitchinterval(switch)
+		self.assertTrue(seen == [(n, n) for n in range(1, 4001)], f"last totals: {seen[-3:]}")
+
+
 class LoopEventTests(unittest.TestCase):
 	def run_loop(self, turns, **kw):
 		turns, seen = iter(turns), []
@@ -287,6 +361,29 @@ class CliTests(unittest.TestCase):
 			self.assertTrue(set(BUILTIN_TOOLS).isdisjoint(names))
 		# stdout is only events; the server's chatter went to stderr.
 		self.assertIn("fake mcp starting", proc.stderr)
+
+	def test_usage_follows_every_model_call_and_totals_the_run(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json"], stub.url)
+			sent = len(Model.requests)
+		got = events(proc.stdout)
+		usage = [e for e in got if e["type"] == "usage"]
+		self.assertEqual([(e["calls"], e["usage"]["input_tokens"]) for e in usage], [(1, 100), (2, 200)])
+		self.assertEqual(sent, 2)
+		self.assertEqual((usage[-1]["usage"], usage[-1]["calls"]), (got[-1]["usage"], got[-1]["calls"]))
+		self.assertLess(got.index(usage[0]), [e["type"] for e in got].index("tool_use"))
+		self.assertEqual(got[-2], usage[-1])
+
+	def test_a_fallback_is_charged_at_its_own_price(self):
+		with Stub() as stub:
+			proc = run_cli(["-p", "use echo hi", "--mcp-config", self.config, "--output-format", "stream-json",
+			                "--fallback-provider", "together", "--fallback-model", "kimi-k3"], "http://127.0.0.1:1/v1",
+			               env={"TOGETHER_API_KEY": "test", "TOGETHER_BASE_URL": stub.url})
+		self.assertEqual(proc.returncode, 0, proc.stderr)
+		one = compute_cost(CATALOG["together"]["kimi-k3"].id, 100, 0, 10, "together")
+		self.assertGreater(one, 0)
+		usage = [e["usage"] for e in events(proc.stdout) if e["type"] == "usage"]
+		self.assertEqual([(u["fallback_calls"], u["cost_usd"]) for u in usage], [(1, one), (2, 2 * one)])
 
 	def test_json_output_is_one_object(self):
 		with Stub() as stub:

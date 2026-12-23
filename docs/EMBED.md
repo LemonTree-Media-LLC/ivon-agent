@@ -51,10 +51,17 @@ keyword arguments and an `on_event` callback, and returns the result plus `messa
 ## Events (stream-json, one JSON object per line)
 
     {"type":"init","provider","model","tools":[...],"session"}
+    {"type":"usage","usage","calls"}  after every finished model call, before its tool_use
     {"type":"tool_use","id","name","input"}
     {"type":"tool_result","id","name","ok","ms","content":"<first 2000 chars>","images":N}
     {"type":"text","delta"}          the done() answer as it streams
     {"type":"result","ok","answer","stop_reason","steps","ms","usage","calls","session","error"?}
+
+`usage` is the total of the run so far, not a difference, with the fields of `result.usage`,
+and counts summaries and image batches too. A caller can stop a run on `usage.cost_usd`.
+When `calls` rises and the tokens do not, the provider reported no usage for that call;
+when tokens rise and the cost does not, the model has no price in the catalog (Qwen on our
+own servers is priced at zero). A failed call, or an attempt that was retried, is not counted.
 
 `done` itself is not reported as a tool. `result.answer` is authoritative: the text
 deltas can repeat if the model's first `done` is rejected. `json` prints the result

@@ -159,6 +159,8 @@ def drive(bin_dir: Path, version: str, url: str, home: Path, sandbox: bool) -> l
     check(done.returncode == 0 and events[-1]["answer"] == "finished" and events[-1]["usage"]["input_tokens"] == 100, "text", done)
     done, events = runner('call mcp__fake__echo {"text": "hi"}', *qwen)
     check(done.returncode == 0 and "echo: hi" in json.dumps(events) and events[-1]["steps"] == 2, "tool call", done)
+    usage = [event for event in events if event["type"] == "usage"]
+    check([event["calls"] for event in usage] == [1, 2] and usage[-1]["usage"] == events[-1]["usage"], "usage after each call", done)
     done, events = runner("call mcp__fake__picture {}", *qwen)
     check(done.returncode == 0 and "data:image/" in json.dumps(Model.requests[-1]), "image", done)
     done, events = runner("please refuse", *qwen)
@@ -170,6 +172,7 @@ def drive(bin_dir: Path, version: str, url: str, home: Path, sandbox: bool) -> l
     done, events = runner("say hello", *qwen, "--history-in", str(long), extra={"CONTEXT_WINDOW_TOKENS": "32768"})
     check(done.returncode == 0 and any(not body.get("tools") for _, body in Model.requests), "compaction asked for a handoff", done)
     check("HANDOFF" in json.dumps(Model.requests[-1]), "compaction kept the handoff", done)
+    check([e["calls"] for e in events if e["type"] == "usage"] == list(range(1, len(Model.requests) + 1)), "usage counts the handoff", done)
     passed.append("compaction")
 
     for provider, model in WIRES:

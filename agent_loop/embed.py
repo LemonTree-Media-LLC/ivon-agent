@@ -135,7 +135,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  max_tool_output: int | None = None, tool_history: str = "auto") -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
-	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
+	Events, in order: init, then usage / tool_use / tool_result / text as they happen, then result.
+	`usage` follows each model call and is the total of the run so far.
 	Raises Refused, before starting anything, if `allowed_tools` names a non-MCP tool.
 	"""
 	if type(max_steps) is not int or max_steps < 1:
@@ -167,6 +168,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		emit(event)
 
 	run: AgentRun | None = None
+	# After every model call, a summary or an image batch included, so a caller can stop a run that costs too much.
+	TRACKER.on_record = lambda: emit({"type": "usage", "usage": usage_since(before), "calls": TRACKER.calls - calls})
 	try:
 		cap = max_tool_output or tool_output_cap()
 		can_search = allowed_tools is None or any(fnmatch.fnmatchcase(saved.name, p) for p in allowed_tools)
@@ -184,6 +187,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
+	finally:
+		TRACKER.on_record = None
 	messages = list(run.messages) if run else history
 	if run and history and tool_history == "drop":
 		messages = [*history, *run.messages[len(sent):]]
