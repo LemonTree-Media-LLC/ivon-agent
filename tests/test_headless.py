@@ -129,6 +129,7 @@ class Stub:
 
 	def __exit__(self, *exc):
 		self.httpd.shutdown()
+		self.httpd.server_close()
 
 	@property
 	def url(self):
@@ -297,6 +298,13 @@ class UsageEventTests(unittest.TestCase):
 		with self.assertRaises(Stopped):
 			with_retries(ask)
 		self.assertEqual(ask.call_count, 1)
+
+	def test_the_waits_of_one_call_have_a_limit(self):
+		minute = (429, {"Retry-After": "60"})
+		self.assertEqual(self.waits(minute, minute, minute, "ok"), (False, [60, 60]))  # a third would pass two minutes
+		self.assertEqual(self.waits((429, {"Retry-After": "121"}), "ok"), (False, []))
+		with patch.dict(os.environ, {"AGENT_MAX_RETRY_WAIT_S": "10"}):
+			self.assertEqual(self.waits(429, 429, "ok"), (False, [5]))
 
 	def test_a_rate_limit_is_waited_out(self):
 		ok, waited = self.waits(429, 429, 429, "ok")

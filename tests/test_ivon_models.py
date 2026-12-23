@@ -20,7 +20,7 @@ from agent_loop import context, embed, ivon_account, ivon_terminal, providers
 from agent_loop import ivon_display as display
 from agent_loop.loop import AgentRun, attach_images
 from agent_loop.providers import CATALOG, ChatProvider, FallbackProvider, ModelFallbackProvider, ModelTurn, _httpx as httpx
-from ivon.cli import config_dir, main, write_config
+from ivon.cli import config_dir, load_env_file, main, write_config
 from tests import test_ivon_display as terminal_tests
 from tests.test_headless import ROOT, Stub
 from tests.test_providers import FailingClient, FakeClient, status_error
@@ -357,6 +357,13 @@ class RunnerAccountTests(unittest.TestCase):
             "unset name in file": ({"IVON_ENV_FILE": filed("c.env", "QWEN_BASE_URL=${NO_SUCH_NAME}\n")}, None, (), "QWEN_BASE_URL is empty"),
             "after a byte order mark": ({"IVON_ENV_FILE": filed("e.env", "\ufeffQWEN_BASE_URL=\n")}, None, (), "QWEN_BASE_URL is empty"),
             "malformed line in file": ({"IVON_ENV_FILE": filed("d.env", "A=1\nexport QWEN_BASE_URL http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "shell syntax in file": ({"IVON_ENV_FILE": filed("f.env", "set QWEN_BASE_URL=http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "PowerShell in file": ({"IVON_ENV_FILE": filed("g.env", "$env:QWEN_BASE_URL='http://box/v1'\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "colon in file": ({"IVON_ENV_FILE": filed("h.env", "QWEN_BASE_URL: http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "lower case in file": ({"IVON_ENV_FILE": filed("i.env", "qwen_base_url=http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "two on a line in file": ({"IVON_ENV_FILE": filed("j.env", "A=1 QWEN_BASE_URL=http://box/v1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "open quote in file": ({"IVON_ENV_FILE": filed("k.env", "QWEN_BASE_URL=\"http://box/v1\nA=1\n")}, None, (), "cannot read QWEN_BASE_URL in IVON_ENV_FILE"),
+            "backend in file": ({"IVON_ENV_FILE": filed("l.env", "set IVON_API_URL=https://box\n")}, None, (), "cannot read IVON_API_URL in IVON_ENV_FILE"),
             "saved empty": ({}, '{"QWEN_BASE_URL": ""}', (), "QWEN_BASE_URL is empty"),
             "saved without scheme": ({}, '{"QWEN_BASE_URL": "box:9000"}', (), "QWEN_BASE_URL needs an HTTP(S) URL"),
             "saved number": ({}, '{"QWEN_BASE_URL": 3}', (), "invalid Ivon settings"),
@@ -378,6 +385,39 @@ class RunnerAccountTests(unittest.TestCase):
                     self.assertIn(sentence, err)
                     if not flags:  # argparse shows the usage first
                         self.assertEqual((err[:6], err.count("\n")), ("ivon: ", 1), err)
+
+    def test_a_file_may_mention_the_address_without_setting_it(self):
+        env_file = self.base / "keys.env"
+        os.environ.update(PROVIDER="qwen", MODEL="qwen4", IVON_ENV_FILE=str(env_file))
+        for text in ("# QWEN_BASE_URL=http://old/v1\nQWEN_BASE_URL=http://box/v1\n", "A=1 # QWEN_BASE_URL was here\nexport QWEN_BASE_URL='http://box/v1' # mine\n",
+                     "QWEN_BASE_URL=http://box/v1\nCOPY=${QWEN_BASE_URL}\nMY_QWEN_BASE_URL=x\n"):
+            env_file.write_text(text)
+            with self.subTest(text), patch.dict(os.environ):
+                load_env_file()
+                self.assertEqual(providers.server_url("qwen"), "http://box/v1")
+
+    def test_the_runner_takes_every_address_from_the_file_and_no_other_setting(self):
+        env_file = self.base / "keys.env"
+        env_file.write_text("TOGETHER_BASE_URL=http://proxy.example/v1\nPROVIDER=openai\n")
+        os.environ.update(PROVIDER="together", MODEL="kimi-k3", IVON_ENV_FILE=str(env_file), TOGETHER_API_KEY=KEYS["TOGETHER_API_KEY"])
+        seen = []
+        with patch.object(ivon_account, "RUNNER", False), patch.object(embed, "run_headless", lambda *_, **__: seen.append(
+                str(providers.make_provider().client.base_url)) or {"ok": True, "messages": []}):
+            self.assertEqual((self.ivon("runner", "-p", "q")[0], seen), (0, ["http://proxy.example/v1/"]))
+
+    def test_a_broken_ivon_address_does_not_stop_the_users_own_server(self):
+        os.environ.update(PROVIDER="qwen", MODEL="qwen4", QWEN_BASE_URL="http://box/v1")
+        for broken in ("", " ", "box:80"):
+            seen = []
+
+            def look(*_, **__):
+                seen.append((str(providers.make_provider().client.base_url), ivon_account.active()))
+                return {"ok": True, "messages": []} if argv[0] == "runner" else 0
+            for argv in (("-p", "q"), ("runner", "-p", "q")):
+                with self.subTest(broken, argv=argv), patch.dict(os.environ, {"IVON_API_URL": broken}), patch.object(ivon_account, "RUNNER", False), \
+                     patch("ivon.cli.choose_workspace", return_value=True), patch("ivon.native.run", look), patch.object(embed, "run_headless", look):
+                    self.assertEqual(self.ivon(*argv)[0], 0)
+            self.assertEqual(seen, [("http://box/v1/", "")] * 2)
 
     def test_an_empty_server_is_filled_from_the_file_and_then_from_the_settings(self):
         env_file = self.base / "keys.env"

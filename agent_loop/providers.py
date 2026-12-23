@@ -584,7 +584,7 @@ class OpenAIProvider:
 
 	def __init__(self, client: OpenAI | None = None, timeout: float = DEFAULT_TIMEOUT_S):
 		# max_retries=0: the retry loop in with_retries() owns retries, not the SDK.
-		self.client = client or OpenAI(timeout=timeout, max_retries=0)
+		self.client = client or OpenAI(base_url=server_url("openai"), timeout=timeout, max_retries=0)
 
 	def generate(
 		self,
@@ -698,6 +698,20 @@ BACKENDS: dict[str, Backend] = {
 }
 
 
+# Each provider's address variable, and where its requests go while that is unset.
+ADDRESSES = {**{name: (b.base_url_env, b.base_url) for name, b in BACKENDS.items()},
+             "openai": ("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+             "anthropic": ("ANTHROPIC_BASE_URL", "https://api.anthropic.com")}
+
+
+def server_url(provider: str) -> str:
+	"""The address a provider's requests go to, and with them the conversation. Nothing else decides it."""
+	variable, default = ADDRESSES[provider]
+	if url := ivon_account.named_address(variable):
+		return url
+	return ivon_account.gateway() if provider == "qwen" and ivon_account.RUNNER else default
+
+
 # Fireworks reports prompt-cache hits ONLY in this response header. Its body's
 # `prompt_tokens_details.cached_tokens` is present and always 0, which is the worst shape
 # a discrepancy can take: it looks like an answer. Reading the body alone billed every
@@ -765,7 +779,7 @@ class ChatProvider:
 		self.backend = BACKENDS[backend] if isinstance(backend, str) else backend
 		b = self.backend
 		self.client = client or OpenAI(
-			base_url=base_url or os.getenv(b.base_url_env, b.base_url),
+			base_url=base_url or server_url(b.name),
 			# "EMPTY" is what vLLM wants and what a hosted platform will reject with a
 			# 401 - which is the right failure: a missing key should not look like a
 			# model error 200 requests into an eval.
@@ -1063,7 +1077,7 @@ class AnthropicProvider:
 			if _anthropic is None:
 				raise RuntimeError("the anthropic package is not installed: pip install -r requirements.txt")
 			# max_retries=0: with_retries() owns retries, as for every other platform.
-			client = _anthropic.Anthropic(timeout=timeout, max_retries=0)
+			client = _anthropic.Anthropic(base_url=server_url("anthropic"), timeout=timeout, max_retries=0)
 		self.client = client
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
 
@@ -1351,7 +1365,7 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	if credential is not None:
 		from .credentials import sdk_client
 		return ChatProvider(backend=name, client=sdk_client(name, credential,
-			base_url=os.getenv(backend.base_url_env, backend.base_url), timeout=timeout))
+			base_url=server_url(name), timeout=timeout))
 	# vLLM is happy without a key; a hosted platform is not, and finding that out on
 	# request 1 beats finding it out on request 200 of an eval shard.
 	if name != "qwen":
@@ -1359,7 +1373,7 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	elif ivon_account.runner_needs_account():
 		if (account := ivon_account.load()) is None:
 			raise ValueError("not signed in; run ivon login")
-		return ChatProvider(backend=backend, timeout=timeout, base_url=ivon_account.gateway(), api_key=account["api_token"])
+		return ChatProvider(backend=backend, timeout=timeout, api_key=account["api_token"])
 	return ChatProvider(backend=backend, timeout=timeout)
 
 
@@ -1399,7 +1413,7 @@ def _make_provider(name: str | None = None, timeout: float = DEFAULT_TIMEOUT_S,
 	if name == "openai":
 		if credential is not None:
 			from .credentials import sdk_client
-			return OpenAIProvider(client=sdk_client(name, credential, timeout=timeout))
+			return OpenAIProvider(client=sdk_client(name, credential, base_url=server_url(name), timeout=timeout))
 		require_key("OPENAI_API_KEY")
 		return OpenAIProvider(timeout=timeout)
 	known = ", ".join(["openai", "anthropic", *BACKENDS])
@@ -1538,7 +1552,7 @@ def is_retryable(exc: Exception) -> bool:
 
 
 RATE_LIMIT_DELAY = 5.0  # then 15 and 45: the default retries outlast a limit counted by the minute
-MAX_RETRY_AFTER = 120.0  # a longer wait is a spent quota or a daily limit, not a busy minute
+MAX_RETRY_WAIT = 120.0  # for all waits of one call: a longer one is a spent quota or a daily limit, not a busy minute
 
 
 def retry_after(headers) -> float | None:
@@ -1562,7 +1576,7 @@ def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: floa
 	response = getattr(exc, "response", None)
 	headers = getattr(response, "headers", {})
 	delay, asked = min(max_delay, base_delay * 2 ** attempt), retry_after(headers)
-	if headers.get("x-should-retry") == "false" or (asked or 0) > MAX_RETRY_AFTER:
+	if headers.get("x-should-retry") == "false":
 		return None
 	if asked is not None:
 		return max(delay, asked)
@@ -1604,9 +1618,10 @@ def with_retries(
 	on_failure: Callable[[int, int], None] | None = None,
 ) -> ModelTurn:
 	"""Call fn, retrying transient failures with exponential backoff + jitter, or after the wait the provider
-	asks for. `on_failure` hears of every failure as it happens: the provider requests behind it, and how many
+	asks for, but no longer than AGENT_MAX_RETRY_WAIT_S in all. `on_failure` hears of every failure as it happens: the provider requests behind it, and how many
 	of those were turned away."""
 	max_retries = _env("AGENT_MAX_RETRIES", max_retries, int)
+	budget = _env("AGENT_MAX_RETRY_WAIT_S", MAX_RETRY_WAIT)
 	wait = RETRY_WAIT.get()
 	for attempt in range(max_retries + 1):
 		if wait:
@@ -1617,11 +1632,12 @@ def with_retries(
 			if on_failure is not None and (attempts := failed_attempts(exc)):
 				on_failure(attempts, refused_attempts(exc))
 			delay = retry_delay(exc, attempt, base_delay, max_delay)
-			if not is_retryable(exc) or attempt == max_retries or delay is None:
+			if not is_retryable(exc) or attempt == max_retries or delay is None or delay > budget:
 				exc.args = tuple(without_keys(arg) if isinstance(arg, str) else arg for arg in exc.args)
 				raise
 			if delay >= RATE_LIMIT_DELAY:
 				print(f"[retry] {type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
+			budget -= delay
 			delay += random.uniform(0, 1)
 			if wait:
 				wait.sleep(delay, getattr(exc, "status_code", None) == 429)

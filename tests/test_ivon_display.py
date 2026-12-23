@@ -206,10 +206,10 @@ class TerminalTests(unittest.TestCase):
             "\x04"], fake_run)
         for expected in (">_ Ivon (v9.9)", "› first task", "• Ran echo hi", "  └ hi", "• All done.", "  • item one",
                          "• Model changed to qwen4 thinking off (qwen)", "• Model changed to qwen4 thinking on (qwen)",
-                         "Provider:     qwen", "Unrecognized command '/nope'"):
+                         "Provider:     Ivon's service at", "Unrecognized command '/nope'"):
             self.assertIn(expected, screen)
         self.assertEqual(calls, [("first task", "qwen", "qwen4", None), ("second task", "qwen", "qwen4", "none")])
-        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "high"})
+        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "high", "server": display.QWEN_URL})
         self.assertEqual(os.environ["QWEN_BASE_URL"], display.QWEN_URL)
         config = self.base / "config" / "ivon"
         self.assertEqual(json.loads((config / "settings.json").read_text()), {"PROVIDER": "qwen", "MODEL": "qwen4"})
@@ -225,7 +225,7 @@ class TerminalTests(unittest.TestCase):
             "\x04"], lambda *_: None)
         self.assertIn("• Model changed to qwen4 thinking off (qwen)", screen)
         self.assertEqual(screen.count("Model changed"), 1)
-        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "none"})
+        self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "none", "server": display.QWEN_URL})
         self.assertTrue(runtime.saved)
 
     def test_failures_and_interrupts_are_reported_and_queued_messages_wait(self):
@@ -261,8 +261,8 @@ class TerminalTests(unittest.TestCase):
         return runtime
 
     def test_an_unfinished_task_continues_by_itself_only_where_it_ran(self):
-        kimi, own, cloud = ("together", "kimi-k3"), "qwen (http://box:9000)", f"qwen ({ivon_account.api_url()})"
-        together = "together (https://api.together.xyz)"
+        kimi, own, cloud = ("together", "kimi-k3"), "qwen at http://box:9000/v1", f"Ivon's service at {ivon_account.gateway()}"
+        together = "together at https://api.together.xyz/v1"
         key, box = {"TOGETHER_API_KEY": "k"}, {"QWEN_BASE_URL": "http://user:secret@box:9000/v1"}
         ivon_account.save("ivon_token", "a@b.c")
         for asked, ran_on, env, waits in (
@@ -283,7 +283,7 @@ class TerminalTests(unittest.TestCase):
                     return AgentRun([{"role": "assistant", "content": "over"}], "max_steps", 1)
 
                 ivon_terminal.apply_settings(runtime.conversation["settings"])
-                go = [lambda text: "Send a message to continue" in " ".join(text.split()), "go on\r"] if waits else []
+                go = [lambda text: "Nothing is sent until you send a message" in " ".join(text.split()), "go on\r"] if waits else []
                 screen = self.drive(runtime, [*go, lambda text: "Stopped after" in text, "\x04"], fake_run)
                 self.assertEqual(calls, ["go on"] if waits else [None])
                 self.assertNotIn("secret", screen)
@@ -311,7 +311,8 @@ class TerminalTests(unittest.TestCase):
         with patch.dict(os.environ, {"TOGETHER_BASE_URL": "https://user:secret@proxy.example/v1"}):
             ivon_terminal.run(session, "hello", self.args)
         saved = json.loads((self.base / "conversation.json").read_text())
-        self.assertEqual(saved["ran_on"], "together (https://proxy.example)")
+        self.assertEqual(saved["ran_on"], "together at https://proxy.example/v1")
+        self.assertEqual((saved["settings"]["server"], saved["settings"]["server_login"]), ("https://proxy.example/v1", True))
 
     def test_a_rate_limit_wait_is_shown_and_ends_at_once(self):
         for key in ("\x1b", "\x03", "\x04", "/quit\r"):
