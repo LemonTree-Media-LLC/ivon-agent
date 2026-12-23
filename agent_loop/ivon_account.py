@@ -21,6 +21,7 @@ except ModuleNotFoundError:
 API_URL = "https://lemontree-media-llc--ivon-app-mcp-app.modal.run"
 SAVED = "credentials.json"
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
+RUNNER = False  # the launcher sets it for `ivon runner`, where Qwen 4 runs as the signed-in account
 
 
 def api_url(env=None) -> str:
@@ -81,6 +82,12 @@ def connect(account: dict, env=None) -> None:
     """Send this process's Qwen requests to the gateway as the account."""
     env = os.environ if env is None else env
     env["QWEN_BASE_URL"], env["QWEN_API_KEY"] = gateway(env), account["api_token"]
+
+
+def for_runner() -> dict | None:
+    """The account for `ivon runner`. Its token goes to the model client and never into the
+    environment, which the caller's MCP servers inherit."""
+    return load() if RUNNER else None
 
 
 def active(env=None) -> str:

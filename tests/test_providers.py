@@ -231,7 +231,7 @@ def live_ids(backend_name: str) -> tuple[bool | None, str]:
 		return None, f"no {b.api_key_env}, ids unverified"
 	client = OpenAI(base_url=os.getenv(b.base_url_env, b.base_url), api_key=key, timeout=60, max_retries=0)
 	served = {m.id for m in client.models.list().data}
-	missing = sorted(m.id for m in CATALOG[backend_name].values() if m.id not in served)
+	missing = sorted(m.id for m in CATALOG[backend_name].values() if m.id not in served and not m.retired)
 	return not missing, ("all ids served" if not missing else f"not served: {', '.join(missing)}")
 
 
@@ -453,11 +453,11 @@ def main(argv: list[str]) -> int:
 	results.append(check("the fall-over is counted, not silent", turn.usage.fallback_calls == 1))
 
 	# 15. ...and billed at the platform that actually served it. Together's cached rate for
-	#     DeepSeek V4 Pro is 3x Fireworks': a fallback charged at the primary's price is a
-	#     cost report that quietly under-states every degraded run.
+	#     GLM 5.3 is not Fireworks': a fallback charged at the primary's price is a cost
+	#     report that quietly mis-states every degraded run.
 	fb, second = pair(status_error(503))
-	turn = fb.generate("hi", CATALOG["fireworks"]["deepseek-v4-pro"].id, None)
-	expect = compute_cost(CATALOG["together"]["deepseek-v4-pro"].id, 1000, 900, 100, "together")
+	turn = fb.generate("hi", CATALOG["fireworks"]["glm-5.3"].id, None)
+	expect = compute_cost(CATALOG["together"]["glm-5.3"].id, 1000, 900, 100, "together")
 	results.append(check("a fallback call is billed at the platform that served it",
 	                     abs(turn.usage.cost_usd - expect) < 1e-12,
 	                     f"{turn.usage.cost_usd} vs {expect}"))

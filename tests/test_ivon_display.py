@@ -30,19 +30,17 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(display.matching_commands("plain"), [])
         self.assertTrue(set(display.IDLE_COMMANDS) <= set(display.COMMANDS))
 
-    def test_only_qwen4_is_offered(self):
+    def test_only_qwen4_is_offered_without_a_provider_key(self):
         self.assertEqual([row["value"] for row in display.provider_choices({})], ["qwen"])
-        self.assertTrue(display.provider_choices({})[0]["ready"])
         self.assertEqual([row["value"] for row in display.model_choices("qwen")], ["qwen4"])
-        self.assertEqual(display.model_choices("openai"), [])
         for asked in (("qwen", "qwen4"), ("openai", "gpt-5"), ("qwen", "qwen3.5-9b"), (None, None), ("fireworks", "")):
-            self.assertEqual(display.supported(*asked), ("qwen", "qwen4"))
-        self.assertEqual(display.supported_names(), "qwen4")
+            self.assertEqual(display.supported(*asked, {}), ("qwen", "qwen4"))
 
     def test_reasoning_levels_follow_the_model(self):
         self.assertEqual(display.effort_choices("qwen", "qwen4"), ["none", "high"])
         self.assertNotIn("none", display.effort_choices("fireworks", "kimi-k3"))
-        self.assertNotIn("max", display.effort_choices("openai", "gpt-5"))
+        self.assertNotIn("max", display.effort_choices("openai", "gpt-5.4-nano"))
+        self.assertIn("max", display.effort_choices("openai", "gpt-6-luna"))
         self.assertEqual(display.effort_choices("openai", "unlisted-model"), ["none", "low", "medium", "high"])
         self.assertIs(display.thinking_argument("fireworks", "none"), False)
         self.assertIs(display.thinking_argument("qwen", "high"), True)
@@ -195,7 +193,7 @@ class TerminalTests(unittest.TestCase):
             "first task\r", lambda text: len(calls) == 1 and "  • item one" in text,
             "/model off\r", lambda text: "Model changed" in text,
             "second task\r", lambda text: len(calls) == 2 and text.count("  • item one") >= 2,
-            "/model openai gpt-5 low\r", lambda text: "supports only qwen4" in text,
+            "/model openai gpt-5 low\r", lambda text: "OPENAI_API_KEY is not set" in text,
             "/model qwen qwen4 low\r", lambda text: "takes these reasoning levels: off, on" in text,
             "/model qwen4 on\r", lambda text: text.count("Model changed") == 2,
             "/status\r", lambda text: "Token usage" in text,

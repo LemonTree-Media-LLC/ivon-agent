@@ -69,6 +69,10 @@ class ContextBudget:
 		self.window, self.output = (window, output or DEFAULT_MAX_OUTPUT_TOKENS) if window is not None else model_limits()
 		self.anchor = None
 		self.summary_calls = 0
+		# A model that cannot stop reasoning thinks inside this limit before it writes a word.
+		provider = os.getenv("PROVIDER", DEFAULT_PROVIDER).lower()
+		spec = model_spec(default_model(provider), provider)
+		self.handoff = 1024 if spec is None or spec.reasoning[0] in ("none", "minimal") else 8192
 
 	@staticmethod
 	def size(messages, tools, *, bytes_per_token=1):
@@ -181,7 +185,7 @@ class ContextBudget:
 		# Only release images that preceded an assistant response. New attachments still need a first read.
 		seen = next((i for i in range(len(items)-1, 0, -1)
 		             if items[i].get("role") == "assistant" or items[i].get("type") == "function_call"), seen)
-		limit = min(1024, window // 4)
+		limit = min(self.handoff, window // 4)
 		def fits(end):
 			return count(retained(end, "")) + reserve + limit <= window * 0.8
 		position = bisect_left(cuts, True, key=fits)

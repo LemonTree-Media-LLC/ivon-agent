@@ -72,25 +72,42 @@ def compact_tokens(value: int) -> str:
 # Provider, model and reasoning choices
 # ---------------------------------------------------------------------------
 
-# What Ivon offers, first entry first. The catalog and the evals know more models; the
-# terminal and `ivon -p` run only these for now. Adding a line here is all it takes to offer another.
-SUPPORTED = {"qwen": ("qwen4",)}
+# What the terminal offers, first provider first: Qwen 4 to everyone, and every model a hosted
+# provider still serves to whoever has that provider's key.
+SUPPORTED = {"qwen": ("qwen4",), **{provider: tuple(alias for alias, spec in CATALOG[provider].items() if not spec.retired)
+                                    for provider in ("together", "fireworks", "anthropic", "openai")}}
 # Where Ivon finds Qwen when neither QWEN_BASE_URL nor `ivon config --qwen-base-url` says: the account gateway.
 # The catalog's own default is the vLLM port on the serving box, which only the evals reach.
 QWEN_URL = API_URL + "/v1"
 
 
-def supported(provider: str | None, model: str | None) -> tuple[str, str]:
-    """The nearest offered provider and model to the ones asked for."""
-    provider = provider if provider in SUPPORTED else next(iter(SUPPORTED))
-    models = SUPPORTED[provider]
-    known = {CATALOG[provider][alias].id: alias for alias in models}
-    model = model if model in models else known.get(model, models[0])
-    return provider, model
+def offered(provider: str, model: str | None) -> str | None:
+    """The catalog alias behind a model's alias or id, when the terminal offers it."""
+    return next((alias for alias in SUPPORTED[provider] if model in (alias, CATALOG[provider][alias].id)), None)
 
 
-def supported_names() -> str:
-    return ", ".join(model for models in SUPPORTED.values() for model in models)
+def default_choice(provider: str) -> str:
+    return offered(provider, DEFAULT_MODELS[provider]) or SUPPORTED[provider][0]
+
+
+def supported(provider: str | None, model: str | None, env=None) -> tuple[str, str]:
+    """The nearest provider and model this machine can use to the ones asked for."""
+    if provider not in SUPPORTED or not provider_ready(provider, env):
+        provider = next(iter(SUPPORTED))
+    return provider, offered(provider, model) or default_choice(provider)
+
+
+def refusal(provider: str, model: str | None, env=None) -> str | None:
+    """Why the terminal cannot run this model, in one sentence that names the fix. None when it can."""
+    if provider not in SUPPORTED:
+        return f"Unknown provider {provider!r}. Choose one of: {', '.join(SUPPORTED)}."
+    if not provider_ready(provider, env):
+        return f"{key_name(provider)} is not set. Export it and start Ivon again to use {provider}."
+    if model and not offered(provider, model):
+        others = [other for other in SUPPORTED if offered(other, model)]
+        fix = f"It runs on: {', '.join(others)}." if others else f"Choose one of: {', '.join(SUPPORTED[provider])}."
+        return f"{provider} does not offer {model}. {fix}"
+    return None
 
 
 PROVIDER_NOTES = {
@@ -126,16 +143,15 @@ def provider_ready(provider: str, env=None) -> bool:
 
 
 def provider_choices(env=None) -> list[dict]:
+    """The providers this machine can use: Qwen, and each hosted one whose key is present."""
+    source = os.environ if env is None else env
     rows = []
     for provider in SUPPORTED:
-        ready = provider_ready(provider, env)
-        note = PROVIDER_NOTES.get(provider, provider)
-        if provider == "qwen":
-            source = os.environ if env is None else env
-            note += "  " + source.get(BACKENDS["qwen"].base_url_env, BACKENDS["qwen"].base_url)
-        elif not ready:
-            note += f"  {key_name(provider)} is not set"
-        rows.append({"value": provider, "label": provider, "note": note, "ready": ready})
+        if provider_ready(provider, env):
+            note = PROVIDER_NOTES[provider]
+            if provider == "qwen":
+                note += "  " + source.get(BACKENDS["qwen"].base_url_env, QWEN_URL)
+            rows.append({"value": provider, "label": provider, "note": note})
     return rows
 
 
@@ -147,7 +163,7 @@ def model_choices(provider: str) -> list[dict]:
         price = "self-hosted" if not (spec.input or spec.output) else f"${spec.input:.2f} in / ${spec.output:.2f} out per 1M"
         extras = "  images" if spec.vision and spec.max_images != 0 else ""
         rows.append({"value": alias, "label": alias, "note": f"{window}  {price}{extras}",
-                     "default": alias == SUPPORTED[provider][0]})
+                     "default": alias == default_choice(provider)})
     return rows
 
 
@@ -157,10 +173,7 @@ def effort_choices(provider: str, model: str) -> list[str]:
         return ["none", "high"]  # vLLM's enable_thinking is a switch
     models = CATALOG.get(provider, {})
     spec = models.get(model) or next((m for m in models.values() if m.id == model), None)
-    ladder = list(spec.reasoning) if spec else ["none", "low", "medium", "high"]
-    if provider == "openai":  # the Responses API has no "max"
-        ladder = [level for level in ladder if level != "max"]
-    return ladder
+    return list(spec.reasoning) if spec else ["none", "low", "medium", "high"]
 
 
 def effort_label(provider: str, level: str | None) -> str:
@@ -191,6 +204,8 @@ def explain_error(text: str, provider: str, env=None, interactive: bool = True) 
     if "AuthenticationError" in text or "Error code: 401" in text:
         if provider == "qwen" and env.get("QWEN_BASE_URL", QWEN_URL).rstrip("/") == QWEN_URL:
             return "Your Ivon sign-in is missing or no longer valid. Run ivon login, then try again."
+        if name := key_name(provider):
+            return f"{provider} did not accept {name}. Check the key, or {other}."
     if "API_KEY is not set" in text:
         name = next(iter(re.findall(r"[A-Z_]+_API_KEY", text)), "the API key")
         return f"{name} is not set. Export it before starting Ivon, or {other}."

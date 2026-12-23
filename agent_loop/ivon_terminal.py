@@ -22,8 +22,8 @@ from .runtime import DockerRuntime
 from .tools import BUILTIN_TOOLS
 
 # The reasoning level chosen for this process. None leaves the provider's default and
-# REASONING_EFFORT in charge.
-STATE = {"effort": None}
+# REASONING_EFFORT in charge. The notice says why a session could not have the model it asked for.
+STATE = {"effort": None, "notice": None}
 SAVED_CHOICE = "terminal.json"
 
 
@@ -90,8 +90,9 @@ def save_choice(settings: dict) -> None:
 
 
 def apply_settings(settings, *, headless=False):
-    """Put a session's saved model and reasoning level into effect, within what Ivon offers."""
+    """Put a session's saved model and reasoning level into effect, within what this machine can use."""
     settings = settings or {}
+    STATE["notice"] = None
     if headless:
         from .providers import DEFAULT_MODELS, resolve_model
         provider = settings.get("provider") or os.getenv("PROVIDER") or "qwen"
@@ -100,11 +101,16 @@ def apply_settings(settings, *, headless=False):
         model = resolve_model(settings.get("model") or os.getenv("MODEL") or
                               ("qwen4" if provider == "qwen" else DEFAULT_MODELS[provider]), provider)
     else:
-        provider, model = display.supported(settings.get("provider") or os.environ.get("PROVIDER"),
-                                            settings.get("model") or os.environ.get("MODEL"))
+        asked = settings.get("provider") or os.environ.get("PROVIDER"), settings.get("model") or os.environ.get("MODEL")
+        provider, model = display.supported(*asked)
+        if asked[0] in display.SUPPORTED and asked[0] != "qwen" and (reason := display.refusal(*asked)):
+            STATE["notice"] = f"{reason} This session uses {model}."
     os.environ["PROVIDER"], os.environ["MODEL"] = provider, model
-    if provider == "qwen" and not os.environ.get("QWEN_BASE_URL"):
-        os.environ["QWEN_BASE_URL"] = display.QWEN_URL
+    if provider == "qwen" and ivon_account.required():
+        if account := ivon_account.load():
+            ivon_account.connect(account)
+        elif not os.environ.get("QWEN_BASE_URL"):
+            os.environ["QWEN_BASE_URL"] = display.QWEN_URL
     effort = settings.get("effort")
     if effort is None and settings.get("thinking") is False:  # sessions saved before reasoning levels
         effort = "none"
@@ -125,7 +131,7 @@ def set_effort(effort) -> None:
 
 
 def apply_flags(runtime, args) -> None:
-    """--effort decides this run's reasoning level. --provider and --model must name an offered model."""
+    """--effort decides this run's reasoning level. --provider and --model must name a model this machine can use."""
     provider, model, effort = (getattr(args, name, None) for name in ("provider", "model", "effort"))
     if getattr(args, "prompt", None) is not None and (provider or model):
         from .providers import DEFAULT_MODELS
@@ -135,9 +141,9 @@ def apply_flags(runtime, args) -> None:
         chosen_model = model or (active_model() if chosen == active_provider() else
                                 "qwen4" if chosen == "qwen" else DEFAULT_MODELS[chosen])
         apply_settings({"provider": chosen, "model": chosen_model}, headless=True)
-    if getattr(args, "prompt", None) is None and (provider or model) and display.supported(provider or active_provider(), model or active_model()) != (
-            provider or active_provider(), model or active_model()):
-        raise ValueError(f"Ivon supports only {display.supported_names()} for now")
+    if getattr(args, "prompt", None) is None and (provider or model):
+        if reason := display.refusal(provider or active_provider(), model):
+            raise ValueError(reason)
     if effort:
         effort = {"off": "none", "on": "high"}.get(effort, effort)
         choices = display.effort_choices(active_provider(), active_model())
@@ -419,12 +425,10 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         first = max(0, min(picker["index"] - 4, len(rows) - display.MAX_POPUP_ROWS))
         for index in range(first, min(len(rows), first + display.MAX_POPUP_ROWS)):
             row, mark = rows[index], index == picker["index"]
-            style = "class:selected" if mark else DIM if row.get("disabled") else ""
+            style = "class:selected" if mark else ""
             note = display.truncate(row.get("note", ""), max(8, columns() - width - 4))
             lines.append([(style, f"{'›' if mark else ' '} {labels[index]:<{width}}"), ("class:selected" if mark else DIM, note)])
         lines.append([])
-        if picker.get("message"):
-            lines.append([(display.RED, "  " + display.truncate(picker["message"], columns() - 2))])
         lines.append([(DIM, "  " + picker["hint"])])
         return fragments(lines)[:-1]
 
@@ -445,17 +449,11 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
 
     def pick_provider():
         """Open the model flow at the first step that has a choice to make."""
-        rows = [{**row, "current": row["value"] == active_provider(), "disabled": not row["ready"]}
-                for row in display.provider_choices()]
+        rows = [{**row, "current": row["value"] == active_provider()} for row in display.provider_choices()]
         if len(rows) == 1:
             pick_model(rows[0]["value"], back=close_picker)
             return
-        def chosen(row):
-            if not row["ready"]:
-                picker["message"] = f"{display.key_name(row['value'])} is not set. Export it and start Ivon again to use {row['value']}."
-                return
-            pick_model(row["value"], back=pick_provider)
-        open_picker("Select Provider", rows, chosen, back=close_picker)
+        open_picker("Select Provider", rows, lambda row: pick_model(row["value"], back=pick_provider), back=close_picker)
 
     def pick_model(provider, back):
         current = active_model() if provider == active_provider() else None
@@ -499,10 +497,13 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         words = [word.lower() for word in words]
         level = lambda word: {"off": "none", "on": "high"}.get(word, word)
         effort = level(words.pop()) if level(words[-1]) in display.EFFORTS else None
-        provider = words.pop(0) if words and words[0] in display.SUPPORTED else active_provider()
-        model = words[0] if words else active_model()
-        if len(words) > 1 or display.supported(provider, model) != (provider, model):
-            emit(display.error_cell(f"Ivon supports only {display.supported_names()} for now.", columns()))
+        named = words.pop(0) if words and words[0] in display.SUPPORTED else None
+        provider = named or active_provider()
+        model = " ".join(words) or (active_model() if provider == active_provider() else display.default_choice(provider))
+        if not named and not display.offered(provider, model):  # another provider that is ready may serve it
+            provider = next((row["value"] for row in display.provider_choices() if display.offered(row["value"], model)), provider)
+        if reason := display.refusal(provider, model):
+            emit(display.error_cell(reason, columns()))
         elif effort is None:
             pick_effort(provider, model)
         elif effort not in display.effort_choices(provider, model):
@@ -518,7 +519,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
         total = TRACKER.total
         rows = [("Model", f"{active_model()} {effort_text()}".strip()), ("Provider", active_provider()),
                 ("Directory", display.short_path(location)), ("Permissions", scope)]
-        if account := ivon_account.active():
+        if active_provider() == "qwen" and (account := ivon_account.active()):
             rows.insert(2, ("Account", account))
         if directory := getattr(runtime, "directory", None):
             rows.append(("Session", directory.name))
@@ -748,7 +749,6 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     def move(event):
         delta = -1 if event.key_sequence[0].key in ("up", "c-p") else 1
         picker["index"] = (picker["index"] + delta) % len(picker["rows"])
-        picker.pop("message", None)
 
     @keys.add("enter", filter=in_picker)
     def confirm(event):
@@ -901,9 +901,8 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
                 emit(display.prefixed(display.markdown(message["content"], columns() - 2), display.agent_prefix()))
     else:
         emit(display.tips(), gap=False)
-    if not display.provider_ready(active_provider()):
-        emit(display.warning_cell(f"{display.key_name(active_provider())} is not set, so {active_provider()} cannot answer. "
-                                  "Run /model to choose a provider that is ready.", columns()))
+    if STATE["notice"]:
+        emit(display.warning_cell(STATE["notice"], columns()))
     app.run(pre_run=(lambda: submit(None)) if runtime.conversation.get("continue") else None)
     total = TRACKER.total
     if usage():
