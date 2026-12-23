@@ -26,7 +26,7 @@ from dataclasses import asdict
 
 from . import mcp
 from .context import ContextBudget, model_limits
-from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, agent_loop, log
+from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, TurnControl, agent_loop, log
 from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, TRACKER, default_model
 from .tools import DONE_TOOL, Tool
 
@@ -132,7 +132,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, nudge_steps: int | None = None, max_output_tokens: int | None = None,
                  thinking: bool | None = None, history: list | None = None, on_event=None,
-                 max_tool_output: int | None = None, tool_history: str = "auto") -> dict:
+                 max_tool_output: int | None = None, tool_history: str = "auto", control: TurnControl | None = None) -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then tool_use / tool_result / text as they happen, then result.
@@ -147,7 +147,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	if allowed_tools is not None:
 		check_allowed(allowed_tools)
 	emit = on_event or (lambda _: None)
-	started, session = time.monotonic(), uuid.uuid4().hex
+	started, session = time.monotonic(), control.task_id if control else uuid.uuid4().hex
 	before, calls = asdict(TRACKER.total), TRACKER.calls
 	system = SYSTEM_PROMPT if system_prompt is None else system_prompt
 	if append_system_prompt:
@@ -176,7 +176,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
 			run = agent_loop(prompt, None, max_steps=max_steps, nudge_steps=nudge_steps, system_prompt=system, history=sent,
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking,
-			                 extra_tools=tools, builtins=False, on_event=forward,
+			                 extra_tools=tools, builtins=False, on_event=forward, control=control,
 			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
 			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
@@ -184,6 +184,9 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 		log(f"[ERROR] {error}")
 		if not final:
 			forward({"type": "result", "ok": False, "answer": error, "stop_reason": "error", "steps": 0, "error": error})
+	finally:
+		if control:
+			control.close()
 	messages = list(run.messages) if run else history
 	if run and history and tool_history == "drop":
 		messages = [*history, *run.messages[len(sent):]]

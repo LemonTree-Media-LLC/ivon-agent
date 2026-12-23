@@ -15,6 +15,8 @@ from agent_loop import ivon_account
 from agent_loop import ivon_display as display
 from agent_loop import ivon_terminal
 from agent_loop.loop import AgentRun
+from agent_loop.providers import ModelTurn, ToolCall
+from agent_loop.tools import Tool
 
 
 def plain(lines):
@@ -129,7 +131,8 @@ class DisplayTests(unittest.TestCase):
 
 class Runtime:
     """What the terminal needs from a session, without a sandbox or a model."""
-    stop_requested = False
+    stop_requested = mount_pending = False
+    credentials = None
 
     def __init__(self, folder):
         self.cwd = self.root = folder
@@ -186,7 +189,7 @@ class TerminalTests(unittest.TestCase):
         runtime = Runtime(self.base)
         calls = []
 
-        def fake_run(session, prompt, args, emit=None):
+        def fake_run(session, prompt, args, emit=None, control=None):
             calls.append((prompt, os.environ.get("PROVIDER"), os.environ.get("MODEL"), ivon_terminal.STATE["effort"]))
             emit({"type": "tool_use", "id": "1", "name": "shell_run", "input": {"command": "echo hi"}})
             emit({"type": "tool_result", "id": "1", "name": "shell_run", "ok": True, "content": "exit_code: 0\nstdout:\nhi"})
@@ -231,12 +234,50 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(runtime.conversation["settings"], {"provider": "qwen", "model": "qwen4", "effort": "none"})
         self.assertTrue(runtime.saved)
 
+    def test_steer_queue_and_ask_separately_during_a_tool(self):
+        runtime = Runtime(self.base)
+        started, release = threading.Event(), threading.Event()
+        requests, side = [], []
+
+        def hold():
+            started.set()
+            release.wait(8)
+            return "built"
+
+        def generate(messages, tools, **kwargs):
+            if not tools:
+                side.append(messages)
+                return ModelTurn("For 3D.", [], None, "completed")
+            requests.append(messages)
+            if len(requests) == 1:
+                call = ToolCall("1", "build", "{}")
+            else:
+                answer = "night scene" if len(requests) == 2 else "README written"
+                call = ToolCall(str(len(requests)), "done", json.dumps({"answer": answer}))
+            return ModelTurn(None, [call], None, "completed")
+
+        runtime.project_tools = [Tool("build", "build the scene", {}, hold)]
+        with patch("agent_loop.loop.generate", side_effect=generate):
+            self.drive(runtime, [
+                "scene\r", lambda _: started.is_set(), "night\r", "glow\r", "docs\t",
+                "/btw Why Three.js?\r", lambda text: "For 3D." in text,
+                "/side Why Three.js?\r", lambda text: text.count("For 3D.") >= 2,
+                lambda text: release.set() or "README written" in text, "\x04"], ivon_terminal.run)
+        self.assertEqual(len(requests), 3)
+        self.assertEqual(requests[1][-3]["output"], "built")
+        self.assertEqual([m["content"] for m in requests[1][-2:]], ["night", "glow"])
+        self.assertEqual([m["content"] for m in requests[2] if m.get("role") == "user"],
+                         ["scene", "night", "glow", "docs"])
+        self.assertEqual(requests[2][-2]["content"], "night scene")
+        self.assertEqual([[m["content"] for m in req if m.get("role") == "user"] for req in side],
+                         [["scene", "Why Three.js?"]] * 2)
+
     def test_failures_and_interrupts_are_reported_and_queued_messages_wait(self):
         runtime = Runtime(self.base)
         release = threading.Event()
         prompts = []
 
-        def fake_run(session, prompt, args, emit=None):
+        def fake_run(session, prompt, args, emit=None, control=None):
             prompts.append(prompt)
             if prompt == "fail":
                 return AgentRun([], "error", 0, "APIConnectionError: Connection error.")
@@ -248,13 +289,14 @@ class TerminalTests(unittest.TestCase):
         ivon_terminal.apply_settings({})
         screen = self.drive(runtime, [
             "fail\r", lambda text: "Could not reach Qwen" in text,
-            "slow\r", lambda text: "› slow" in text, "later\r", "\x1b", lambda text: runtime.stop_requested,
+            "slow\r", lambda text: "› slow" in text, "change\r", "later\t", "draft", "\x1b", lambda text: runtime.stop_requested,
             lambda text: release.set() or "Conversation interrupted" in text,
             lambda text: not runtime.stop_requested,
             "\x03", "\x04"], fake_run)
         self.assertIn("■ Could not reach Qwen at", screen)
         self.assertIn(display.QWEN_URL + ". Check the network", screen)
         self.assertIn("■ Conversation interrupted", screen)
+        self.assertIn("Unsent messages returned for editing", screen)
         self.assertEqual(prompts, ["fail", "slow"])  # the queued message went back to the composer
 
     def test_every_session_runs_qwen4_and_starts_from_the_saved_reasoning_level(self):

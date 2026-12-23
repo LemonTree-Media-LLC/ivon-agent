@@ -8,6 +8,7 @@ from contextlib import redirect_stderr
 from copy import deepcopy
 from unittest.mock import patch
 
+from agent_loop import embed
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import Tool, ToolRegistry, ToolResult, done
@@ -181,6 +182,67 @@ class RepeatedCallTests(unittest.TestCase):
         run, requests, _ = self.run_calls([self.search() * 5, self.finish()])
         self.assertTrue(run.ok)
         self.assertEqual(len(requests[-1]['tools']), 2)
+
+
+class SteeringTests(unittest.TestCase):
+    def test_corrections_during_compaction_reach_the_same_step_once(self):
+        control = loop.TurnControl()
+        history = [{"role": "system", "content": "rules"}, {"role": "user", "content": "x" * 15000}]
+        budget = loop.ContextBudget(window=4096, output=256)
+        requests = []
+
+        def generate(messages, tools, **kwargs):
+            if not tools:
+                if not control.pending:
+                    for text in ("night", "glow"):
+                        control.send(control.task_id, "steer", text)
+                return ModelTurn("old work", [], None, "completed")
+            requests.append(messages)
+            return ModelTurn(None, [ToolCall("d", "done", '{"answer":"ok"}')], None, "completed")
+
+        with patch.object(loop, "generate", side_effect=generate):
+            run = loop.agent_loop("scene", None, history=history, builtins=False, control=control,
+                                  context_budget=budget, max_steps=1, verbose=False)
+        self.assertTrue(run.ok, run.error)
+        self.assertGreater(budget.summary_calls, 0)
+        self.assertEqual([m["content"] for m in requests[0] if m.get("role") == "user"],
+                         ["scene", "night", "glow"])
+
+    def test_new_input_supersedes_completion_and_stays_with_its_task(self):
+        control = embed.TurnControl()
+        events = []
+
+        def generate(**kwargs):
+            if events[-1]["type"] != "steer":
+                control.send(events[0]["session"], "steer", "night")
+                control.send(control.task_id, "queue", "docs")
+                return ModelTurn(None, [ToolCall("d", "done", '{"answer":"day"}')], None, "completed")
+            return ModelTurn(None, [ToolCall("d", "done", '{"answer":"night"}')], None, "completed")
+
+        with patch.object(loop, "generate", side_effect=generate):
+            result = embed.run_headless("scene", control=control, on_event=events.append, max_steps=2)
+        self.assertEqual((result["steps"], result["answer"]), (2, "night"))
+        self.assertEqual(control.queued, ["docs"])
+        self.assertEqual([e["messages"] for e in events if e["type"] == "steer"], [["night"]])
+        with self.assertRaises(ValueError):
+            control.send(control.task_id, "steer", "too late")
+
+    def test_interrupt_preserves_completed_work_and_skips_remaining_calls(self):
+        control = loop.TurnControl()
+        writes = []
+
+        def edit():
+            writes.append(1)
+            control.send(control.task_id, "interrupt")
+            return "saved"
+
+        calls = [ToolCall(str(i), "edit", "{}") for i in range(2)]
+        with patch.object(loop, "generate", return_value=ModelTurn(None, calls, None, "completed")):
+            run = loop.agent_loop("scene", None, control=control, builtins=False, verbose=False,
+                                  extra_tools=[Tool("edit", "edit", {}, edit)])
+        self.assertEqual((run.stop_reason, writes), ("interrupted", [1]))
+        self.assertEqual(run.messages[-2]["output"], "saved")
+        self.assertIn("Skipped", run.messages[-1]["output"])
 
 
 if __name__ == '__main__':
