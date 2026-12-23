@@ -20,7 +20,7 @@ class ReleaseTests(unittest.TestCase):
         self.out = Path(folder.name)
 
     def artifacts(self, extra: dict[str, str]):
-        files = {"ivon/cli.py": "main = None\n", "agent_loop/__init__.py": "", **extra}
+        files = {"ivon/cli.py": "main = None\n", "agent_loop/__init__.py": "", **dict.fromkeys(release.LEGAL, "terms\n"), **extra}
         with zipfile.ZipFile(self.out / "ivon_agent-9.9.9-py3-none-any.whl", "w") as wheel:
             for name, text in {**files, "ivon_agent-9.9.9.dist-info/METADATA": "Name: ivon-agent\n"}.items():
                 wheel.writestr(name, text)
@@ -32,7 +32,7 @@ class ReleaseTests(unittest.TestCase):
         return sorted(self.out.iterdir())
 
     def problems(self, extra, tracked=("ivon/cli.py", "agent_loop/__init__.py")):
-        return release.problems(self.artifacts(extra), {*tracked, *extra})
+        return release.problems(self.artifacts(extra), {*tracked, *release.LEGAL, *extra})
 
     def test_a_clean_package_has_no_problems(self):
         self.assertEqual(self.problems({}), [])
@@ -43,8 +43,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("evals/README.md is not part of the package", found[0])
 
     def test_untracked_files_are_refused(self):
-        found = release.problems(self.artifacts({"ivon/notes.py": ""}), {"ivon/cli.py", "agent_loop/__init__.py"})
+        found = release.problems(self.artifacts({"ivon/notes.py": ""}), {"ivon/cli.py", "agent_loop/__init__.py", *release.LEGAL})
         self.assertIn("ivon/notes.py is not in git", found[0])
+
+    def test_the_licence_and_the_upstream_notices_travel_with_both_files(self):
+        with patch.object(release, "LEGAL", release.LEGAL[1:]):  # built without the first of them
+            files = self.artifacts({})
+        found = release.problems(files, {"ivon/cli.py", "agent_loop/__init__.py", *release.LEGAL})
+        self.assertEqual([line.partition(": ")[2] for line in found], ["LICENSE is missing"] * 2)
 
     def test_private_text_is_named_and_never_repeated(self):
         for secret in ("/home/" + "someone/project", "sk-" + "a1B2" * 8, "pypi-" + "AgEIcHlwaS5vcmc" * 3, "-----BEGIN RSA " + "PRIVATE KEY-----"):

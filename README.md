@@ -70,3 +70,5 @@ Without an explicit model fallback, the original same-model platform failover po
 The repository's original agent-loop launchers, evaluations and MCP-only embedding API are documented under `docs/`.
 
 The terminal adapts selected [OpenAI Codex](https://github.com/openai/codex) widgets to Ivon. The upstream license, notices and list of adaptations are in `agent_loop/licenses/codex/`.
+
+Ivon is licensed under the Apache License 2.0. See `LICENSE` and `NOTICE`.

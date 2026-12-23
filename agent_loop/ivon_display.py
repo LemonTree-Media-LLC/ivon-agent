@@ -1,5 +1,6 @@
 # AI_OWNED
-"""Ivon's Python adaptations of OpenAI Codex TUI components (Apache-2.0).
+"""Ivon's Python adaptations of OpenAI Codex TUI components (Apache-2.0), ported from Rust and changed by
+LemonTree Media LLC.
 Upstream revision, modifications, copyright and license are in licenses/codex/.
 
 Everything here is pure: text in, styled lines out. A line is a list of (style, text)

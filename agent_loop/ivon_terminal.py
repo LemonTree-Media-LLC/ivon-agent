@@ -1,5 +1,6 @@
 # AI_OWNED
-"""Ivon terminal, with Python adaptations of OpenAI Codex. See licenses/codex/CHANGES.md.
+"""Ivon terminal, with Python adaptations of OpenAI Codex (Apache-2.0), ported from Rust and changed by
+LemonTree Media LLC. See licenses/codex/CHANGES.md.
 
 Like Codex's inline mode, finished cells are printed into the terminal's own scrollback
 and only the live part (running tool, streaming line, status, composer, popups) is redrawn.

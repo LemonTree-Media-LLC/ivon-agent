@@ -27,8 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PROJECT = "ivon-agent"
 TWINE = "twine==7.0.0"
 PYTHONS = ("3.10", "3.11", "3.12", "3.13", "3.14")
-CONTENTS = re.compile(r"(ivon|agent_loop)/|(README\.md|LICENSE|pyproject\.toml|\.gitignore|PKG-INFO)$|ivon_agent-[^/]+\.dist-info/")
+CONTENTS = re.compile(r"(ivon|agent_loop)/|(README\.md|LICENSE|NOTICE|pyproject\.toml|\.gitignore|PKG-INFO)$|ivon_agent-[^/]+\.dist-info/")
 GENERATED = re.compile(r"PKG-INFO$|ivon_agent-[^/]+\.dist-info/")
+LEGAL = ("LICENSE", "NOTICE", *(f"agent_loop/licenses/codex/{name}" for name in ("LICENSE", "NOTICE", "CHANGES.md")))
 PRIVATE = {
     "a personal path": re.compile(r"/(?:home|Users)/[a-z][\w.-]*/"),
     "a key": re.compile(r"\b(?:sk-[\w-]{20,}|pypi-[\w-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|dp\.\w+\.\w{20,}|AIza[\w-]{30,})"),
@@ -60,7 +61,10 @@ def problems(artifacts: list[Path], tracked: set[str]) -> list[str]:
     """Everything in the built files that must not be published. Names the place, never the text."""
     found = []
     for artifact in artifacts:
-        for name, data in members(artifact).items():
+        files = members(artifact)
+        shipped = {name.partition(".dist-info/licenses/")[2] or name for name in files}
+        found += [f"{artifact.name}: {name} is missing" for name in LEGAL if name not in shipped]
+        for name, data in files.items():
             where = f"{artifact.name}: {name}"
             if not CONTENTS.match(name):
                 found.append(f"{where} is not part of the package")
