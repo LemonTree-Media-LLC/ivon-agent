@@ -12,7 +12,7 @@ import sys
 
 from agent_loop.coding import coding_tools
 from agent_loop.runtime import DockerRuntime, MAX_CAPTURE_BYTES, RunResult
-from agent_loop.tools import DONE_TOOL, ToolCall, build_registry
+from agent_loop.tools import DONE_TOOL, Tool, ToolCall, build_registry
 
 
 class Workspace(DockerRuntime):
@@ -21,6 +21,14 @@ class Workspace(DockerRuntime):
         self.cwd = Path.cwd()
         self._mounts = [{"container_path": str(self.cwd), "read_only": False}]
         self._control_socket = self._sandbox = None
+
+    def search_result(self, ref, query):
+        from agent_loop.embed import SavedResults
+        path = Path(ref)
+        if path.parent != self.root or not path.match("tool-result-*.txt") or path.is_symlink():
+            raise ValueError("use the saved result path from this session")
+        text = self.read_bytes(ref, max_bytes=MAX_CAPTURE_BYTES).decode(errors="replace")
+        return SavedResults({ref: text}).search(ref, query)
 
     def _mount_identity(self, path):
         return nullcontext()
@@ -83,7 +91,10 @@ class Workspace(DockerRuntime):
 def serve(scratch):
     runtime = Workspace(scratch)
     try:
-        serve_tools(build_registry(runtime, extra=coding_tools(runtime)))
+        search = Tool("search_result", "Search saved output by exact text. Use the full Saved to path as ref.",
+                      {"type": "object", "properties": {"ref": {"type": "string"}, "query": {"type": "string"}},
+                       "required": ["ref", "query"]}, runtime.search_result)
+        serve_tools(build_registry(runtime, extra=[*coding_tools(runtime), search]))
     finally:
         runtime.teardown()
 

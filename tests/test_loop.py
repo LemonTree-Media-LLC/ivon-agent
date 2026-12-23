@@ -43,6 +43,46 @@ class DirectAnswerTests(unittest.TestCase):
         self.assertEqual(run.answer, "")
 
 
+class ReadHistoryTests(unittest.TestCase):
+    def test_repeat_then_changed_and_reverted_lines(self):
+        saved = {}
+        def save(text):
+            saved["copy"] = text
+            return "Saved to copy"
+
+        reads = loop.ReadHistory(save)
+        for name in ("fs_read", "exec_command"):
+            outputs = []
+            for text in ("a", "a", "b", "a"):
+                result = ToolResult(True, text * 4000)
+                reads.shorten(name, "same range", result)
+                outputs.append(result.output)
+            self.assertIn("Unchanged output", outputs[1])
+            self.assertEqual(saved["copy"], outputs[0])
+            self.assertEqual(outputs[2:], ["b" * 4000, "a" * 4000])
+
+    def test_repeat_leaves_tools_available_and_refreshes_changed_lines(self):
+        contents = iter(["before" * 500, "before" * 500, "after" * 500])
+        read = Tool("fs_read", "", {}, lambda: next(contents))
+        turns = [ModelTurn(None, [ToolCall(str(i), "fs_read", "{}")], None, "completed") for i in range(3)]
+        turns.append(ModelTurn(None, [ToolCall("end", "done", '{"answer":"ok"}')], None, "completed"))
+        with patch.object(loop, "generate", side_effect=turns) as generate, redirect_stderr(io.StringIO()):
+            run = loop.agent_loop("check", DockerRuntime(), builtins=False, extra_tools=[read],
+                                  save_tool_result=lambda text: "Saved to file")
+        outputs = [m["output"] for m in run.messages if "output" in m]
+        self.assertIn("Unchanged output", outputs[1])
+        self.assertEqual(outputs[2], "after" * 500)
+        self.assertIn("fs_read", [t["name"] for t in generate.call_args_list[2].kwargs["tools"]])
+
+    def test_rolling_limit_archives_older_outputs(self):
+        reads = loop.ReadHistory(lambda text: "Saved to copy")
+        items = [{"output": "x" * 20000} for _ in range(6)]
+        for item in items:
+            reads.remember(item)
+        self.assertIn("Saved to copy", items[0]["output"])
+        self.assertEqual(len(items[-1]["output"]), 20000)
+
+
 class RepeatedCallTests(unittest.TestCase):
     def run_calls(self, turns, outputs=None, max_steps=20):
         requests, executed = [], []
