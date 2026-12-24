@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from agent_loop.runtime import DockerRuntime
-from agent_loop.context import ContextBudget, model_limits
+from agent_loop.context import ContextBudget, model_limits, work_record
 from agent_loop.loop import AgentRun
-from agent_loop.providers import ChatProvider, OpenAIProvider, ModelTurn, Usage, ToolCall, resendable, resendable_arguments
+from agent_loop.providers import ChatProvider, OpenAIProvider, ModelTurn, Usage, ToolCall, model_spec, resendable, resendable_arguments
 from tests.test_providers import FakeClient, pair, status_error
 from voice import bridge
 
@@ -176,6 +176,81 @@ class ResponseBudgetTests(unittest.TestCase):
         self.assertIn('second', calls[1][0])
         self.assertTrue(any(c.args[0]['type'] == 'context_cleared' for c in emit.call_args_list))
         self.assertFalse(emit.call_args.args[0]['ok'])
+
+
+class WorkRecordTests(unittest.TestCase):
+    """What a summary may not lose: a run of 2026-12-23 forgot every MCP command that had worked and did them again."""
+    @staticmethod
+    def ran(command, stdout='', code=0, name='mcp__lemon__execute'):
+        body = json.dumps({'ok': code == 0, 'result': {'exit_code': code, 'stdout': stdout, 'stderr': 'boom' if code else '', 'limited': False}})
+        return [{'type': 'function_call', 'call_id': command, 'name': name, 'arguments': json.dumps({'command': command})},
+                {'type': 'function_call_output', 'call_id': command, 'output': body if code == 0 else 'error: ' + body}]
+
+    def test_mcp_commands_are_recorded_by_what_they_did(self):
+        script = ("cd /workspace/research && python3 - <<'EOF'\nimport urllib.request\n"
+                  "d = urllib.request.urlopen('https://patents.google.com/patent/US1219881A/en').read()\n"
+                  "open('zipper.html', 'wb').write(d)\nEOF")
+        record = work_record([*self.ran(script, 'saved 91233 bytes'), *self.ran('rgba whoami', 'user_id: 1'), *self.ran('curl x', code=127)])
+        self.assertIn('https://patents.google.com/patent/US1219881A/en zipper.html: exit 0, saved 91233 bytes', record)
+        self.assertIn('rgba whoami: exit 0, user_id: 1', record)
+        self.assertIn('Recent failures: curl x: error: exit 127, boom', record)
+        self.assertNotIn('urllib', record)
+
+    def test_a_result_that_was_cut_off_still_reads_as_a_result(self):
+        call, result = self.ran('cat page.txt', 'line "one"\nline two ' * 2000)
+        result['output'] = result['output'][:8000] + '\n... [truncated 9000 chars]'
+        self.assertIn('cat page.txt: exit 0, line "one" line two line "one"', work_record([call, result]))
+
+    def test_a_repeated_command_does_not_push_out_the_others(self):
+        items = [item for n in range(4) for item in self.ran(f'step {n}')] + self.ran('poll') * 20
+        record = work_record(items)
+        self.assertEqual(record.count('poll'), 1)
+        self.assertLess(record.index('step 0'), record.index('step 3'))
+        self.assertEqual(work_record(self.ran('rgba whoami', name='mcp__rgba__query')), '')
+
+
+class SummaryFrequencyTests(unittest.TestCase):
+    def test_a_summary_leaves_room_for_many_more_steps(self):
+        for provider, model in (('qwen', 'qwen4'), ('together', 'kimi-k3')):  # Kimi always reasons, so its handoff is given more room
+            with self.subTest(model=model), patch.dict(os.environ, {'PROVIDER': provider, 'MODEL': model}):
+                self.check_frequency()
+
+    def check_frequency(self):
+        budget = ContextBudget(window=32_768, output=4096)
+        messages = [{'role': 'system', 'content': 'rules'}, {'role': 'user', 'content': 'task ' * 2000}]
+        notes, summaries, calls = [], [], 0
+        def summarize(**kwargs):
+            notes.append(kwargs['messages'][0]['content'])
+            return ModelTurn('note', None, None, 'completed')
+        for step in range(60):
+            messages += [{'type': 'function_call', 'call_id': str(step), 'name': 'x', 'arguments': '{}'},
+                         {'type': 'function_call_output', 'call_id': str(step), 'output': 'y' * 3000}]
+            view, _ = budget.request(messages, [], 1, 4096, summarize, None)
+            calls, before = budget.summary_calls, calls
+            if calls > before:  # one summary may take several calls
+                summaries.append(step)
+                self.assertLessEqual(budget.size(view, [], bytes_per_token=3) + 4096, 32_768 * 0.5)
+            self.assertEqual(view[-1]['call_id'], str(step))
+        self.assertGreaterEqual(min(b - a for a, b in zip(summaries, summaries[1:])), 10)
+        self.assertIn('source URL', notes[0])
+
+
+class OutputRoomTests(unittest.TestCase):
+    def sent(self, window):
+        limits = []
+        def generate(**kwargs):
+            limits.append(kwargs.get('max_output_tokens'))
+            return ModelTurn('done', None, None, 'completed')
+        with patch.dict(os.environ, {'PROVIDER': 'qwen', 'MODEL': 'qwen4', 'CONTEXT_WINDOW_TOKENS': str(window)}), patch.object(loop, 'generate', generate):
+            for name in ('MAX_OUTPUT_TOKENS', 'QWEN_MAX_OUTPUT_TOKENS'):
+                os.environ.pop(name, None)
+            loop.agent_loop('hi', None, system_prompt='rules', verbose=False, builtins=False, allow_text=True)
+        return limits
+
+    def test_qwen_4_has_room_to_finish_reasoning_unless_the_window_is_narrow(self):
+        self.assertEqual(model_spec('qwen4', 'qwen').max_output, 12_288)
+        self.assertEqual(self.sent(262_144), [None])  # the catalog's own limit applies
+        self.assertEqual(self.sent(32_768), [8192])
 
 
 class QwenCountingTests(unittest.TestCase):

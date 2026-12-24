@@ -394,7 +394,7 @@ class ResumeTests(unittest.TestCase):
     def test_blank_sampling_settings_are_unset(self):
         code, err, _ = self.ivon("-p", "q", QWEN_SEED="", QWEN_TEMPERATURE=" ")
         self.assertEqual(code, 0, err)
-        self.assertEqual((Model.requests[-1]["seed"], Model.requests[-1]["temperature"]), (providers.DEFAULT_SEED, providers.DEFAULT_TEMPERATURE))
+        self.assertEqual((Model.requests[-1]["seed"], Model.requests[-1]["temperature"]), (providers.DEFAULT_SEED, providers.CATALOG["qwen"]["qwen4"].temperature))
 
     def test_a_key_in_the_file_stays_with_the_address_in_the_file(self):
         file = self.base / "keys.env"

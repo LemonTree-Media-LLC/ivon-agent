@@ -101,6 +101,17 @@ class QwenLanguageTests(unittest.TestCase):
         ChatProvider('fireworks', client=client).generate('你好', 'glm-5.3', None)
         self.assertNotIn(QWEN_ENGLISH_ONLY, str(client.seen['messages']))
 
+    def test_a_later_user_message_leaves_the_earlier_prompt_unchanged(self):
+        # The server reuses only an unchanged start of the prompt.
+        def sent(messages):
+            client = FakeClient()
+            ChatProvider('qwen', client=client).generate(messages, 'qwen4', None)
+            return client.seen['messages']
+        task = [{'role': 'system', 'content': 'Rules'}, {'role': 'user', 'content': 'Write a script.'}]
+        picture = [{'type': 'input_text', 'text': 'Image observations:'}, {'type': 'input_image', 'image_url': 'data:,'}]
+        for later in ('Progress check: 30 of 100 steps used.', picture):
+            self.assertEqual(sent(task + [{'role': 'user', 'content': later}])[:2], sent(task))
+
 
 class RoomNoiseTimingTests(unittest.TestCase):
     def test_background_bursts_do_not_start_a_turn(self):

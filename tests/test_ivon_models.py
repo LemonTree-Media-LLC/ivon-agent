@@ -213,7 +213,7 @@ class RequestTests(unittest.TestCase):
         published = {("openai", "gpt-5.4-nano"): 272_000, ("openai", "gpt-6-luna"): 922_000, ("anthropic", "claude-haiku-5-5"): 1_000_000,
                      ("together", "deepseek-v4.1-flash"): 1_000_000, ("together", "glm-5.3"): 1_048_575, ("together", "glm-5.3-flash"): 1_048_575,
                      ("together", "kimi-k3"): 1_048_576, ("fireworks", "glm-5.3"): 1_048_576, ("fireworks", "glm-5.3-flash"): 1_048_576,
-                     ("fireworks", "kimi-k3"): 1_048_576, ("fireworks", "nemotron-lightning-3.5"): 262_144, ("qwen", "qwen4"): 32_768}
+                     ("fireworks", "kimi-k3"): 1_048_576, ("fireworks", "nemotron-lightning-3.5"): 262_144, ("qwen", "qwen4"): 262_144}
         offered = {(provider, model) for provider, models in display.SUPPORTED.items() for model in models}
         self.assertEqual(offered - set(published), {("fireworks", "qwen-3.8-max")})
         for (provider, model), limit in published.items():
@@ -254,6 +254,47 @@ class RequestTests(unittest.TestCase):
             attach_images(messages, [image], "look", provider=wrapped)
         self.assertEqual(messages[0]["content"], [image])
 
+    def test_qwen_4_is_sampled_at_its_own_temperature_unless_one_is_set(self):
+        sent = {}
+        for model, env in (("qwen4", {}), ("qwen3.5-9b", {}), ("qwen4", {"QWEN_TEMPERATURE": "0.3"})):
+            client = FakeClient()
+            with patch.dict(os.environ, {"PROVIDER": "qwen", "QWEN_MODEL": model, **env}):
+                ChatProvider("qwen", client=client).generate([], model, None)
+            sent[model, *env.values()] = client.seen["temperature"]
+        self.assertEqual(sent, {("qwen4",): 1.0, ("qwen3.5-9b",): 0.6, ("qwen4", "0.3"): 0.3})
+
+    def test_qwen_4_gets_its_earlier_reasoning_back_and_no_other_model_does(self):
+        history = [{"role": "user", "content": "count"}, {"role": "assistant", "content": "Looking.", "reasoning": "List first."},
+                   {"type": "function_call", "call_id": "a", "name": "run", "arguments": "{}"},
+                   {"type": "function_call", "call_id": "b", "name": "run", "arguments": "{}"},
+                   {"type": "function_call_output", "call_id": "a", "output": "1"}, {"type": "function_call_output", "call_id": "b", "output": "2"},
+                   {"type": "function_call", "call_id": "c", "name": "run", "arguments": "{}", "reasoning": "Now the largest."},
+                   {"type": "function_call_output", "call_id": "c", "output": "3"}]
+        def sent(backend, model):
+            client = FakeClient()
+            ChatProvider(backend, client=client).generate(history, model, None)
+            return [m for m in client.seen["messages"] if m["role"] == "assistant"]
+        first, second = sent("qwen", "qwen4")
+        self.assertEqual((first["content"], first["reasoning_content"], len(first["tool_calls"])), ("Looking.", "List first.", 2))
+        self.assertEqual((second["reasoning_content"], len(second["tool_calls"])), ("Now the largest.", 1))
+        self.assertNotIn("reasoning", json.dumps([sent("qwen", "qwen3.5-9b"), sent("together", "kimi-k3"), providers.resendable(history)]))
+        self.assertIn("reasoning", history[1])
+
+    def test_qwen_4_takes_the_effort_levels_of_its_chat_template(self):
+        def sent(model, **kw):
+            client = FakeClient()
+            ChatProvider("qwen", client=client, reasoning_effort="low").generate("hi", model, None, **kw)
+            return client.seen["extra_body"]["chat_template_kwargs"]
+        self.assertEqual(sent("qwen4"), {"enable_thinking": True, "reasoning_effort": "low"})
+        self.assertEqual(sent("qwen4", thinking=True), {"enable_thinking": True, "reasoning_effort": "low"})
+        self.assertEqual(sent("qwen4", thinking=False), {"enable_thinking": False})
+        self.assertEqual(sent("qwen3.5-9b"), {"enable_thinking": True})
+
+    def test_only_qwen_4_reports_its_reasoning_to_the_loop(self):
+        provider = ChatProvider("qwen", client=FakeClient())
+        for model, kept in (("qwen4", "Think."), ("qwen3.5-9b", None)):
+            self.assertEqual(provider._to_turn("hi", [], None, "stop", model, reasoning=" Think.\n").reasoning, kept)
+
     def test_a_model_that_always_reasons_gets_room_to_write_its_handoff(self):
         limits = {}
         for model in ("kimi-k3", "deepseek-v4.1-flash"):
@@ -268,7 +309,7 @@ class RequestTests(unittest.TestCase):
                 items.append({"role": "user", "content": "now"})
                 budget.request(items, [], len(items) - 1, None, generate, Mock())
         self.assertGreaterEqual(limits["kimi-k3"], 8192)
-        self.assertEqual(limits["deepseek-v4.1-flash"], 1024)
+        self.assertEqual(limits["deepseek-v4.1-flash"], 4096)  # twice the 2,730 it aims for, but no more than the run's longest answer
 
 
     def test_a_model_that_always_reasons_gets_room_to_describe_an_image_batch(self):

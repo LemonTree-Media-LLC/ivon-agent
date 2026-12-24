@@ -473,7 +473,7 @@ def web_fetch(web: WebClient, url: str, prompt: str | None = None) -> ToolResult
 DONE_TOOL = "done"
 
 
-def done(answer: str) -> ToolResult:
+def done(answer: str, completed: bool = True) -> ToolResult:
 	"""Terminal tool: the model calls it to submit its final answer, success or failure.
 
 	agent_loop ends the run on the first ok=True result from this tool. A bad call (no
@@ -482,7 +482,7 @@ def done(answer: str) -> ToolResult:
 	"""
 	if not answer.strip():
 		raise ValueError("answer must be a non-empty string holding the full final reply")
-	return ToolResult(ok=True, output=answer, metadata={"final": True})
+	return ToolResult(ok=True, output=answer, metadata={"final": True, "completed": completed is not False})
 
 
 # ---------------------------------------------------------------------------
@@ -496,7 +496,7 @@ BUILTIN_TOOLS = ("image_view", "fs_list", "fs_read", "fs_search", "fs_write", "f
 
 def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = None,
                    web: WebClient | None = None, *, extra: Iterable[Tool] = (),
-                   builtins: bool = True) -> ToolRegistry:
+                   builtins: bool = True, report_outcome: bool = False) -> ToolRegistry:
 	"""Every tool that touches the world is bound to `runtime` here.
 
 	This is the enforcement point. There is no module-level registry, so no caller can
@@ -512,6 +512,7 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 
 	`extra` adds tools built elsewhere (MCP's). `builtins=False` leaves out every tool in
 	BUILTIN_TOOLS, so the registry holds `done` and `extra` only and needs no runtime.
+	`report_outcome=True` makes `done` say whether the task was completed.
 	"""
 	done_tool = Tool(
 		name=DONE_TOOL,
@@ -533,6 +534,10 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 		},
 		execute=done,
 	)
+	if report_outcome:
+		done_tool.input_schema["properties"]["completed"] = {
+			"type": "boolean", "description": "true if the task was carried out, false if it was not."}
+		done_tool.input_schema["required"].append("completed")
 	tools = [done_tool, *extra]
 	if builtins:
 		if runtime is None:

@@ -21,7 +21,7 @@ import time
 
 from . import ivon_display as display
 from .ivon_display import COMMANDS, DIM, compact_tokens, elapsed_compact, matching_commands
-from .loop import TASK_RULES, TurnControl, agent_loop
+from .loop import TASK_RULES, TurnControl, agent_loop, is_prompt
 from . import ivon_account
 from .coding import coding_tools
 from .providers import ADDRESSES, DEFAULT_PROVIDER, ON_COVER, RETRY_WAIT, TRACKER, RetryWait, Stopped, default_model, describe, model_spec, retirement, server_url
@@ -459,7 +459,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     answer = None  # the streaming answer: markdown state, unfinished line, whether anything was printed
     printed_answer = False
     history = runtime.conversation.get("messages", [])
-    prompts = [m["content"] for m in history if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    prompts = [m["content"] for m in history if is_prompt(m)]
     previous = len(prompts)
     history_draft = ""
 
@@ -1225,7 +1225,7 @@ def terminal(runtime, args, *, keyboard=None, screen=None):
     app.timeoutlen = 0.05
 
     emit(display.header(args.version, display.short_path(location), columns()), gap=False)
-    visible = [m for m in history if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    visible = [m for m in history if is_prompt(m) or m.get("role") == "assistant" and isinstance(m.get("content"), str)]
     if visible:
         for message in visible[-20:]:
             if message["role"] == "user":

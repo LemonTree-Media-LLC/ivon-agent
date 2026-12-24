@@ -19,7 +19,7 @@ from datetime import datetime
 from hashlib import sha256
 from dataclasses import asdict, dataclass
 from threading import Lock
-from typing import Callable, Iterable, Literal
+from typing import Callable, Iterable, Literal, Sequence
 from uuid import uuid4
 
 from .providers import (
@@ -343,6 +343,11 @@ MAX_REPEATED_TURNS = 3
 MAX_SILENT_POLLS = 20  # how often in a row a running command may say nothing new and still count as progress
 MAX_REREADS = 5  # how often one result may count as new again after a summary removed it
 MAX_RECOVERY_TURNS = 2
+REPETITION_WARNING = (
+	"Your recent tool calls repeated earlier calls with identical results, so nothing changed. If you meant to change "
+	"something, such as a shorter text, compare what you sent: it was the same as before. Take a different step now. "
+	"Edit only the part that has to change, or accept it as it is and go on to the next unfinished part of the task."
+)
 REPETITION_NUDGE = (
 	"Your recent tool calls repeated earlier calls with identical results and made no "
 	"progress. Stop searching or retrying. Only `done` is available now. Use the evidence "
@@ -361,6 +366,18 @@ TRUNCATION_NUDGE = (
 	"a list - goes into a file with the file tools, and programs are run with the shell; "
 	"`done` is only for a short report of what you did and where it is."
 )
+PROGRESS_NOTE = (
+	"Progress check: {used} of {limit} steps used, {left} left. If the task is finished, call done. If its result is not "
+	"written yet, stop gathering: write and save it now from what you already have, then use the steps left to check and correct it."
+)
+LOOP_NOTES = (STALL_NUDGE, REPETITION_WARNING, REPETITION_NUDGE, TRUNCATION_NUDGE.split("{")[0], PROGRESS_NOTE.split("{")[0],
+              "Image observations:", "image_view could not attach images")
+
+
+def is_prompt(item):
+	"""A text message from the user, not one of the notes the loop writes itself."""
+	content = item.get("content")
+	return item.get("role") == "user" and isinstance(content, str) and not content.startswith(LOOP_NOTES)
 
 
 PERSONA = '''
@@ -425,10 +442,11 @@ def agent_loop(
 	on_event: OnEvent | None = None,
 	save_tool_result: Callable[[str], str] | None = None,
 	max_tool_output: int = MAX_OUTPUT_CHARS,
-	nudge_steps: int | None = None,
+	nudge_steps: int | Sequence[int] | None = None,
 	tracker: CostTracker | None = None,
 	allow_text: bool = False,
 	control: TurnControl | None = None,
+	report_outcome: bool = False,
 ) -> AgentRun:
 	"""Run until a successful done call or, with allow_text, a complete text reply.
 
@@ -442,6 +460,8 @@ def agent_loop(
 
 	`extra_tools` and `builtins` go to build_registry: MCP-only is `runtime=None,
 	builtins=False`. `on_event` receives the run as events (module docstring).
+	`report_outcome` makes `done` say whether the task was completed, and answers the first
+	"no" of a run that has used less than half its steps with the steps it has left.
 	`tracker` counts this run's model calls apart from the process's own TRACKER.
 	"""
 	ask = partial(generate, tracker=tracker) if tracker else generate
@@ -455,11 +475,11 @@ def agent_loop(
 			answer_stream(t, kind)
 	if max_tool_output <= 0:
 		raise ValueError("max_tool_output must be positive")
-	registry = build_registry(runtime, allow=tools, extra=extra_tools, builtins=builtins)
+	registry = build_registry(runtime, allow=tools, extra=extra_tools, builtins=builtins, report_outcome=report_outcome)
 	if save_tool_result is not None:
 		registry.save_result = save_tool_result
 	context_budget = context_budget or ContextBudget()
-	if max_output_tokens is None and context_budget.mode == "compaction" and context_budget.output >= context_budget.window:
+	if max_output_tokens is None and context_budget.mode == "compaction" and context_budget.output > context_budget.window // 4:
 		max_output_tokens = context_budget.window // 4
 	if allow_text:
 		system_prompt += "\nAnswer directly in plain text or use `done`. Use tools only if needed."
@@ -502,13 +522,14 @@ def agent_loop(
 	seen_results = {}  # each call and result: where its latest output is, and how often it came
 	reads = ReadHistory(registry.save_result if runtime is not None else None)
 	repeated = 0
-	recovery = False
+	recovery = warned = gave_up = False
 	recovery_turns = 0
+	nudges = {nudge_steps} if isinstance(nudge_steps, int) else set(nudge_steps or ())
 	for step in range(1, max_steps + 1):
 		if stopping():
 			return finish_run("interrupted", step - 1)
 		if control and control.pending:
-			recovery = False
+			recovery = warned = False
 			stalled = repeated = recovery_turns = 0
 		if recovery:
 			if recovery_turns >= MAX_RECOVERY_TURNS:
@@ -524,12 +545,10 @@ def agent_loop(
 				managed_provider = make_provider(credential=runtime.credentials.credential)
 			elif context_budget.mode == "compaction" and os.getenv("PROVIDER", "").lower() == "qwen":
 				managed_provider = make_provider()
-			reminder = None
-			if step - 1 == nudge_steps:
-				reminder = Message(role="user", content=(
-					f"Model steps left: {max_steps - nudge_steps}. "
-					f"This is taking a bit long. You've used {nudge_steps} of {max_steps} steps. "
-					"Do you have enough to answer? If so, call done. Otherwise, focus on what you still need."))
+			if step - 1 in nudges:
+				# It stays: a note taken back is forgotten, and the server then has to read the changed prompt again.
+				messages.append(Message(role="user", content=PROGRESS_NOTE.format(
+					used=step - 1, limit=max_steps, left=max_steps - step + 1)))
 			# Recheck after compaction. Corrections belong after a complete tool batch
 			# and must fit the same model window and step budget as the original task.
 			while True:
@@ -538,7 +557,7 @@ def agent_loop(
 				if pending:
 					candidate = messages + [Message(role="user", content=text) for text in pending]
 				request_messages, cleared = context_budget.request(
-					candidate, schema, current_start, max_output_tokens, ask, managed_provider, reminder, thinking=thinking)
+					candidate, schema, current_start, max_output_tokens, ask, managed_provider, thinking=thinking)
 				if stopping():
 					return finish_run("interrupted", step - 1)
 				if not control:
@@ -594,6 +613,7 @@ def agent_loop(
 		stalled = 0
 
 		direct = allow_text and not recovery and not turn.tool_calls and turn.stop_reason == "completed"
+		first = len(messages)
 		if turn.text and not direct:
 			messages.append(Message(role='assistant', content=turn.text))
 		for call in turn.tool_calls or []:
@@ -603,6 +623,8 @@ def agent_loop(
 				name=call.name,
 				arguments=call.arguments,
 			))
+		if turn.reasoning and len(messages) > first:
+			messages[first]["reasoning"] = turn.reasoning
 
 		answer = turn.text if direct else None
 		new_result, waiting = False, 0
@@ -623,6 +645,14 @@ def agent_loop(
 				result = ToolResult(ok=False, output="Call blocked: only `done` is available during repetition recovery.")
 			else:
 				result = registry.execute(call)
+				# A model that cannot see its step count may believe it has run out.
+				if (result.metadata.get("completed") is False and report_outcome
+				    and not (gave_up or recovery) and step * 2 < max_steps):
+					gave_up = True
+					result = ToolResult(ok=False, output=(
+						f"The task is not finished and {max_steps - step} of {max_steps} steps are left. Continue from what you "
+						"already have, and try another way past whatever stopped you. If something you cannot change "
+						"blocks the task, call done with completed=false again and name it."))
 			if changed := result.metadata.get("changed_files"):
 				result.output = f"Observed file changes: {json.dumps(changed)}\n{result.output}"
 			# Compare original output before replacing duplicate reads with saved references.
@@ -688,7 +718,11 @@ def agent_loop(
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
 			repeated = 0 if new_result or waiting == len(turn.tool_calls) else repeated + 1
-			if repeated >= MAX_REPEATED_TURNS:
+			if repeated >= MAX_REPEATED_TURNS and not warned:
+				log(f"[LOG] repeated tool results for {repeated} turns; asking for a different step")
+				messages.append(Message(role='user', content=REPETITION_WARNING))
+				repeated, warned = 0, True
+			elif repeated >= MAX_REPEATED_TURNS:
 				log(f"[LOG] repeated tool results for {repeated} turns; restricting recovery to done")
 				messages.append(Message(role='user', content=REPETITION_NUDGE))
 				recovery = True
