@@ -445,6 +445,27 @@ class LoopEventTests(unittest.TestCase):
 			                      on_event=got.append, **kw)
 		return run, got, seen, err.getvalue()
 
+	def test_giving_up_early_is_refused_once_with_the_steps_left(self):
+		quit_ = [("done", '{"answer": "out of turns", "completed": false}')]
+		saved = [("done", '{"answer": "saved", "completed": true}')]
+		run, _, seen, _ = self.run_loop([quit_, saved], max_steps=10, report_outcome=True)
+		self.assertEqual((run.ok, run.answer, run.steps), (True, "saved", 2))
+		self.assertIn("9 of 10 steps are left", seen[1]["messages"][-1]["output"])
+		self.assertIn("completed", seen[0]["tools"][0]["parameters"]["required"])
+		self.assertEqual(self.run_loop([quit_, quit_], max_steps=10, report_outcome=True)[0].steps, 2)
+		self.assertEqual(self.run_loop([quit_], max_steps=2, report_outcome=True)[0].steps, 1)
+		self.assertEqual(self.run_loop([quit_], max_steps=10)[0].steps, 1)
+
+	def test_a_refused_done_is_not_kept_as_an_answer(self):
+		history = [{"role": "user", "content": "go"},
+		           {"type": "function_call", "call_id": "a", "name": "done", "arguments": "{}"},
+		           {"type": "function_call_output", "call_id": "a", "output": "error: not finished"},
+		           {"role": "assistant", "content": "Trying again."},
+		           {"type": "function_call", "call_id": "b", "name": "done", "arguments": "{}"},
+		           {"type": "function_call_output", "call_id": "b", "output": "saved"},
+		           {"role": "assistant", "content": "saved"}]
+		self.assertEqual([m["content"] for m in embed.prompts_and_answers(history)], ["go", "saved"])
+
 	def test_events_for_tool_use_result_and_the_end(self):
 		run, got, seen, _ = self.run_loop([[("mcp__fake__echo", '{"text": "hi"}')], [("done", '{"answer": "said hi"}')]])
 		self.assertTrue(run.ok)
@@ -704,7 +725,7 @@ class CliTests(unittest.TestCase):
 			result = run_cli(["-p", "use echo hi", "--mcp-config", self.config,
 			                  "--max-steps", "4", "--nudge-steps", "1"], stub.url)
 			self.assertEqual(result.returncode, 0, result.stderr)
-			self.assertIn("taking a bit long", Model.requests[1]["messages"][-1]["content"])
+			self.assertIn("Progress check", Model.requests[1]["messages"][-1]["content"])
 
 	def test_usage_errors_exit_2(self):
 		proc = run_cli(["-p", "x", "--output-format", "yaml"], "http://127.0.0.1:9/v1")
@@ -712,25 +733,26 @@ class CliTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-	def test_headless_step_limit_and_one_time_nudge(self):
-		for options, limit, after in [({}, 100, 60), ({"max_steps": 9}, 9, 5),
-		                             ({"max_steps": 4, "nudge_steps": 2}, 4, 2),
-		                             ({"max_steps": 2}, 2, 1), ({"max_steps": 1}, 1, None)]:
+	def test_headless_step_limit_and_progress_checks(self):
+		for options, limit, after in [({}, 100, [30, 60, 85]), ({"max_steps": 9}, 9, [2, 5, 7]),
+		                             ({"max_steps": 4, "nudge_steps": 2}, 4, [2]),
+		                             ({"max_steps": 2}, 2, [1]), ({"max_steps": 1}, 1, [])]:
 			with self.subTest(options=options):
-				calls, nudged = 0, []
+				calls, nudged, sent = 0, [], []
 				def generate(messages, **kwargs):
 					nonlocal calls
 					calls += 1
-					if "taking a bit long" in str(messages):
-						self.assertEqual(messages[-1]["role"], "user")
+					self.assertEqual(messages[:len(sent)], sent)  # only ever added to, so the server can reuse it
+					sent[:] = messages
+					if "Progress check" in str(messages[-1]):
 						nudged.append(calls)
 					call = ToolCall(str(calls), embed.SavedResults.name, json.dumps({"ref": str(calls), "query": "x"}))
 					return ModelTurn(None, [call], None, "completed")
 				with patch.object(loop, "generate", side_effect=generate), redirect_stderr(io.StringIO()):
 					result = embed.run_headless("Look it up", **options)
 				self.assertEqual((result["stop_reason"], result["steps"], calls), ("max_steps", limit, limit))
-				self.assertEqual(nudged, [] if after is None else [after + 1])
-				self.assertNotIn("taking a bit long", str(result["messages"]))
+				self.assertEqual(nudged, [step + 1 for step in after])
+				self.assertEqual(embed.prompts_and_answers(result["messages"])[1:], [{"role": "user", "content": "Look it up"}])
 
 	def test_headless_never_builds_a_container_runtime(self):
 		with Stub() as stub, patch.dict(os.environ, {"PROVIDER": "qwen", "QWEN_BASE_URL": stub.url, "FALLBACK": "none"}), \

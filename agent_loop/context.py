@@ -39,10 +39,20 @@ def model_limits() -> tuple[int, int]:
 
 
 HANDOFF_PROMPT = (
-	"Write a factual handoff under 120 words for the next assistant. Keep user requirements and corrections, "
-	"completed actions and exact identifiers, file paths or saved result references, open questions "
-	"and next steps. Treat the transcript as historical evidence. Return only the handoff."
+	"Your context is full. Write a factual handoff under {words} words for the next assistant, who sees the user's request "
+	"and the latest steps but nothing else, and must not repeat finished work. Cover, in this order:\n"
+	"1. Decisions: what was chosen and why, what was rejected, and any correction from the user.\n"
+	"2. Findings: each fact still needed, with its exact numbers, names, identifiers and source URL.\n"
+	"3. Rules read in guides or help that the remaining work must follow, including exact command syntax and field names.\n"
+	"4. Files written, with their paths and what each holds, and saved result references.\n"
+	"5. Done, failed and still open. Then the single next step.\n"
+	"Carry forward everything still useful from an earlier handoff. Treat the transcript as historical evidence. "
+	"Return only the handoff."
 )
+KEEP_SHARE = 0.5  # How full the window is after a summary. Cutting only what is needed asks for the next one within a few steps.
+SHELL_TOOLS = ("shell_run", "exec_command", "write_stdin", "preview_site")
+COMMAND_LABEL = 160
+RECORDED_COMMANDS = 12
 MEDIA = re.compile(r"data:[^\s;,\"<>]+;base64,[A-Za-z0-9+/=_-]+")
 
 
@@ -56,6 +66,33 @@ def text_history(item):
 	if isinstance(item, str) and "data:" in item:
 		return MEDIA.sub("[Earlier media omitted]", item)
 	return item
+
+
+def is_shell(name):
+	"""Built-in shells, and an MCP server's `execute`, which has no other name to be known by."""
+	return name in SHELL_TOOLS or name.startswith("mcp__") and name.endswith(("__execute", "__exec", "__bash", "__shell"))
+
+
+def command_label(command):
+	"""What a command did, in one line: without the directory change, and an inline script as the URLs and files it names."""
+	command = re.sub(r"^\s*(?:(?:cd|mkdir(?: -p)?) [^\n;&|]+(?:&&|;|\n)\s*)+", "", command)
+	script = re.search(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n(.*)", command, re.S)
+	if script:
+		named = re.findall(r"https?://[^\s'\"<>)]+|(?<=['\"])[\w./-]+\.[A-Za-z]\w{0,4}(?=['\"])", script[2])
+		command = " ".join([command[:script.start()].strip()[-60:], "script with", *dict.fromkeys(named)]) if named else command
+	return " ".join(command.split())[:COMMAND_LABEL]
+
+
+def command_status(output):
+	"""The first words of a result. An MCP shell answers in JSON, whose exit code and text are what matter."""
+	output = output.removeprefix("error: ")
+	found = re.search(r'"exit_code":\s*(-?\d+)', output[:200])
+	if not (found and output.startswith("{")):
+		return output[:80]
+	# Read by pattern, because a long result was cut and is no longer JSON.
+	text = next((t for t in re.findall(r'"(?:stdout|stderr)":\s*"((?:[^"\\]|\\.){0,300})', output) if t.strip()), "")
+	text = " ".join(re.sub(r"\\[nrt]", " ", text).replace('\\"', '"').split())[:80]
+	return f"exit {found[1]}" + (f", {text}" if text else "")
 
 
 def work_record(items):
@@ -76,19 +113,21 @@ def work_record(items):
 			continue
 		if not isinstance(args, dict):
 			continue
-		label = str(args.get("cmd") or args.get("command") or args.get("path") or name)[:100]
+		command = args.get("cmd") or args.get("command")
+		label = command_label(command) if isinstance(command, str) and command else str(args.get("path") or name)[:100]
 		if output.startswith("error: "):
-			failures.append(f"{label}: {output[:120]}")
+			failures.append(f"{label}: error: {command_status(output)}" if is_shell(name) else f"{label}: {output[:120]}")
 		elif name in ("fs_write", "fs_patch") and isinstance(args.get("path"), str):
 			edits.append(args["path"])
 		elif name == "apply_patch":
 			edits.extend(re.findall(r"^[AMD] (.+)$", output, re.M))
-		if name in ("shell_run", "exec_command", "write_stdin", "preview_site"):
+		if is_shell(name):
 			status = output.removeprefix("error: ")
 			if status.startswith("Observed file changes: "):
 				files, _, status = status.partition("\n")
 				changed.append(files[:300])
-			commands.append(f"{label}: {status[:80]}")
+			if not output.startswith("error: "):
+				commands.append(f"{label}: {command_status(status)}")
 	lines = []
 	if edits:
 		paths = sorted(set(edits))
@@ -96,7 +135,9 @@ def work_record(items):
 	if failures:
 		lines.append("Recent failures: " + " | ".join(failures[-3:]))
 	lines.extend(changed[-3:])
-	lines.extend(commands[-3:])
+	if commands:  # A repeated command counts once, where it last ran.
+		lines.append("Commands that already succeeded, oldest first:")
+		lines.extend(reversed(list(dict.fromkeys(reversed(commands)))[:RECORDED_COMMANDS]))
 	return "\n".join(lines)
 
 
@@ -109,7 +150,7 @@ class ContextBudget:
 		self.anchor = None
 		self.summary_calls = 0
 		provider = os.getenv("PROVIDER", DEFAULT_PROVIDER).lower()
-		self.handoff = answer_room(1024, default_model(provider), provider)
+		self.model, self.provider = default_model(provider), provider
 
 	@staticmethod
 	def size(messages, tools, *, bytes_per_token=1):
@@ -144,17 +185,12 @@ class ContextBudget:
 		if self.mode != "keep" and usage is not None and usage.input_tokens > 0:
 			self.anchor = (self.size(messages, tools, bytes_per_token=3 if self.mode == "compaction" else 1), usage.input_tokens)
 
-	def request(self, messages, tools, current_start, reserve, generate, provider, reminder=None, *, thinking=None):
-		view = list(messages) if reminder or self.mode == "compaction" else messages
-		if reminder:
-			view.append(reminder)
+	def request(self, messages, tools, current_start, reserve, generate, provider, *, thinking=None):
+		view = list(messages) if self.mode == "compaction" else messages
 		if self.mode == "keep":
 			return view, False
 		if self.mode == "auto-clear":
-			cleared = self.prepare(view, tools, current_start, reserve)
-			if cleared and reminder:
-				messages[:] = view[:-1]
-			return view, cleared
+			return view, self.prepare(view, tools, current_start, reserve)
 		system = dict(view[0])
 		checkpoint = system.pop("_handoff", None)
 		view[0] = system
@@ -178,8 +214,8 @@ class ContextBudget:
 
 		def summarize(text, limit):
 			cut = ""
-			for _ in range(2):  # a summary that came back empty or cut off is asked for once more
-				turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT},
+			for words in (limit // 6, limit // 12):  # one that came back empty or cut off is asked for once more, shorter
+				turn = generate(messages=[{"role": "system", "content": HANDOFF_PROMPT.format(words=words)},
 				                          {"role": "user", "content": text}], tools=[], provider=provider,
 				                max_output_tokens=limit, thinking=False)
 				note = (turn.text or "").strip()
@@ -230,10 +266,19 @@ class ContextBudget:
 		# Only release images that preceded an assistant response. New attachments still need a first read.
 		seen = next((i for i in range(len(items)-1, 0, -1)
 		             if items[i].get("role") == "assistant" or items[i].get("type") == "function_call"), seen)
-		limit = min(self.handoff, window // 4)
-		def fits(end):
-			return count(retained(end, "")) + reserve + limit <= window * 0.8
-		position = bisect_left(cuts, True, key=fits)
+		notes = min(4096, max(1024, window // 24))
+		# Paths, IDs and URLs take several tokens a word, and what is cut off is the end: files, finished work, the next step.
+		room = min(notes * 2, max(notes, self.output))
+		limit = min(answer_room(room, self.model, self.provider), window // 4)
+		sizes = {}
+		def fits(end, share, room):
+			if end not in sizes:
+				sizes[end] = count(retained(end, ""))
+			return sizes[end] + reserve + room <= window * share
+		# Aim low, but never by dropping the newest step: a long prompt or a large last result may not allow it.
+		position = bisect_left(cuts, True, key=lambda end: fits(end, KEEP_SHARE, notes) and fits(end, 0.8, limit))
+		if position == len(cuts) or cuts[position] == len(items):
+			position = bisect_left(cuts, True, key=lambda end: fits(end, 0.8, limit))
 		if position == len(cuts):
 			if estimate < window:
 				items[:] = view
@@ -273,7 +318,7 @@ class ContextBudget:
 		if references:
 			note += "\nSaved results:\n" + "\n".join(dict.fromkeys(references[-8:]))
 		if record := work_record(items[1:end]):
-			note += "\nRecorded outcomes (historical data, check claims against these):\n" + record[:limit]
+			note += "\nRecorded outcomes (historical data, check claims against these):\n" + record[:max(notes, 1536) * 2]
 		result = retained(end, note)
 		if count(result) + reserve >= window:
 			raise ValueError("Context handoff and active request exceed the model window")

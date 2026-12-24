@@ -26,8 +26,8 @@ from dataclasses import asdict
 
 from . import ivon_account, mcp
 from .context import ContextBudget, model_limits
-from .loop import REPETITION_NUDGE, STALL_NUDGE, TRUNCATION_NUDGE, AgentRun, TurnControl, agent_loop, log
-from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, RETRY_WAIT, CostTracker, RetryWait, default_model, without_keys
+from .loop import AgentRun, TurnControl, agent_loop, is_prompt, log
+from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, RETRY_WAIT, CostTracker, RetryWait, default_model, model_spec, without_keys
 from .tools import DONE_TOOL, Tool
 
 DEFAULT_MAX_STEPS = 100
@@ -43,6 +43,8 @@ SYSTEM_PROMPT = '''
 	- The task ends only when you call `done`, so call it as soon as you have what you need.
 	- Call `done` for either outcome: `answer` is the complete reply for the user, or what
 	  you tried and why it could not be done. Never keep calling tools hoping it changes.
+	- You are told when your steps run low. Until then, a failed lookup is a reason to try
+	  another source or work from what you have, not to stop.
 '''
 
 
@@ -73,11 +75,6 @@ def tool_output_cap() -> int:
 	return min(MAX_TOOL_OUTPUT_CHARS, model_limits()[0] // 4)
 
 
-# User messages the loop writes itself; an earlier turn's prompt is any other.
-LOOP_NOTES = (STALL_NUDGE, REPETITION_NUDGE, TRUNCATION_NUDGE.split("{")[0], "Image observations:",
-              "image_view could not attach images")
-
-
 def prompts_and_answers(history: list) -> list:
 	"""Earlier turns as each prompt and its `done` answer, without their tool traffic."""
 	kept, done_calls, prev = [], set(), {}
@@ -85,9 +82,9 @@ def prompts_and_answers(history: list) -> list:
 		role, content = item.get("role"), item.get("content")
 		if item.get("type") == "function_call" and item.get("name") == DONE_TOOL:
 			done_calls.add(item.get("call_id"))
-		answer = role == "assistant" and prev.get("type") == "function_call_output" and prev.get("call_id") in done_calls
-		prompt = role == "user" and isinstance(content, str) and not content.startswith(LOOP_NOTES)
-		if role == "system" or answer or prompt:
+		answer = role == "assistant" and prev.get("type") == "function_call_output" and prev.get("call_id") in done_calls \
+		         and prev.get("output") == content  # not a refused `done`
+		if role == "system" or answer or is_prompt(item):
 			kept.append(item)
 		prev = item
 	return kept
@@ -130,6 +127,10 @@ def totals(tracker: CostTracker) -> dict:
 	        "refused_attempts": tracker.refused_attempts}
 
 
+# Early enough to stop open-ended research while there is still room to produce, check and save the work.
+NUDGE_SHARES = (30, 60, 85)
+
+
 def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=None,
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, nudge_steps: int | None = None, max_output_tokens: int | None = None,
@@ -146,7 +147,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	if nudge_steps is not None and (type(nudge_steps) is not int or not 1 <= nudge_steps < max_steps):
 		raise Refused("--nudge-steps must be a positive integer less than --max-steps")
 	if nudge_steps is None and max_steps > 1:
-		nudge_steps = max(1, max_steps * 60 // 100)
+		nudge_steps = sorted({max(1, max_steps * share // 100) for share in NUDGE_SHARES})
 	if allowed_tools is not None:
 		check_allowed(allowed_tools)
 	emit = on_event or (lambda _: None)
@@ -183,7 +184,8 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking, tracker=tracker,
 			                 extra_tools=tools, builtins=False, on_event=forward, control=control,
 			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
-			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
+			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS),
+			                 report_outcome=True)
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
 		error = without_keys(f"{type(exc).__name__}: {exc}")
 		log(f"[ERROR] {error}")
@@ -218,7 +220,7 @@ def parser() -> argparse.ArgumentParser:
 	p.add_argument("--system-prompt")
 	p.add_argument("--append-system-prompt")
 	p.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS, help="model steps per prompt (default: %(default)s)")
-	p.add_argument("--nudge-steps", type=int, help="send one progress reminder after N steps (default: 60%% of --max-steps)")
+	p.add_argument("--nudge-steps", type=int, help="send one progress reminder after N steps (default: after 30%%, 60%% and 85%% of --max-steps)")
 	p.add_argument("--max-output-tokens", type=int)
 	p.add_argument("--max-tool-output", type=int, help="chars of one MCP result the model sees; default from the window")
 	p.add_argument("--thinking", choices=("on", "off"))
@@ -257,9 +259,13 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 		overrides.update(ivon_account.flagged_server(args.qwen_base_url))
 	if args.effort:
 		if provider == "qwen":
-			if args.effort not in ("off", "on", "none", "high"):
-				print("ivon runner: Qwen takes --effort off or on", file=sys.stderr)
+			spec = model_spec(overrides.get("MODEL") or default_model(), provider)
+			levels = spec.template_efforts if spec else ()
+			if args.effort not in ("off", "on", "none", "high", *levels):
+				print(f"ivon runner: this Qwen model takes --effort {', '.join(('off', 'on', *levels))}", file=sys.stderr)
 				return 2
+			if args.effort in levels:
+				overrides["REASONING_EFFORT"] = args.effort
 			thinking = "off" if args.effort in ("off", "none") else "on"
 			if args.thinking and args.thinking != thinking:
 				print("ivon runner: --effort and --thinking disagree", file=sys.stderr)

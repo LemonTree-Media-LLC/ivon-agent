@@ -184,6 +184,9 @@ class Model:
 	cache_write: float = 1.0  # price of a token written to the cache, as a multiple of `input`
 	# (tokens, input multiple, output multiple): a longer prompt pays these for the whole request.
 	long_prompt: tuple[int, float, float] | None = None
+	keeps_reasoning: bool = False  # its chat template expects its earlier reasoning back; without it, it thinks less and less
+	template_efforts: tuple[str, ...] = ()  # levels its chat template takes, besides on and off
+	temperature: float | None = None  # what its publisher recommends, where that is not DEFAULT_TEMPERATURE
 
 
 # Effort ladders, named once so the tables below stay readable.
@@ -250,9 +253,14 @@ CATALOG: dict[str, dict[str, Model]] = {
 	"qwen": {
 		"qwen3.5-9b": Model(QWEN_MODEL, 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, max_images=4, vision=True, image_batch=4,
 		                         image_formats=_RASTER_IMAGES + ("avif",), rejected_image_formats=("heif", "heic", "pdf")),
-		# Served beside 3.5 by the same endpoint (GET /models, 2026-12-10: 32,768 context, text and image input).
+		# Served beside 3.5 by the same endpoint, two 262,144-token slots since 2026-12-23. The model itself takes 1,048,576.
+		# /tokenize reports the served window, and the smaller of the two is used.
 		# Its image limit and formats are not verified, so only the conservative batch applies.
-		"qwen4": Model("qwen4", 0.0, 0.0, 0.0, _TOGGLEABLE, 32_768, vision=True, image_batch=4),
+		# Temperature from its generation_config.json. At 0.6 it wrote one script nine times over while trying to shorten it (2026-12-23).
+		# Its server closes the reasoning at three quarters of the output limit. At 4,096 it was cut off before
+		# deciding and began the same deliberation again on the next step; at 12,288 it was not (2026-12-24).
+		"qwen4": Model("qwen4", 0.0, 0.0, 0.0, _TOGGLEABLE, 262_144, 12_288, vision=True, image_batch=4,
+		               keeps_reasoning=True, template_efforts=("low", "high", "xhigh"), temperature=1.0),
 	},
 	# Claude through the Messages API (the official SDK, not an OpenAI-compatible shim).
 	# A prompt above 100,000 tokens, cached ones included, costs five times as much; the
@@ -512,13 +520,17 @@ TRACKER = CostTracker()
 # Input message shapes (Responses API `input` items)
 # ---------------------------------------------------------------------------
 
-class Message(TypedDict):
+class Thoughts(TypedDict, total=False):
+	reasoning: str  # on the first item of a turn, from a model that keeps its reasoning
+
+
+class Message(Thoughts):
 	"""A chat turn from the user, system, or assistant."""
 	role: Literal["user", "assistant", "system", "developer"]
 	content: str | list[dict]
 
 
-class FunctionCallItem(TypedDict):
+class FunctionCallItem(Thoughts):
 	"""The assistant's tool call, echoed back into history exactly as the model emitted it."""
 	type: Literal["function_call"]
 	call_id: str
@@ -552,9 +564,10 @@ def resendable_arguments(arguments: str) -> str:
 
 
 def resendable(messages: "Messages") -> "Messages":
-	"""`messages` with every function_call's arguments made safe to send back."""
+	"""`messages` with every function_call's arguments made safe to send back, and without another model's reasoning."""
 	if isinstance(messages, str):
 		return messages
+	messages = [{k: v for k, v in m.items() if k != "reasoning"} if "reasoning" in m else m for m in messages]
 	return [{**m, "arguments": resendable_arguments(m["arguments"])}
 	        if m.get("type") == "function_call" else m for m in messages]
 
@@ -573,6 +586,7 @@ class ModelTurn:
 	usage: Usage | None
 	stop_reason: str | None
 	refused_attempts: int = 0  # requests turned away before a fallback gave this turn
+	reasoning: str | None = None  # only from a model that keeps it
 
 
 OnText = Callable[[str], None]
@@ -825,16 +839,23 @@ class ChatProvider(ProviderClient):
 		self.thinking = thinking if thinking is not None else (
 			os.getenv("QWEN_THINKING", "1") == "1" if b.reasoning_style == "chat_template" else True)
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
-		self.temperature = temperature if temperature is not None else number(
-			"QWEN_TEMPERATURE", os.getenv("QWEN_TEMPERATURE", "").strip() or DEFAULT_TEMPERATURE)
+		chosen = os.getenv("QWEN_TEMPERATURE", "").strip()
+		if temperature is None and chosen:
+			temperature = number("QWEN_TEMPERATURE", chosen)
+		self.temperature = temperature  # None: the model's own
 		self.seed = seed if seed is not None else number(
 			"QWEN_SEED", os.getenv("QWEN_SEED", "").strip() or DEFAULT_SEED, int, float("-inf"))
 		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else max_output_setting()
 
+	def _temperature(self, spec):
+		if self.temperature is not None:
+			return self.temperature
+		return spec.temperature if spec and spec.temperature is not None else DEFAULT_TEMPERATURE
+
 	# -- Responses-style input -> Chat Completions messages --------------------
 
 	@staticmethod
-	def _to_chat_messages(messages: Messages) -> list[dict]:
+	def _to_chat_messages(messages: Messages, keep_reasoning: bool = False) -> list[dict]:
 		if isinstance(messages, str):
 			return [{"role": "user", "content": messages}]
 		out: list[dict] = []
@@ -846,9 +867,10 @@ class ChatProvider(ProviderClient):
 					"type": "function",
 					"function": {"name": item["name"], "arguments": resendable_arguments(item["arguments"])},
 				}
-				# Merge consecutive tool calls into one assistant message (chat format).
-				if out and out[-1]["role"] == "assistant" and out[-1].get("tool_calls") and out[-1].get("content") is None:
-					out[-1]["tool_calls"].append(call)
+				# Merge consecutive tool calls into one assistant message (chat format), after the turn's own text if its reasoning marks it.
+				last = out[-1] if out and out[-1]["role"] == "assistant" else {}
+				if "reasoning_content" in last or last.get("tool_calls") and last.get("content") is None:
+					last.setdefault("tool_calls", []).append(call)
 				else:
 					out.append({"role": "assistant", "content": None, "tool_calls": [call]})
 			elif kind == "function_call_output":
@@ -863,6 +885,8 @@ class ChatProvider(ProviderClient):
 						for part in content
 					]
 				out.append({"role": role, "content": content})
+			if keep_reasoning and item.get("reasoning"):
+				out[-1]["reasoning_content"] = item["reasoning"]
 		return out
 
 	@staticmethod
@@ -892,7 +916,9 @@ class ChatProvider(ProviderClient):
 		"""
 		effective_thinking = self.thinking if thinking is None else thinking
 		if self.backend.reasoning_style == "chat_template":
-			extra_body["chat_template_kwargs"] = {"enable_thinking": effective_thinking}
+			levels = spec.template_efforts if effective_thinking and spec else ()
+			extra_body["chat_template_kwargs"] = {"enable_thinking": effective_thinking, **(
+				{"reasoning_effort": self.reasoning_effort} if self.reasoning_effort in levels else {})}
 			return
 		if self.reasoning_effort and thinking is None:
 			kwargs["reasoning_effort"] = accepted_effort(self.reasoning_effort, kwargs["model"], self.backend.name, self.covering)
@@ -902,7 +928,8 @@ class ChatProvider(ProviderClient):
 
 	def _prompt(self, messages: Messages, model: str, tools: list[dict] | None,
 	            tool_choice: str | None, thinking: bool | None) -> tuple[dict, dict]:
-		chat_messages = self._to_chat_messages(messages)
+		spec = model_spec(model, self.backend.name)
+		chat_messages = self._to_chat_messages(messages, bool(spec and spec.keeps_reasoning))
 		if self.backend.name == "qwen":
 			# Apply to every self-hosted call, including tool-less voice side calls.
 			system = next((m for m in reversed(chat_messages) if m["role"] == "system"), None)
@@ -912,11 +939,11 @@ class ChatProvider(ProviderClient):
 				system["content"] += "\n\n" + QWEN_ENGLISH_ONLY
 			else:
 				system["content"] = [*system["content"], {"type": "text", "text": QWEN_ENGLISH_ONLY}]
-			# Qwen can follow the latest input's language despite the system rule.
-			# Reinforce it beside that input, without changing stored conversation text.
-			user = next((m for m in reversed(chat_messages) if m["role"] == "user"), None)
+			# Qwen can follow an input's language despite the system rule, so reinforce it beside each
+			# input, without changing stored text. Marking only the latest one would change the prompt
+			# from an earlier message on, and the server would have to read all of it again.
 			reminder = "Write your response in English only, regardless of the language above."
-			if user is not None:
+			for user in (m for m in chat_messages if m["role"] == "user"):
 				if isinstance(user["content"], str):
 					user["content"] += "\n\n" + reminder
 				else:
@@ -925,7 +952,7 @@ class ChatProvider(ProviderClient):
 		if tools:
 			params.update(tools=self._to_chat_tools(tools), tool_choice=tool_choice or "auto")
 		extra = {}
-		self._reasoning(params, extra, model_spec(model, self.backend.name), thinking)
+		self._reasoning(params, extra, spec, thinking)
 		return params, extra
 
 	def count_qwen_tokens(self, messages: Messages, model: str, tools: list[dict] | None, *,
@@ -971,7 +998,7 @@ class ChatProvider(ProviderClient):
 			stream = True
 			on_text = on_tool_call = None  # Collect internally for non-streaming callers.
 		kwargs, extra = self._prompt(messages, model, tools, tool_choice, thinking)
-		kwargs.update(timeout=_env("AGENT_TIMEOUT_S", timeout), temperature=self.temperature, top_p=DEFAULT_TOP_P,
+		kwargs.update(timeout=_env("AGENT_TIMEOUT_S", timeout), temperature=self._temperature(spec), top_p=DEFAULT_TOP_P,
 		              seed=self.seed, max_tokens=max_output_tokens or self.max_output_tokens or
 		              (spec.max_output if spec else DEFAULT_MAX_OUTPUT_TOKENS),
 		              extra_body={**extra, "top_k": DEFAULT_TOP_K})
@@ -986,10 +1013,12 @@ class ChatProvider(ProviderClient):
 				for tc in (choice.message.tool_calls or [])
 			]
 			return self._to_turn(text, calls, resp.usage, choice.finish_reason, model,
-			                     cached_header(raw.headers), cap=kwargs["max_tokens"])
+			                     cached_header(raw.headers), cap=kwargs["max_tokens"],
+			                     reasoning=getattr(choice.message, "reasoning_content", None))
 
 		# Streaming: accumulate text + tool-call fragments keyed by index.
 		text_parts: list[str] = []
+		thoughts: list[str] = []
 		pending: dict[int, dict] = {}
 		usage = None
 		finish = None
@@ -1003,6 +1032,8 @@ class ChatProvider(ProviderClient):
 			choice = chunk.choices[0]
 			finish = choice.finish_reason or finish
 			delta = choice.delta
+			if isinstance(thought := getattr(delta, "reasoning_content", None), str):
+				thoughts.append(thought)
 			if delta.content:
 				text_parts.append(delta.content)
 				if on_text:
@@ -1030,10 +1061,10 @@ class ChatProvider(ProviderClient):
 			for i, slot in sorted(pending.items())
 		]
 		return self._to_turn("".join(text_parts) or None, calls, usage, finish, model,
-		                     cached_header(raw.headers), cap=kwargs["max_tokens"])
+		                     cached_header(raw.headers), cap=kwargs["max_tokens"], reasoning="".join(thoughts))
 
 	def _to_turn(self, text, calls, raw_usage, finish_reason, model: str,
-	             cached_from_header: int | None = None, cap: int | None = None) -> ModelTurn:
+	             cached_from_header: int | None = None, cap: int | None = None, reasoning: str | None = None) -> ModelTurn:
 		usage = None
 		if raw_usage is not None:
 			in_details = getattr(raw_usage, "prompt_tokens_details", None)
@@ -1041,12 +1072,11 @@ class ChatProvider(ProviderClient):
 			cached = getattr(in_details, "cached_tokens", 0) or 0
 			if cached_from_header is not None:
 				cached = cached_from_header
-			reasoning = getattr(out_details, "reasoning_tokens", 0) or 0
 			usage = Usage(
 				input_tokens=raw_usage.prompt_tokens,
 				cached_input_tokens=cached,
 				output_tokens=raw_usage.completion_tokens,
-				reasoning_tokens=reasoning,
+				reasoning_tokens=getattr(out_details, "reasoning_tokens", 0) or 0,
 				cost_usd=compute_cost(model, raw_usage.prompt_tokens, cached,
 				                      raw_usage.completion_tokens, self.backend.name),
 			)
@@ -1060,7 +1090,9 @@ class ChatProvider(ProviderClient):
 		if stop == "completed" and cap is not None and usage is not None and usage.output_tokens >= cap:
 			if not calls or any(not _parses(c.arguments) for c in calls):
 				stop = "incomplete"
-		return ModelTurn(text=text, tool_calls=calls or None, usage=usage, stop_reason=stop)
+		spec = model_spec(model, self.backend.name)
+		return ModelTurn(text=text, tool_calls=calls or None, usage=usage, stop_reason=stop,
+		                 reasoning=reasoning.strip() if spec and spec.keeps_reasoning and isinstance(reasoning, str) else None)
 
 
 class QwenProvider(ChatProvider):

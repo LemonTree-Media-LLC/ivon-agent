@@ -305,6 +305,8 @@ it measured Qwen and measured GLM is worse than one that crashed.
   K3 spend the budget thinking before they write a tool call, so the catalog gives them
   32,768 and `MAX_OUTPUT_TOKENS` overrides it. A truncated turn reads from the loop as a
   model that cannot follow instructions, which is the most expensive kind of wrong.
+  Qwen 4 gets 12,288: its server closes the reasoning at three quarters of the limit, and at
+  4,096 half of six writing runs spent their time restarting a cut-off deliberation.
 
 Sources: [Fireworks serverless pricing](https://docs.fireworks.ai/serverless/pricing),
 [Fireworks rate limits](https://docs.fireworks.ai/serverless/rate-limits),

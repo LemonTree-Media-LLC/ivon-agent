@@ -354,8 +354,8 @@ Thinking and tool arguments share that generation budget; reasoning models may
 require a larger budget. The cap does not guarantee a valid final answer or speech duration.
 
 After three consecutive turns that only repeat earlier tool calls with identical
-results, the loop restricts tools to `done` and asks for an answer from the existing
-evidence. That answer comes with `ok` false and `stop_reason` `tools_withdrawn`. A result that a summary
+results, the loop asks once for a different step. After three more it restricts tools to
+`done` and asks for an answer from the existing evidence. That answer comes with `ok` false and `stop_reason` `tools_withdrawn`. A result that a summary
 removed from the conversation may come again up to five times without counting as a repeat. Recovery gets at most two model turns, then stops with `stalled` if no valid
 answer is submitted. Changed results reset the repetition counter, so polling that
 makes progress can continue. Preamble, emotion, and page-extraction side calls keep

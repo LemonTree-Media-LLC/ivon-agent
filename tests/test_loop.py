@@ -93,6 +93,8 @@ class ReadHistoryTests(unittest.TestCase):
         self.assertIn("Saved to copy", items[0]["output"])
         self.assertEqual(len(items[-1]["output"]), 20000)
 
+STOPPED_AFTER = 2 * loop.MAX_REPEATED_TURNS  # repeats: a warning first, then the tools go
+
 
 class RepeatedCallTests(unittest.TestCase):
     def run_calls(self, turns, outputs=None, max_steps=20):
@@ -131,21 +133,28 @@ class RepeatedCallTests(unittest.TestCase):
 
     def test_identical_search_recovers_with_answer_and_normalizes_json(self):
         turns = [self.search(), [('web_search', '{"limit":15,"query":"LOM"}')],
-                 self.search(), self.search(), self.finish()]
+                 *[self.search()] * 5, self.finish()]
         run, requests, executed = self.run_calls(turns)
         self.assertEqual((run.ok, run.stop_reason), (False, 'tools_withdrawn'))
         self.assertIn('may be unfinished', run.error)
-        self.assertEqual(run.steps, 5)
-        self.assertEqual(len(executed), 4)
+        self.assertEqual(run.steps, 8)
+        self.assertEqual(len(executed), 7)
+        self.assertEqual([len(r['tools']) for r in requests], [2] * 7 + [1])
         self.assertEqual([t['name'] for t in requests[-1]['tools']], ['done'])
         self.assertIn('identical results', requests[-1]['messages'][-1]['content'])
         self.assertIn('benchmarks', run.answer)
 
+    def test_a_warned_run_keeps_its_tools_and_can_finish(self):
+        run, requests, executed = self.run_calls([self.search()] * 4 + [self.search('new'), self.finish()])
+        self.assertEqual((run.ok, run.stop_reason, len(executed)), (True, 'done', 5))
+        self.assertIn('Take a different step', requests[4]['messages'][-1]['content'])
+        self.assertTrue(all(len(r['tools']) == 2 for r in requests))
+
     def test_alternating_calls_are_also_detected(self):
         run, requests, executed = self.run_calls(
-            [self.search(q) for q in ['A', 'B', 'A', 'B', 'A']] + [self.finish()])
+            [self.search(q) for q in 'ABABABAB'] + [self.finish()])
         self.assertEqual(run.stop_reason, 'tools_withdrawn')
-        self.assertEqual(len(executed), 5)
+        self.assertEqual(len(executed), 8)
         self.assertEqual([t['name'] for t in requests[-1]['tools']], ['done'])
 
     def test_changed_results_allow_polling_to_continue(self):
@@ -161,22 +170,22 @@ class RepeatedCallTests(unittest.TestCase):
         self.assertTrue(all(len(r['tools']) == 2 for r in requests))
 
     def test_ignored_recovery_is_bounded_and_does_not_execute_searches(self):
-        run, requests, executed = self.run_calls([self.search()] * 6)
+        run, requests, executed = self.run_calls([self.search()] * 9)
         self.assertEqual(run.stop_reason, 'stalled')
-        self.assertEqual(run.steps, 6)
-        self.assertEqual(len(requests), 6)
-        self.assertEqual(len(executed), 4)
+        self.assertEqual(run.steps, 9)
+        self.assertEqual(len(requests), 9)
+        self.assertEqual(len(executed), 7)
         self.assertIn('Repeated tool calls', run.error)
 
     def test_malformed_done_can_be_repaired_during_recovery(self):
         run, _, executed = self.run_calls(
-            [self.search()] * 4 + [[('done', '{"answer":')], self.finish()])
+            [self.search()] * 7 + [[('done', '{"answer":')], self.finish()])
         self.assertEqual(run.stop_reason, 'tools_withdrawn')
-        self.assertEqual(run.steps, 6)
-        self.assertEqual(len(executed), 4)
+        self.assertEqual(run.steps, 9)
+        self.assertEqual(len(executed), 7)
 
     def test_recovery_exhaustion_at_step_limit_is_still_stalled(self):
-        run, _, _ = self.run_calls([self.search()] * 6, max_steps=6)
+        run, _, _ = self.run_calls([self.search()] * 9, max_steps=9)
         self.assertEqual(run.stop_reason, 'stalled')
 
     def test_recovery_cannot_exceed_overall_step_limit(self):
@@ -232,14 +241,14 @@ class RereadTests(unittest.TestCase):
             return str(len(reads)) if len(reads) < 6 else sorted(visible)[-1]
         run, reads, summaries, result = self.run_model(act)
         self.assertTrue(summaries)
-        self.assertEqual((run.stop_reason, len(reads)), ('tools_withdrawn', 6 + loop.MAX_REPEATED_TURNS))
+        self.assertEqual((run.stop_reason, len(reads)), ('tools_withdrawn', 6 + STOPPED_AFTER))
         self.assertEqual((result['ok'], result['stop_reason'], result['answer']), (False, 'tools_withdrawn', 'finished'))
 
     def test_reading_the_same_files_for_ever_is_stopped(self):
         run, reads, summaries, _ = self.run_model(lambda visible, reads: str(len(reads) % 6), max_steps=200)
         self.assertGreater(len(summaries), loop.MAX_REREADS)
         self.assertEqual(run.stop_reason, 'tools_withdrawn')
-        self.assertEqual(len(reads), 6 * (1 + loop.MAX_REREADS) + loop.MAX_REPEATED_TURNS)
+        self.assertEqual(len(reads), 6 * (1 + loop.MAX_REREADS) + STOPPED_AFTER)
 
 
 class PollTests(unittest.TestCase):
@@ -263,12 +272,12 @@ class PollTests(unittest.TestCase):
         self.assertEqual(self.poll(*[["write_stdin"]] * 20), ("done", 20))
 
     def test_a_command_that_stays_silent_is_not_polled_for_ever(self):
-        allowed = 1 + loop.MAX_SILENT_POLLS + loop.MAX_REPEATED_TURNS
+        allowed = 1 + loop.MAX_SILENT_POLLS + STOPPED_AFTER
         self.assertEqual(self.poll(*[["write_stdin"]] * (allowed + 1)), ("tools_withdrawn", allowed))
         self.assertEqual(self.poll(*[["write_stdin"]] * 60, chatty=True), ("done", 60))
 
     def test_a_poll_does_not_excuse_other_repeated_calls(self):
-        self.assertEqual(self.poll(*[["look", "write_stdin"]] * (2 + loop.MAX_REPEATED_TURNS)), ("tools_withdrawn", 2 * (1 + loop.MAX_REPEATED_TURNS)))
+        self.assertEqual(self.poll(*[["look", "write_stdin"]] * (2 + STOPPED_AFTER)), ("tools_withdrawn", 2 * (1 + STOPPED_AFTER)))
 
 
 class SteeringTests(unittest.TestCase):

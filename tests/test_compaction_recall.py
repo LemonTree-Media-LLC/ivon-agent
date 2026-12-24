@@ -2,6 +2,8 @@
 """Working-context boundaries, persisted evidence, and bounded producer reads."""
 from itertools import cycle
 import json
+import os
+import re
 import sys
 from types import SimpleNamespace
 import unittest
@@ -142,6 +144,24 @@ class CompactionRecallTests(unittest.TestCase):
                 self.assertTrue(run.ok, run.error)
                 self.assertTrue(run.messages[0]["_handoff"][1].startswith(note))
 
+    def test_a_handoff_has_room_beyond_the_length_it_asks_for(self):
+        """Seen live 2026-12-24 in a 32,768-token window: notes were cut at 1,365 tokens, losing files, finished work and the next step."""
+        asked = []
+
+        def summarize(messages, max_output_tokens, **_):
+            asked.append((int(re.search(r"under (\d+) words", messages[0]["content"])[1]), max_output_tokens))
+            return ModelTurn("cut", [], Usage(), "incomplete")
+        messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "task"}]
+        for step in range(30):
+            messages += [{"type": "function_call", "call_id": str(step), "name": "x", "arguments": "{}"},
+                         {"type": "function_call_output", "call_id": str(step), "output": "y" * 3000}]
+        with patch.dict(os.environ, {"PROVIDER": "qwen", "MODEL": "qwen4"}):
+            ContextBudget(window=32_768, output=4096).request(messages, [], 1, 4096, summarize, None)
+        (words, room), (shorter, _) = asked[:2]
+        self.assertGreaterEqual(room, words * 6)  # paths, IDs and URLs take several tokens a word
+        self.assertGreaterEqual(words, 400)
+        self.assertLess(shorter, words)  # asking for the same again gets cut again
+
     def test_parallel_outputs_share_the_batch_budget(self):
         saved = SavedResults({})
         calls = [ToolCall(str(i), "read_chunk", "{}") for i in range(10)]
@@ -177,9 +197,9 @@ class CompactionRecallTests(unittest.TestCase):
             self.assertNotIn("base64", str(kwargs["messages"]))
             return SimpleNamespace(text="Reviewed logs.", stop_reason="completed")
         reminder = {"role": "user", "content": "How is the task going?"}
-        view, _ = budget.request(old, [], 1, 400, summarize, None, reminder)
+        old.append(reminder)
+        view, _ = budget.request(old, [], 1, 400, summarize, None)
         self.assertEqual(view[-1], reminder)
-        self.assertNotIn(reminder, old)
         self.assertIn(old[1], view)
         self.assertNotIn("base64", str(view))
         self.assertEqual([m.get("call_id") for m in view if m.get("type") == "function_call"],
@@ -189,7 +209,6 @@ class CompactionRecallTests(unittest.TestCase):
         budget.window = 32000
         view, _ = budget.request(old, [], 1, 400, summarize, None)
         self.assertEqual(view[-1], old[-1])
-        self.assertNotIn(reminder, view)
 
     def test_grader_requires_exact_values_in_fields(self):
         case, _ = fixture(29)

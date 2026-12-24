@@ -37,8 +37,10 @@ On an Apple Silicon Mac with an Intel `uv`, name an arm64 interpreter
 | `--allowed-tools`, `--allowedTools` | comma/space list, globs (`mcp__rgba__*`); default every MCP tool |
 | `--system-prompt-file`, `--system-prompt`, `--append-system-prompt` | the first two replace the default |
 | `--max-steps N` | Maximum model steps per prompt. Defaults to 100. |
-| `--nudge-steps N` | Send one reminder after N completed steps. N must be positive and less than `--max-steps`. Defaults to 60% of the limit, rounded down, with a minimum of one. A one-step run skips the reminder. |
-| `--max-output-tokens`, `--thinking on\|off` | |
+| `--nudge-steps N` | Send one progress reminder after N completed steps. N must be positive and less than `--max-steps`. By default a run gets three, after 30%, 60% and 85% of the limit (rounded down, at least one). Each asks the model to write and save the result before gathering more, and stays in the conversation so that the model keeps it in view and the server can reuse the prompt. A one-step run gets none. |
+| `--max-output-tokens N` | Output limit of one step, reasoning included. Defaults to the model's own (12,288 for Qwen 4), and to a quarter of the window when that is less. Qwen 4 below about 8,000 is cut off while it reasons in a long run. |
+| `--thinking on\|off` | |
+| `--effort LEVEL` | Reasoning level. Qwen 4 takes `off`, `low`, `on` (the same as `high`) and `xhigh`. In four writing runs each, `low` contradicted itself or its sources twice and the default did not. |
 | `--max-tool-output CHARS` | per MCP result; default a quarter of the window (8k chars on Qwen 9B) |
 | `--history-in`, `--history-out` | the messages list; `--history-out` always holds everything |
 | `--tool-history auto\|keep\|drop` | earlier turns' tool calls and results: `auto` keeps them while they fit, else sends prompts and answers only |
@@ -70,7 +72,7 @@ An expired or different ID raises `ValueError`.
     {"type":"result","ok","answer","stop_reason","steps","ms","usage","calls","failed_attempts","refused_attempts","session","error"?}
 
 `stop_reason` is `done` for a normal finish and the only one with `ok` true. `tools_withdrawn` means the
-model kept repeating the same calls, so Ivon left it only `done`: `answer` holds what it then said, `error`
+model kept repeating the same calls after a warning, so Ivon left it only `done`: `answer` holds what it then said, `error`
 says that the task may be unfinished, and the exit status is 1. Reading a result again after a summary removed
 it is no repeat, up to 5 times per result. The others are `stalled`, `max_steps` and `error`.
 
@@ -98,6 +100,8 @@ all waits of one model call together take at most 120 s (`AGENT_MAX_RETRY_WAIT_S
 `x-should-retry: false`, ends the retries at once. A 429 without the header
 waits 5, 15 and 45 s, and other failures 1, 2 and 4 s. A fallback is asked first, without waiting.
 
+`done` takes `answer` and `completed`. The first `completed: false` before half of `--max-steps` is
+refused once, with the number of steps left; the second one ends the run.
 `done` itself is not reported as a tool. `result.answer` is authoritative: the text
 deltas can repeat if the model's first `done` is rejected. `json` prints the result
 object alone.
