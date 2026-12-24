@@ -166,7 +166,8 @@ original error is raised rather than a quietly different model being run.
 
 **What it falls over on** is "the platform will not serve this", not "this request is
 wrong": 5xx, timeouts, transport errors, 401/403 (dead key), 404 (model absent),
-408/429. A **400 propagates untouched** — it will be just as malformed on the second
+408/429. An ended Ivon sign-in is not covered: it stops and asks the user to sign in
+again. A **400 propagates untouched** — it will be just as malformed on the second
 platform, so falling over pays twice for the same rejection and buries the bug.
 
 **It is eager.** The first 503 goes to Together rather than sleeping through a backoff;
@@ -193,13 +194,15 @@ succeeds while doing it. Without that counter the only evidence would be the inv
 `server_url(provider)` in `agent_loop/providers.py` decides the address of every model request, and nothing
 else does. It takes the provider's variable (`QWEN_BASE_URL`, `TOGETHER_BASE_URL`, `FIREWORKS_BASE_URL`,
 `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`), else the provider's own address. A variable that is set but empty or
-no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service in the `ivon` command
-and port 9000 on this machine in `python -m agent_loop`. A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE`
-and then the saved server fill it in when it is unset or empty.
+no HTTP(S) URL is an error, never the default. For `qwen` the default is Ivon's service
+(`https://api.ivon.ai/v1`) in the `ivon` command and port 9000 on this machine in `python -m agent_loop`. A session on
+Ivon's service keeps that name instead of the address, and a sign-in goes only to the server that issued it.
+A `--qwen-base-url` flag sets the variable; `IVON_ENV_FILE` and then the saved server fill it in when it is unset or empty.
 
 A key goes only to the address it was given with. When `--qwen-base-url` or a resumed session replaces the address
 that the environment names, `QWEN_API_KEY` stays behind; a session that ran with a key, or on a hosted provider's
-other address, stops and says which two variables to set together. A key in `IVON_ENV_FILE` is left out when the
+other address, stops and says which two variables to set together. With `--provider`, a session on a hosted provider
+takes the address that provider has now and says where the conversation goes. A key in `IVON_ENV_FILE` is left out when the
 environment names another address than the file. A conversation that moves to another signed-in account says so.
 
 A stopped turn sends nothing more: each provider reaches its client only through `ProviderClient.client`, which
@@ -212,13 +215,17 @@ Every place in the package that sends a prompt, a conversation or a part of one:
 | Each model turn | `loop.generate` | `server_url(PROVIDER)` | A, B |
 | A summary of older messages | `ContextBudget.request` | the same client as the turn | B |
 | The conversation, to count its tokens (`qwen` only) | `ChatProvider.count_qwen_tokens` | the same client as the turn | B |
-| A batch of pictures and the task | `loop.attach_images` | `server_url(PROVIDER)` | B |
+| A side question (`/btw`, `/side`) with the conversation so far | `TurnControl.send` | `server_url(PROVIDER)`; `/model` waits for the answer | B, G |
+| A batch of pictures and the task, site preview screenshots included | `loop.attach_images` | `server_url(PROVIDER)` | B |
 | A web page and the model's question about it | `WebClient.extract` | `server_url(PROVIDER)` | B |
 | Any of these after Fireworks failed | `FallbackProvider` | `server_url(FALLBACK)`: Together when its key is set, off with `FALLBACK=none` | C |
 | Any of these after the first model failed | `ModelFallbackProvider` | `server_url(FALLBACK_PROVIDER)`, only when the user named one | D |
 | A resumed conversation | `ivon_terminal.open_session` | the server saved in the session; a flag or `/model` moves it | E |
 | An unfinished task when the terminal opens | end of `ivon_terminal.terminal` | sent by itself only to the server it ran on | F |
+| A message that steers the running task | `agent_loop`, `TurnControl` | the same client as the turn; after a stop it goes back to the user | B, F |
 | Queued messages, retries | `settle`, `with_retries` | the server of the running session; nothing is sent after a stop | F, G |
+| An unattended `ivon --cwd DIR -p` | `ivon.cli.main` | the same rules as any other `ivon -p`; `--cwd` only names the folder | J |
+| No conversation: the check that a site preview loads | `ivon.preview.request` | this machine, or the `IVON_PREVIEW_ORIGIN` of the environment | K |
 | Tool arguments the model writes | `mcp.HttpServer` | the caller's MCP configuration | H |
 | A search query the model writes | `WebClient.search` | Brave or Parallel, fixed addresses, needs their key | I |
 | A URL the model writes | `WebClient.fetch`, `image_bytes` | the model; public hosts only, no redirect to another host | I |
@@ -231,9 +238,11 @@ Every place in the package that sends a prompt, a conversation or a part of one:
 - E: `test_ivon_resume.ResumeTests`
 - F: `test_ivon_display.TerminalTests`
 - G: `test_headless.UsageEventTests.test_a_stopped_turn_sends_no_more_requests`, and
-  `test_ivon_resume.AddressTests.test_a_stop_during_any_request_makes_it_the_last` for summaries, token counts and pictures
+  `test_ivon_resume.AddressTests.test_a_stop_during_any_request_makes_it_the_last` for summaries, token counts, side questions and pictures
 - H: `test_mcp`, the streamable HTTP test
 - I: `test_web`
+- J: `test_ivon_cli.IvonCliTests.test_an_unattended_job_keeps_to_the_chosen_server`
+- K: `test_preview`
 
 Shell commands of the `ivon` command run in a sandbox without network (`test_native_ivon.NativeIvonTests.test_a_shell_command_has_no_network`).
 Signing in sends no prompt. The model SDKs follow a redirect that the chosen server answers with, and use the

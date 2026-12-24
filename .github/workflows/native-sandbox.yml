@@ -20,4 +20,4 @@ jobs:
       - name: Verify project access and isolation with the packaged sandbox
         env:
           IVON_TEST_NATIVE_ROOT: ${{ runner.temp }}
-        run: python -m unittest tests.test_ivon_cli tests.test_native_ivon tests.test_ivon_display tests.test_ivon_models tests.test_ivon_resume
+        run: python -m unittest tests.test_ivon_cli tests.test_native_ivon tests.test_ivon_display tests.test_ivon_models tests.test_ivon_resume tests.test_ivon_account

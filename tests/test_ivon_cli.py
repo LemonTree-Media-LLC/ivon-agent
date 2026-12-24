@@ -63,6 +63,15 @@ class IvonCliTests(unittest.TestCase):
                 main(args)
             run.assert_called_once()
 
+    def test_an_unattended_job_keeps_to_the_chosen_server(self):
+        job = ["--cwd", str(self.project), "-p", "inspect", "--provider", "qwen"]
+        for env, said in (({"QWEN_BASE_URL": ""}, "QWEN_BASE_URL is empty"), ({"QWEN_BASE_URL": "box"}, "QWEN_BASE_URL needs"), ({}, "not signed in")):
+            with self.subTest(env), patch.dict(os.environ, env), patch("ivon.native.run", return_value=0) as run, \
+                 redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(job), 1)
+                run.assert_not_called()
+                self.assertIn(said, err.getvalue())
+
     def test_saved_settings_and_piped_headless_run(self):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["config", "--provider", "qwen", "--model", "test-model"]), 0)
@@ -114,8 +123,6 @@ class IvonCliTests(unittest.TestCase):
         self.assertEqual(ivon_account.active(env), "a@b.c")
         self.assertEqual(ivon_account.active({"QWEN_BASE_URL": "http://box:9000/v1"}), "")
         self.assertIsNone(ivon_account.load({"IVON_API_URL": "https://elsewhere.example"}))
-        self.assertTrue(ivon_account.forget())
-        self.assertEqual((ivon_account.load(), ivon_account.forget()), (None, False))
 
     def test_sign_in_that_cannot_finish_saves_nothing(self):
         for polls, message in (([(403, {"error": "denied"})], "declined"), ([(403, {"error": "expired"})], "expired"),
@@ -130,6 +137,7 @@ class IvonCliTests(unittest.TestCase):
         for url in ("http://example.org", "https://user:pw@example.org", "ftp://localhost"):
             with self.assertRaises(ValueError):
                 ivon_account.api_url({"IVON_API_URL": url})
+        self.assertEqual(ivon_account.api_url({}), "https://api.ivon.ai")
         self.assertEqual(ivon_account.api_url({"IVON_API_URL": "http://127.0.0.1:8765/"}), "http://127.0.0.1:8765")
 
     def test_the_model_service_needs_an_account_and_a_named_server_does_not(self):
@@ -160,8 +168,9 @@ class IvonCliTests(unittest.TestCase):
         self.assertEqual(launch(["-p", "hi"])[:3], (0, {"url": gateway, "key": "ivon_saved"}, False))
         with patch.dict(os.environ, {"QWEN_BASE_URL": "http://box:9000/v1"}):
             self.assertEqual(launch(["-p", "hi"])[:3], (0, {"url": "http://box:9000/v1", "key": None}, False))
-        self.assertEqual(launch(["logout"])[3], "Signed out.\n")
-        self.assertEqual(launch(["logout"])[3], "Not signed in.\n")
+        with patch.object(ivon_account, "revoke", return_value=""):
+            self.assertEqual(launch(["logout"])[3], "Signed out.\n")
+            self.assertEqual(launch(["logout"])[3], "Not signed in.\n")
         self.assertEqual(launch(["-p", "hi", "--qwen-base-url", "http://box:9000/v1"])[:2], (0, {"url": "http://box:9000/v1", "key": None}))
         self.assertEqual(launch(["login"], fresh)[::2], (0, True))
         with self.assertRaises(SystemExit):

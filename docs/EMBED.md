@@ -58,7 +58,7 @@ An expired or different ID raises `ValueError`.
 - `steer` returns `waiting`. A `steer` event lists the messages sent with the next model request.
 - `queue` saves a later prompt in `control.queued`. After the run, start each as a new turn with the returned history.
 - `side` returns an independent answer using the earlier conversation, without tools.
-- `interrupt` requests a stop. Return queued and undelivered (`control.pending`) messages to the user for editing.
+- `interrupt` requests a stop, which also ends a wait for a rate limit. Return queued and undelivered (`control.pending`) messages to the user for editing.
 
 ## Events (stream-json, one JSON object per line)
 

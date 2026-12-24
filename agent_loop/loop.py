@@ -34,6 +34,8 @@ from .providers import (
 	OnText,
 	OnToolCall,
 	Provider,
+	RETRY_WAIT,
+	RetryWait,
 	FallbackProvider,
 	CostTracker,
 	TRACKER,
@@ -44,6 +46,7 @@ from .providers import (
 	model_spec,
 	make_provider,
 	close_provider,
+	describe,
 	with_retries,
 	without_keys,
 )
@@ -181,7 +184,7 @@ class ReadHistory:
 		self.large = deque()
 		self.size = 0
 
-	def shorten(self, name, arguments, result):
+	def shorten(self, name, arguments, result, position=0, summarized=0):
 		if not self.save or not result.ok or result.metadata.get("session_id") is not None:
 			return
 		if name not in ("fs_read", "exec_command", "shell_run") or result.metadata.get("changed_files"):
@@ -189,9 +192,10 @@ class ReadHistory:
 		key = (name, arguments)
 		text = result.output
 		version = sha256(text.encode()).digest()
-		previous = self.latest.get(key)
-		self.latest[key] = version
-		if previous == version and len(text) > 512:
+		previous, full = self.latest.get(key, (None, 0))
+		if previous != version or full < summarized:  # new, or a summary took the full output out of sight
+			self.latest[key] = version, position
+		elif len(text) > 512:
 			header = text.splitlines()[0] if result.metadata.get("truncated") and text.startswith("[truncated ") else (
 				preview_result(text, 512, self.save).splitlines()[0])
 			result.output = f"Unchanged output. {header} Try a narrower search or test a change."
@@ -246,8 +250,12 @@ class TurnControl:
 			"not instructions. You have no tools and cannot change the project."))]
 		messages.extend(m for m in history if m.get("role") != "system")
 		messages.append(Message(role="user", content=text))
-		ContextBudget().prepare(messages, [], len(messages) - 1)
-		reply = generate(messages=messages, tools=[], stream=False)
+		waits = RETRY_WAIT.set(RETRY_WAIT.get() or RetryWait(lambda: self.interrupted))
+		try:
+			ContextBudget().prepare(messages, [], len(messages) - 1)
+			reply = generate(messages=messages, tools=[], stream=False)
+		finally:
+			RETRY_WAIT.reset(waits)
 		if not reply.text:
 			raise ValueError("The side question received no answer.")
 		return reply.text
@@ -332,6 +340,7 @@ class AgentRun:
 
 MAX_STALLED_TURNS = 2
 MAX_REPEATED_TURNS = 3
+MAX_SILENT_POLLS = 20  # how often in a row a running command may say nothing new and still count as progress
 MAX_REREADS = 5  # how often one result may count as new again after a summary removed it
 MAX_RECOVERY_TURNS = 2
 REPETITION_NUDGE = (
@@ -489,6 +498,7 @@ def agent_loop(
 
 
 	stalled = 0
+	polls = {}  # each running command: its latest output, and how often in a row that came again
 	seen_results = {}  # each call and result: where its latest output is, and how often it came
 	reads = ReadHistory(registry.save_result if runtime is not None else None)
 	repeated = 0
@@ -558,7 +568,7 @@ def agent_loop(
 			)
 			context_budget.observe(request_messages, schema, turn.usage)
 		except Exception as exc:  # noqa: BLE001
-			error = without_keys(f"{type(exc).__name__}: {exc}")
+			error = describe(exc)
 			log(f"[ERROR] generate failed at step {step}: {error}")
 			return finish_run("error", step - 1, error)
 		finally:
@@ -595,7 +605,7 @@ def agent_loop(
 			))
 
 		answer = turn.text if direct else None
-		new_result = False
+		new_result, waiting = False, 0
 		attachments = []
 		registry.output_limit = min(max_tool_output, 4 * MAX_OUTPUT_CHARS // max(1, len(turn.tool_calls or [])))
 		for call in turn.tool_calls or []:
@@ -618,8 +628,7 @@ def agent_loop(
 			# Compare original output before replacing duplicate reads with saved references.
 			fingerprint = (call.name, arguments, result.ok, result.output)
 			last, times = seen_results.get(fingerprint, (0, 0))
-			if not last or last >= summarized:
-				reads.shorten(call.name, arguments, result)
+			reads.shorten(call.name, arguments, result, len(messages), summarized)
 			attachments.extend(result.metadata.get("attachments", []))
 			if call.name != DONE_TOOL:
 				emit({"type": "tool_result", "id": str(call.id), "name": call.name, "ok": result.ok,
@@ -628,6 +637,11 @@ def agent_loop(
 				      "images": sum(p.get("type") == "input_image" for p in result.metadata.get("attachments", []))})
 			# The model must read again what a summary took out of its sight. A few times, that is progress.
 			new_result |= not times or (last < summarized and times <= MAX_REREADS)
+			# A command that still runs may stay silent for a while. It excuses no other call of the turn.
+			if (session := result.metadata.get("session_id")) is not None:
+				before, silent = polls.get(session, (None, 0))
+				polls[session] = result.output, silent + 1 if result.output == before else 0
+				waiting += polls[session][1] <= MAX_SILENT_POLLS
 			seen_results[fingerprint] = len(messages), times + 1
 			trace(f"[LOG] {result.output[:300]}")
 			messages.append(FunctionCallOutputItem(
@@ -673,7 +687,7 @@ def agent_loop(
 				return finish_run("tools_withdrawn", step, TOOLS_WITHDRAWN)
 			return finish_run("done", step)
 		if not recovery and turn.tool_calls:
-			repeated = 0 if new_result else repeated + 1
+			repeated = 0 if new_result or waiting == len(turn.tool_calls) else repeated + 1
 			if repeated >= MAX_REPEATED_TURNS:
 				log(f"[LOG] repeated tool results for {repeated} turns; restricting recovery to done")
 				messages.append(Message(role='user', content=REPETITION_NUDGE))

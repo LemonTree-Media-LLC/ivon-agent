@@ -826,8 +826,9 @@ class ChatProvider(ProviderClient):
 			os.getenv("QWEN_THINKING", "1") == "1" if b.reasoning_style == "chat_template" else True)
 		self.reasoning_effort = reasoning_effort or os.getenv("REASONING_EFFORT") or None
 		self.temperature = temperature if temperature is not None else number(
-			"QWEN_TEMPERATURE", os.getenv("QWEN_TEMPERATURE", DEFAULT_TEMPERATURE))
-		self.seed = seed if seed is not None else number("QWEN_SEED", os.getenv("QWEN_SEED", DEFAULT_SEED), int, float("-inf"))
+			"QWEN_TEMPERATURE", os.getenv("QWEN_TEMPERATURE", "").strip() or DEFAULT_TEMPERATURE)
+		self.seed = seed if seed is not None else number(
+			"QWEN_SEED", os.getenv("QWEN_SEED", "").strip() or DEFAULT_SEED, int, float("-inf"))
 		self.max_output_tokens = max_output_tokens if max_output_tokens is not None else max_output_setting()
 
 	# -- Responses-style input -> Chat Completions messages --------------------
@@ -1286,6 +1287,8 @@ def can_fail_over(exc: Exception) -> bool:
 	for the same rejection and hides the bug. A 503, a 429, a timeout, a dead key or a
 	model that is not there are all "ask someone else", and are what this exists for.
 	"""
+	if service_sentence(exc) == ivon_account.ENDED:  # the user signs in again; another provider would be a surprise
+		return False
 	if is_retryable(exc):  # 5xx, timeouts, transport, and RateLimitError
 		return True
 	# By status rather than by exception class, so this does not quietly depend on the SDK
@@ -1325,7 +1328,7 @@ def cover(first: Exception, names: tuple[str, str], line: str, generate: Callabl
 		print(f"[fallback] {line}", file=sys.stderr, flush=True)
 		if tell := ON_COVER.get():
 			status = getattr(first, "status_code", None)
-			tell(*names, f"HTTP {status}" if status else type(first).__name__)
+			tell(*names, service_sentence(first).rstrip(".") or (f"HTTP {status}" if status else type(first).__name__))
 		turn = generate()
 	except Exception as exc:
 		exc.failed_attempts = 1 + min(1, failed_attempts(exc))
@@ -1413,9 +1416,9 @@ def _chat_provider(name: str, timeout: float, credential: Callable[[str], str] |
 	if name != "qwen":
 		require_key(backend.api_key_env)
 	elif ivon_account.runner_needs_account():
-		if (account := ivon_account.load()) is None:
-			raise ValueError("not signed in; run ivon login")
-		return ChatProvider(backend=backend, timeout=timeout, api_key=account["api_token"])
+		return ChatProvider(backend=backend, timeout=timeout, api_key=ivon_account.runner_account()["api_token"])
+	else:
+		ivon_account.follow_sign_in()
 	return ChatProvider(backend=backend, timeout=timeout)
 
 
@@ -1617,11 +1620,32 @@ def retry_delay(exc: Exception, attempt: int, base_delay: float, max_delay: floa
 	response = getattr(exc, "response", None)
 	headers = getattr(response, "headers", {})
 	delay, asked = min(max_delay, base_delay * 2 ** attempt), retry_after(headers)
-	if headers.get("x-should-retry") == "false":
+	if headers.get("x-should-retry") == "false" or getattr(exc, "code", None) == "tokens_per_day":
 		return None
 	if asked is not None:
 		return max(delay, asked)
 	return RATE_LIMIT_DELAY * 3 ** min(attempt, 2) if getattr(response, "status_code", None) == 429 else delay
+
+
+def service_sentence(exc: Exception) -> str:
+	"""What to tell the user about a request that Ivon's own service refused, or '' for any other failure."""
+	if str(exc) == ivon_account.ENDED:
+		return ivon_account.ENDED
+	try:
+		status, url = exc.response.status_code, str(exc.response.request.url)
+		if not url.startswith(ivon_account.gateway() + "/"):
+			return ""
+	except (AttributeError, RuntimeError, ValueError):
+		return ""
+	if status == 401:
+		return ivon_account.ENDED
+	body = getattr(exc, "body", None)
+	said = body.get("message") if isinstance(body, dict) and status in (403, 413, 429, 503) else None
+	return "".join(c for c in said if c.isprintable())[:300].strip() if isinstance(said, str) else ""
+
+
+def describe(exc: Exception) -> str:
+	return without_keys(service_sentence(exc) or f"{type(exc).__name__}: {exc}")
 
 
 class Stopped(Exception):
@@ -1633,14 +1657,14 @@ class RetryWait:
 	"""A turn's waits between attempts, for a caller that shows them and lets the user end them."""
 
 	def __init__(self, stopped: Callable[[], bool]):
-		self.stopped, self.until, self.rate_limited = stopped, None, False
+		self.stopped, self.until, self.rate_limited, self.said = stopped, None, False, ""
 
 	def check(self) -> None:
 		if self.stopped():
 			raise Stopped("the turn was stopped")
 
-	def sleep(self, seconds: float, rate_limited: bool) -> None:
-		self.rate_limited, self.until = rate_limited, time.monotonic() + seconds
+	def sleep(self, seconds: float, rate_limited: bool = False, said: str = "") -> None:
+		self.rate_limited, self.said, self.until = rate_limited, said, time.monotonic() + seconds
 		try:
 			while (left := self.until - time.monotonic()) > 0:
 				self.check()
@@ -1677,12 +1701,13 @@ def with_retries(
 			if not is_retryable(exc) or attempt == max_retries or delay is None or delay > budget:
 				exc.args = tuple(without_keys(arg) if isinstance(arg, str) else arg for arg in exc.args)
 				raise
+			said = service_sentence(exc)
 			if delay >= RATE_LIMIT_DELAY:
-				print(f"[retry] {type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
+				print(f"[retry] {said or type(exc).__name__}; waiting {delay:.0f} s", file=sys.stderr, flush=True)
 			budget -= delay
 			delay += random.uniform(0, 1)
 			if wait:
-				wait.sleep(delay, getattr(exc, "status_code", None) == 429)
+				wait.sleep(delay, getattr(exc, "status_code", None) == 429, said)
 			else:
 				time.sleep(delay)
 	raise AssertionError("unreachable")

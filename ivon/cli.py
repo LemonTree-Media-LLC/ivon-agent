@@ -111,7 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         ivon_account.RUNNER = True
         try:
             load_env_file("QWEN_")
-            use_saved_server(saved_settings())
+            settings = saved_settings()
+            if not any(a.split("=", 1)[0] == "--qwen-base-url" for a in argv):
+                use_saved_server(settings)
         except (ValueError, OSError) as error:
             print(f"ivon: {error}", file=sys.stderr)
             return 2
@@ -186,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
         from agent_loop import ivon_account
         if args.command in ("login", "logout"):
             if args.command == "logout":
-                print("Signed out." if ivon_account.forget() else "Not signed in.")
+                print(ivon_account.sign_out() or "Not signed in.")
             else:
                 ivon_account.sign_in()
             return 0
@@ -206,13 +208,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             parser.error("this folder is untrusted; run ivon trust in the project first")
         load_env_file()
+        if args.qwen_base_url is not None:  # before a saved server is filled in, which no key in the environment is for
+            overrides.update(ivon_account.flagged_server(args.qwen_base_url))
         use_saved_server(defaults)
         active_provider = overrides.get("PROVIDER") or os.environ.get("PROVIDER") or defaults.get("PROVIDER")
         if active_provider != defaults.get("PROVIDER"):
             defaults.pop("MODEL", None)
         fill(defaults)
-        if args.qwen_base_url is not None:
-            overrides.update(ivon_account.flagged_server(args.qwen_base_url))
         os.environ.update(overrides)
         fallback = os.environ.get("FALLBACK_PROVIDER", "").strip().lower()
         if not args.resume:  # a saved session says itself which provider and server it runs on

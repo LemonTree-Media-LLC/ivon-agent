@@ -169,8 +169,8 @@ class ContextBudget:
 			try:
 				count, window = primary.count_qwen_tokens(text, default_model("qwen"), tools, thinking=thinking)
 			except Exception as exc:
-				missing = isinstance(exc, APIStatusError) and exc.status_code in (404, 405, 501)
-				if not (missing or is_retryable(exc)):
+				unusable = isinstance(exc, APIStatusError) and exc.status_code in (404, 405, 413, 501)
+				if not (unusable or is_retryable(exc)):
 					raise
 				warnings.warn("Qwen /tokenize unavailable; using a conservative byte budget.", RuntimeWarning, stacklevel=2)
 				return self.size(items, tools), self.window

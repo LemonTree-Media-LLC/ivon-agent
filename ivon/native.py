@@ -82,7 +82,7 @@ def project_tools(folder, scratch, sandbox_home, private_roots):
                  "    spec.loader.exec_module(module)\n"
                  "from ivon.worker import serve\n"
                  "serve(sys.argv[1])")
-    command = ["sandbox", "-C", str(folder), "-P", "ivon", "--", os.path.realpath(sys.executable), "-I", "-c", bootstrap,
+    command = ["sandbox", "-C", str(folder), "-P", "ivon", "--", os.path.realpath(sys.executable), "-I", "-S", "-c", bootstrap,
                str(scratch), *packages, *site.getsitepackages()]
     server = StdioServer("ivon", str(bundled_codex_path()), command, cwd=folder, timeout=360)
     server.env = {key: value for key, value in os.environ.items() if key in {

@@ -229,7 +229,8 @@ def main() -> int:
                 venv, home = Path(tmp, "venv"), Path(tmp, "home")
                 home.mkdir()
                 exe = venv / "bin/python"
-                subprocess.run(["uv", "venv", "-q", "--python", python, str(venv)], check=True)
+                kind = "--no-managed-python" if "/" in python else "--managed-python"  # a version names uv's own build
+                subprocess.run(["uv", "venv", "-q", kind, "--python", python, str(venv)], check=True)
                 subprocess.run(["uv", "pip", "install", "-q", "--python", str(exe), "--resolution", args.resolution, str(artifact.resolve())], check=True)
                 subprocess.run(["uv", "pip", "check", "-q", "--python", str(exe)], check=True)
                 passed = drive(venv / "bin", version, f"http://127.0.0.1:{server.server_port}/v1", home, args.sandbox)

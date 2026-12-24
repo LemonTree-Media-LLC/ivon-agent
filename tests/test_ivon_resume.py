@@ -19,13 +19,20 @@ from unittest.mock import patch
 
 from agent_loop import ivon_account, ivon_terminal, providers
 from agent_loop.context import ContextBudget
-from agent_loop.loop import agent_loop, attach_images
+from agent_loop.loop import TurnControl, agent_loop, attach_images
 from agent_loop.providers import _httpx as httpx
 from agent_loop.web import WebClient
 from ivon.cli import config_dir, main, write_config
 from tests.test_headless import Model, Stub, png
 
 SECRET = "private question"
+
+
+def steered(ask, history):
+    """A turn that takes in a correction before its first request."""
+    control = TurnControl()
+    control.send(control.task_id, "steer", "make it blue")
+    return ask(history=history, control=control)
 
 
 class AddressTests(unittest.TestCase):
@@ -53,6 +60,9 @@ class AddressTests(unittest.TestCase):
         ask = partial(agent_loop, "hi", None, max_steps=1, extra_tools=(), builtins=False)
         senders = {"a turn": (1, lambda: ask(history=long[:3])), "a summary": (2, lambda: ask(history=long, context_budget=ContextBudget("compaction"))),
                    "a batch of pictures": (2, lambda: attach_images([], [picture] * 40, "look")),
+                   "a side question": (1, lambda: (control := TurnControl(long[:3])).send(control.task_id, "side", "why?")),
+                   "a side question after a summary": (2, lambda: (control := TurnControl(long)).send(control.task_id, "side", "why?")),
+                   "a steered message": (1, lambda: steered(ask, long[:3])),
                    "a question about a web page": (1, lambda: WebClient().extract("page", "question"))}
         for provider, model in (("qwen", "qwen4"), ("together", "kimi-k3"), ("fireworks", "kimi-k3")):
             for name, (least, send) in senders.items():
@@ -67,7 +77,7 @@ class AddressTests(unittest.TestCase):
                         return httpx.Response(200, request=request, headers={"content-type": "text/event-stream"}, text=f"data: {json.dumps(message)}\n\ndata: [DONE]\n\n")
                     return httpx.Response(200, request=request, json=message)
                 with self.subTest(name, provider=provider), patch.dict(os.environ, {
-                        "PROVIDER": provider, "MODEL": model, "CONTEXT_WINDOW_TOKENS": "32768", providers.ADDRESSES[provider][0]: "http://box:9000/v1"}), \
+                        "PROVIDER": provider, "MODEL": model, "CONTEXT_WINDOW_TOKENS": "32768", "MAX_OUTPUT_TOKENS": "4096", providers.ADDRESSES[provider][0]: "http://box:9000/v1"}), \
                         patch.object(httpx.Client, "send", answer), redirect_stderr(io.StringIO()):
                     send()
                     self.assertGreaterEqual(len(seen), least)
@@ -77,6 +87,7 @@ class AddressTests(unittest.TestCase):
         long = [{"role": "system", "content": "s"}, *({"role": role, "content": f"{n} " + "word " * 3000} for n in range(12) for role in ("user", "assistant"))]
         ask = partial(agent_loop, "hi", None, max_steps=1, extra_tools=(), builtins=False, verbose=False)
         senders = {"summaries": lambda: ask(history=long, context_budget=ContextBudget("compaction")),
+                   "a side question": lambda: (control := TurnControl(long)).send(control.task_id, "side", "why?"),
                    "pictures": lambda: attach_images([], [{"type": "input_image", "image_url": "data:image/png;base64," + png()}] * 40, "look")}
         for provider, model in (("qwen", "qwen4"), ("together", "kimi-k3"), ("anthropic", "claude-haiku-5-5"), ("openai", "gpt-6-luna")):
             for name, send in senders.items():
@@ -97,7 +108,7 @@ class AddressTests(unittest.TestCase):
                         return httpx.Response(200, request=request, json=body)
                     waits = providers.RETRY_WAIT.set(providers.RetryWait(lambda: len(seen) >= last))
                     with self.subTest(name, provider=provider, stopped_during=last), patch.dict(os.environ, {
-                            "PROVIDER": provider, "MODEL": model, "CONTEXT_WINDOW_TOKENS": "32768"}), \
+                            "PROVIDER": provider, "MODEL": model, "CONTEXT_WINDOW_TOKENS": "32768", "MAX_OUTPUT_TOKENS": "4096"}), \
                             patch.object(httpx.Client, "send", answer), redirect_stderr(io.StringIO()):
                         try:
                             send()
@@ -221,7 +232,7 @@ class ResumeTests(unittest.TestCase):
                 self.assertEqual((code, hits), (0, [("own", "Bearer EMPTY")]), err)
         write_config(config_dir() / "settings.json", json.dumps({"QWEN_BASE_URL": self.other.url}))
         self.assertEqual(self.ivon("-p", "more", "--resume", session)[2], [("own", "Bearer EMPTY")])
-        ivon_account.forget()  # and needs no account there
+        ivon_account.saved_file().unlink()  # and needs no account there
         self.assertEqual(self.ivon("-p", "more", "--resume", session)[2], [("own", "Bearer EMPTY")])
         code, screen, _, hits = self.terminal(session, steps=["more\r", lambda _: self.hits, lambda text: text.count("Nothing to do.") > 5])
         self.assertEqual((code, hits), (0, [("own", "Bearer EMPTY")]))
@@ -278,7 +289,7 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(server, "cloud")
         write_config(config_dir() / "settings.json", json.dumps({"QWEN_BASE_URL": self.other.url}))
         self.assertEqual(self.ivon("-p", "more", "--resume", session)[2], [("cloud", "Bearer ivon_token")])
-        ivon_account.forget()
+        ivon_account.saved_file().unlink()
         code, err, hits = self.ivon("-p", "more", "--resume", session)
         self.assertEqual((code, err, hits), (1, "ivon: not signed in; run ivon login\n", []))
 
@@ -346,6 +357,8 @@ class ResumeTests(unittest.TestCase):
                 ("its key alone", ("-p", "q", "--resume", keyed), {"QWEN_API_KEY": "own-key"}, [("own", "Bearer own-key")]),
                 ("a proxy, the key alone", ("-p", "q", "--resume", hosted), {"TOGETHER_API_KEY": "real-key"}, None),
                 ("a proxy, another one named", ("-p", "q", "--resume", hosted), {"TOGETHER_API_KEY": "real-key", "TOGETHER_BASE_URL": self.other.url}, None),
+                ("a proxy that moved", ("-p", "q", "--resume", hosted, "--provider", "together"),
+                 {"TOGETHER_API_KEY": "real-key", "TOGETHER_BASE_URL": self.other.url}, [("other", "Bearer real-key")]),
                 ("Ivon's service", ("-p", "q", "--resume", cloud), both, [("cloud", "Bearer ivon_token")]),
                 ("the flag", ("-p", "q", "--qwen-base-url", self.own.url), both, own),
                 ("the flag on a session", ("-p", "q", "--resume", cloud, "--qwen-base-url", self.own.url), both, own),
@@ -359,6 +372,8 @@ class ResumeTests(unittest.TestCase):
                     self.assertRegex(err, "^ivon: this session ran on .*_API_KEY.*_BASE_URL=.*\n$")
                 if "flag" in name and env is both:
                     self.assertIn(f"QWEN_API_KEY was given for {self.other.url}, so it is not sent to {self.own.url}", err)
+                if name == "a proxy that moved":
+                    self.assertIn(f"This conversation ran on together at {self.together.url}. It now goes to together at {self.other.url}.", err)
                 self.assertNotIn("-key", err)
         for command in (("-p", "q"), ("runner", "-p", "q")):
             with patch.object(ivon_account, "RUNNER", False):
@@ -367,6 +382,19 @@ class ResumeTests(unittest.TestCase):
             "/model together kimi-k3 low\r", lambda text: "Model changed to kimi-k3" in text,
             "/model qwen qwen4 on\r", lambda text: "Model changed to qwen4" in text, "more\r", lambda _: self.hits, lambda text: "Nothing to do." in text.split("› more")[-1]])
         self.assertEqual((code, hits), (0, own))
+
+    def test_a_key_alone_in_the_environment_belongs_to_the_flags_server(self):
+        write_config(config_dir() / "settings.json", json.dumps({"QWEN_BASE_URL": self.other.url}))
+        for command in ((), ("runner",)):
+            with self.subTest(command), patch.object(ivon_account, "RUNNER", False):
+                code, err, hits = self.ivon(*command, "-p", "q", "--qwen-base-url", self.own.url, QWEN_API_KEY="own-key")
+                self.assertEqual((code, hits), (0, [("own", "Bearer own-key")]), err)
+                self.assertNotIn("not sent", err)
+
+    def test_blank_sampling_settings_are_unset(self):
+        code, err, _ = self.ivon("-p", "q", QWEN_SEED="", QWEN_TEMPERATURE=" ")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((Model.requests[-1]["seed"], Model.requests[-1]["temperature"]), (providers.DEFAULT_SEED, providers.DEFAULT_TEMPERATURE))
 
     def test_a_key_in_the_file_stays_with_the_address_in_the_file(self):
         file = self.base / "keys.env"
@@ -377,6 +405,18 @@ class ResumeTests(unittest.TestCase):
                 with self.subTest(command, env=env), patch.object(ivon_account, "RUNNER", False):
                     code, err, hits = self.ivon(*command, IVON_ENV_FILE=str(file), **env)
                     self.assertEqual((code, hits), (0, [expected]), err)
+
+    def test_a_session_on_ivons_service_follows_its_address(self):
+        os.environ.pop("IVON_API_URL")
+        with patch.object(ivon_account, "API_URL", self.cloud.url.removesuffix("/v1")):
+            ivon_account.save("ivon_token", "a@b.c")
+            session, server = self.start()
+        self.assertEqual((server, json.loads(self.saved(session).read_text())["settings"]["server"]), ("cloud", "Ivon's service"))
+        with patch.object(ivon_account, "API_URL", self.other.url.removesuffix("/v1")):
+            ivon_account.save("ivon_second", "a@b.c")
+            code, err, hits = self.ivon("-p", "more", "--resume", session)
+        self.assertEqual((code, hits), (0, [("other", "Bearer ivon_second")]), err)
+        self.assertNotIn("It now goes to", err)
 
     def test_another_signed_in_account_is_announced(self):
         session, _ = self.start()
@@ -397,7 +437,8 @@ class ResumeTests(unittest.TestCase):
         good = json.loads(file.read_text())
         changed = lambda **settings: json.dumps({**good, "settings": {**good["settings"], **settings}})
         for text in ("[]", "3", "{", "", json.dumps({**good, "settings": []}), json.dumps({**good, "messages": {}}), json.dumps({**good, "messages": ["x"]}),
-                     changed(provider="ollama"), changed(provider=3), changed(provider=["qwen"]), changed(model=3), changed(server=3), changed(server="box"), changed(effort=[])):
+                     changed(provider="ollama"), changed(provider=3), changed(provider=["qwen"]), changed(model=3), changed(server=3), changed(server="box"), changed(effort=[]),
+                     json.dumps({**good, "preview": 3}), json.dumps({**good, "preview": {"path": "/x/"}}), json.dumps({**good, "preview": {"port": "1", "path": "/"}})):
             file.write_text(text)
             with self.subTest(text[:40] + text[-60:]):
                 code, err, hits = self.ivon("-p", "more", "--resume", session)

@@ -15,7 +15,7 @@ The unrelated `ivon-cli` package (Meta Ads) also installs a command named `ivon`
 
 On an Intel Mac, installing builds `rawpy` from source, which takes several minutes and needs Apple's Command Line Tools (`xcode-select --install`).
 
-Ivon runs Qwen 4 by default, through Ivon's model service. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` signs out, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Scripts using `ivon -p` or `ivon runner -p` need a sign-in made beforehand.
+Ivon runs Qwen 4 by default, through Ivon's model service at `https://api.ivon.ai`. The service takes only signed-in accounts: `ivon login` signs in (the first launch does it for you), `ivon logout` or `/logout` ends the sign-in on the server and deletes it here, and the sign-in is kept in `~/.config/ivon/credentials.json`, readable only by you. Signing in sends this computer's name, such as "Ivon on studio", so that you can recognize it in your account. On a machine without a browser, open the link that `ivon login` prints on any other device and compare the code. Scripts using `ivon -p` or `ivon runner -p` need a sign-in made beforehand.
 
 Other models run on your own provider key, taken from the environment, and need no Ivon account. The model picker lists the providers whose key is present. If the key of the saved provider is missing, the terminal opens on Qwen 4 with a notice, and nothing is sent until you type.
 
@@ -29,7 +29,7 @@ Other models run on your own provider key, taken from the environment, and need 
 
 To use your own server that serves `qwen4` instead, set `QWEN_BASE_URL` or save it with `ivon config --provider qwen --qwen-base-url URL`; no account is needed then.
 
-`IVON_ENV_FILE` may name a file of `NAME=value` lines. It fills in variables that are unset or empty, and a saved server fills in `QWEN_BASE_URL` after that. A chosen server that cannot be used stops the run, and the prompt is never sent to Ivon's service instead: this covers a `QWEN_BASE_URL` that is still empty or is no HTTP(S) URL, an `IVON_ENV_FILE` that cannot be read or that names an address in a line of another form, `--qwen-base-url` with another provider, and saved settings that cannot be read. A key is sent only to the address it was given with. To use Ivon's service, leave `QWEN_BASE_URL` unset.
+`IVON_ENV_FILE` may name a file of `NAME=value` lines. It fills in variables that are unset or empty, and a saved server fills in `QWEN_BASE_URL` after that. A chosen server that cannot be used stops the run, and the prompt is never sent to Ivon's service instead: this covers a `QWEN_BASE_URL` that is still empty or is no HTTP(S) URL, an `IVON_ENV_FILE` that cannot be read or that names an address in a line of another form, `--qwen-base-url` with another provider, and saved settings that cannot be read. A key in the file goes only to the address in the file. A key that the environment already has is used instead of the file's, also for an address that the file names. To use Ivon's service, leave `QWEN_BASE_URL` unset.
 
 The first interactive launch asks whether to trust the current folder. Trust opens a persistent native session with project access. Declining exits. Ivon can run shell commands and edit files in its workspace without per-action approvals. Decisions are remembered per folder. Use `ivon trust` to revisit one. On normal exit a trusted session prints its resume command. Use `ivon --resume SESSION_ID` from the same trusted folder.
 
@@ -78,7 +78,7 @@ Without an explicit model fallback, the original same-model platform failover po
 
 Ask Ivon to preview a site folder with an `index.html` and relative, local scripts. It checks the page and scripts before sharing a loopback link. Each refresh replaces the snapshot (up to 512 web assets and 10 MiB). The preview stops on request, at terminal exit or after 30 minutes. Print mode leaves the link available until it expires. Remote hosts can set `IVON_PREVIEW_ORIGIN=https://{port}.example.com` to use an existing HTTPS port forwarder that preserves the path and response headers.
 
-For browser checks, install `.[preview]` from the checkout and run `playwright install chromium` in the same environment. Ask Ivon to check before and after an edit or click a control. It returns screenshots and browser errors for inspection.
+For browser checks, install `ivon-agent[preview]` and run `playwright install chromium` in the same environment. Ask Ivon to check before and after an edit or click a control. It returns screenshots and browser errors for inspection.
 
 The repository's original agent-loop launchers, evaluations and MCP-only embedding API are documented under `docs/`.
 

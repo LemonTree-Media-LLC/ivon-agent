@@ -1,15 +1,16 @@
 # AI_OWNED
 """The Ivon account: browser sign-in, the saved token, and the model gateway it opens.
 
-The sign-in is the device flow of the ivon backend (LemonTree-Media-LLC/ivon, backend/ivon_meta_ads/cli_auth.py):
-Ivon asks for a one-time code, the user approves it on ivon.ai after Google sign-in, and the backend releases the
-account's API token from `ivon_users`. Model requests then go to the backend's gateway with that token; the key of
-the model server itself stays on the backend.
+Ivon asks its backend for a one-time code, the user approves it on ivon.ai after Google sign-in, and the backend
+releases a token for this device. Model requests then go to the backend's gateway with that token, and nothing else
+gets it: no MCP server and no tool. The key of the model server itself stays on the backend.
 """
 
 import json
 import os
+import socket
 import sys
+import threading
 import time
 from urllib.parse import urlsplit, urlunsplit
 import webbrowser
@@ -19,10 +20,16 @@ try:
 except ModuleNotFoundError:
     import httpx
 
-API_URL = "https://lemontree-media-llc--ivon-app-mcp-app.modal.run"
+API_URL = "https://api.ivon.ai"
+FORMER_GATEWAY = "https://lemontree-media-llc--ivon-app-mcp-app.modal.run/v1"  # in sessions saved before 0.3.0
+PROFILE = "https://ivon.ai/profile"
+ENDED = "Your Ivon sign-in has ended; run ivon login"
 SAVED = "credentials.json"
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
+SIGN_OUT_S = 5  # for the server's whole answer; httpx limits each read on its own
+SERVICE = "Ivon's service"  # in a saved session instead of the address, which may change
 RUNNER = False  # the launcher sets it for `ivon runner`, where Qwen 4 runs as the signed-in account
+CONNECTED = None  # the account whose token this process uses
 
 
 def api_url(env=None) -> str:
@@ -126,16 +133,25 @@ def saved_file():
     return config_dir() / SAVED
 
 
-def load(env=None) -> dict | None:
-    """The saved account, or None. A token is only ever sent to the backend that issued it."""
+def stored() -> dict | None:
+    """The saved sign-in, whichever backend issued it, or None."""
     try:
         value = json.loads(saved_file().read_text(encoding="utf-8"))
         if (isinstance(value, dict) and isinstance(value.get("api_token"), str) and value["api_token"].startswith("ivon_")
-                and value.get("api_url") == api_url(env)):
+                and isinstance(value.get("api_url"), str) and api_url({"IVON_API_URL": value["api_url"]}) == value["api_url"]):
             return value
     except (ImportError, OSError, ValueError):
         pass
     return None
+
+
+def load(env=None) -> dict | None:
+    """The saved account, or None. A token is only ever sent to the backend that issued it."""
+    account = stored()
+    try:
+        return account if account and account["api_url"] == api_url(env) else None
+    except ValueError:
+        return None
 
 
 def save(token: str, email: str, env=None) -> dict:
@@ -146,18 +162,69 @@ def save(token: str, email: str, env=None) -> dict:
     return account
 
 
-def forget() -> bool:
+def revoke(account: dict, http=None) -> str:
+    """End a sign-in at the backend that issued it. Returns what the user must still know, or ''."""
+    answers = []
+
+    def ask():
+        try:
+            response = (http or httpx).post(account["api_url"] + "/cli/auth/logout", timeout=SIGN_OUT_S, follow_redirects=False,
+                                            headers={"Authorization": f"Bearer {account['api_token']}"})
+            answers.append(response.json() if response.status_code == 200 else None)
+        except (httpx.HTTPError, ValueError):
+            pass
+    asking = threading.Thread(target=ask, daemon=True)
+    asking.start()
+    asking.join(SIGN_OUT_S)
+    body = answers[0] if answers else None
+    if not isinstance(body, dict) or "revoked" not in body:
+        return f"The server did not confirm that the sign-in ended. You can end it at {PROFILE}."
+    if body.get("reason") == "account_token":
+        return f"Its token belongs to your account and other apps may use it, so it stays valid until you replace it at {PROFILE}."
+    return ""
+
+
+def sign_out(http=None) -> str | None:
+    """Delete the saved sign-in, then end it at the backend. Returns what to tell the user, or None without one."""
+    account = stored()
     try:
         saved_file().unlink()
-        return True
-    except OSError:
-        return False
+    except FileNotFoundError:
+        return None
+    return f"Signed out. {revoke(account, http) if account else ''}".rstrip()
 
 
 def connect(account: dict, env=None) -> None:
     """Send this process's Qwen requests to the gateway as the account."""
+    global CONNECTED
     env = os.environ if env is None else env
     env["QWEN_BASE_URL"], env["QWEN_API_KEY"] = gateway(env), account["api_token"]
+    CONNECTED = account
+
+
+def is_connected(account: dict) -> bool:
+    """Whether a saved sign-in is the one in use, or a newer one of the same account."""
+    return account["api_token"] == CONNECTED["api_token"] or bool(account.get("email")) and account["email"] == CONNECTED.get("email")
+
+
+def follow_sign_in() -> None:
+    """Take the new token when the connected account has signed in again elsewhere, which ended the one in use."""
+    if CONNECTED and in_use() and os.environ.get("QWEN_API_KEY") == CONNECTED["api_token"]:
+        account = load()
+        if account and account != CONNECTED and is_connected(account):
+            connect(account)
+
+
+def runner_account() -> dict:
+    """The sign-in for a request of `ivon runner`. A job stays with the account it started with."""
+    global CONNECTED
+    account = load()
+    if account is None:
+        raise ValueError("not signed in; run ivon login")
+    if CONNECTED and not is_connected(account):
+        raise ValueError(ENDED)
+    CONNECTED = account
+    return account
 
 
 def connect_for(providers, *, ask: bool) -> None:
@@ -167,6 +234,9 @@ def connect_for(providers, *, ask: bool) -> None:
         if account is None:
             if not ask:
                 raise ValueError("not signed in; run ivon login")
+            print("Welcome to Ivon. Sign in to start: your Ivon account runs Qwen 4, Ivon's own model.\n"
+                  "To use your own provider key or Qwen server instead, press Ctrl-C and start Ivon with --provider or "
+                  "--qwen-base-url. Neither needs an account.\n", flush=True)
             account = sign_in()
         connect(account)
 
@@ -175,6 +245,11 @@ def in_use(env=None) -> bool:
     """Whether Qwen requests go to Ivon's own model service."""
     url = named_server(env)
     return RUNNER and bool(gateway(env)) if url is None else is_gateway(url, env)
+
+
+def is_service(url: str) -> bool:
+    """Whether an address is the model service of Ivon itself, not of a backend that IVON_API_URL names."""
+    return url == gateway({})
 
 
 def runner_needs_account(env=None) -> bool:
@@ -191,28 +266,55 @@ def active(env=None) -> str:
     return (account.get("email") or "signed in") if account else ""
 
 
-def sign_in(say=None, browse=webbrowser.open, sleep=time.sleep, http=None, env=None) -> dict:
+def device_label() -> str:
+    return f"Ivon on {socket.gethostname().partition('.')[0]}"[:64]
+
+
+def open_browser(link: str) -> None:
+    """Open the link in a window. A browser that would take over the terminal is left alone: the link is on screen."""
+    browser = webbrowser.get()
+    if os.path.basename(getattr(browser, "name", "")) not in ("www-browser", "links", "elinks", "lynx", "w3m"):
+        browser.open(link)
+
+
+def said_by(response) -> str:
+    """The backend's own sentence about a refusal, or ''."""
+    try:
+        text = response.json().get("error_description")
+    except (AttributeError, ValueError):
+        return ""
+    return "".join(c for c in text if c.isprintable())[:300].strip() if isinstance(text, str) else ""
+
+
+def sign_in(say=None, browse=open_browser, sleep=time.sleep, http=None, env=None) -> dict:
     """Run the device flow to the end and save the account. Raises OSError when it cannot finish."""
     say = say or (lambda text: print(text, flush=True))  # the link must show at once, also through a pipe
-    base = api_url(env)
+    base, label, earlier = api_url(env), device_label(), stored()
     client = http or httpx.Client(timeout=20, follow_redirects=False)
     try:
+        response = None
         try:
-            response = client.post(base + "/cli/auth/device/start")
+            response = client.post(base + "/cli/auth/device/start", json={"device_label": label})
             start = response.json() if response.status_code == 200 else None
             link, code, device = start["verification_uri_complete"], start["user_code"], start["device_code"]
             wait, deadline = max(1, int(start.get("interval", 3))), time.monotonic() + int(start.get("expires_in", 600))
             if urlsplit(link).scheme != "https" and urlsplit(link).hostname not in LOOPBACK:
                 raise ValueError(link)
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
-            raise OSError("could not start the Ivon sign-in; check the network and try again") from None
-        say("Sign in to Ivon with your Google account.\n")
+            raise OSError(said_by(response) or "could not start the Ivon sign-in; check the network and try again") from None
+        say("Sign in to Ivon with your Google account, in a browser on this or any other device.\n")
         say(f"  Open  {link}")
         say(f"  Code  {code}\n")
-        try:
-            browse(link)
-        except Exception:
-            pass  # the link is on screen
+        say(f"Ivon sends the name \"{label}\", so that you can recognize this device in your account.")
+
+        def show():
+            try:
+                browse(link)
+            except Exception:
+                pass  # the link is on screen
+        opening = threading.Thread(target=show, daemon=True)
+        opening.start()
+        opening.join(1)  # some browsers return only when they are closed
         say("Waiting for you to approve in the browser. Ctrl-C cancels.")
         while True:
             sleep(wait)
@@ -221,14 +323,21 @@ def sign_in(say=None, browse=webbrowser.open, sleep=time.sleep, http=None, env=N
                 body = response.json()
             except (httpx.HTTPError, ValueError):
                 response, body = None, {}  # one lost poll is not the end of the sign-in
+            body = body if isinstance(body, dict) else {}
             if response is not None and response.status_code == 200 and str(body.get("api_token", "")).startswith("ivon_"):
                 account = save(body["api_token"], body.get("email") or "", env)
                 say(f"Signed in as {account['email'] or 'your Ivon account'}.")
+                if earlier and earlier["api_token"] != account["api_token"] and (left := revoke(earlier, http)):
+                    say(f"About the earlier sign-in on this device: {left}")
                 return account
-            reason = body.get("error") if isinstance(body, dict) else None
-            if reason in ("denied", "expired", "already_consumed", "invalid_device_code", "token_missing"):
-                raise OSError({"denied": "the sign-in was declined", "expired": "the sign-in code expired; run ivon login again"}
-                              .get(reason, "the sign-in could not be completed; run ivon login again"))
+            reason = body.get("error")
+            if reason == "slow_down":
+                wait += 5
+            elif reason == "denied":
+                raise OSError(said_by(response) or "the sign-in was declined")
+            elif reason in ("expired", "already_consumed", "invalid_device_code", "token_missing"):
+                raise OSError("the sign-in code expired; run ivon login again" if reason == "expired" else
+                              "the sign-in could not be completed; run ivon login again")
             if time.monotonic() > deadline:
                 raise OSError("the sign-in code expired; run ivon login again")
     finally:
