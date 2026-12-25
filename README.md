@@ -49,7 +49,7 @@ Plain print mode uses the same shell and file tools. It defaults to Qwen 4, with
 
 Model credentials stay in the Ivon process. The project worker receives an allowlisted environment. Project tools can read and write the trusted project and scratch files under the platform sandbox policy. The launcher keeps settings and conversation state private. A sandbox setup failure stops the run.
 
-For an execution service that supplies its own tools, `ivon runner -p --output-format stream-json --mcp-config /path/to/runner.json` starts the MCP-only agent. This entry point uses the caller's MCP servers and exposes no built-in filesystem or shell tools.
+For an execution service that supplies its own tools, `ivon runner -p --output-format stream-json --mcp-config /path/to/runner.json` starts the headless agent with the caller's MCP servers. Add `--cwd path/to/project` for every tool of a normal Ivon session in its sandbox, or name `web_search` and `web_fetch` in `--allowed-tools` for those two alone ([docs/EMBED.md](docs/EMBED.md)).
 
 Both print modes accept `--provider`, `--model` (catalog alias or provider model ID), and `--effort`.
 For MCP callers, `ivon -p --mcp-config ...` is an alias for `ivon runner -p --mcp-config ...`;

@@ -92,13 +92,63 @@ def project_tools(folder, scratch, sandbox_home, private_roots):
     return server
 
 
+def state_dir():
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+
+
+def private_dir(path):
+    path.mkdir(mode=0o700, exist_ok=True)
+    if path.is_symlink() or (os.name != "nt" and (path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077)):
+        raise ValueError("session scratch is not private")
+    return path
+
+
+@contextmanager
+def open_tools(folder, scratch, sandbox_home, web):
+    """The tools of an Ivon session in `folder`, and the server in the sandbox that a site preview needs."""
+    from agent_loop import mcp
+    from agent_loop.tools import Tool, ToolResult, web_tools
+
+    server = project_tools(folder, scratch, sandbox_home, [config_dir(), state_dir() / "ivon", state_dir() / "agent-loop"])
+    with closing(server):
+        def call(name, **arguments):
+            return ToolResult(**server.call_tool(name, arguments)["structuredContent"])
+        try:
+            server.start()
+            # The worker has no network, so the web tools run here.
+            here = {tool.name: tool.execute for tool in web_tools(web)}
+            yield [Tool(entry["name"], entry["description"], entry["inputSchema"], here.get(entry["name"]) or partial(call, entry["name"]))
+                   for entry in server.list_tools()], server
+        except mcp.McpError as error:
+            raise ValueError(f"the native project sandbox could not run: {error}") from error
+
+
+def runner_tools(folder):
+    """`ivon runner -p --cwd FOLDER`: a session's tools for one run, opened by the runner with its own web client."""
+    @contextmanager
+    def opened(web):
+        from .preview import Preview
+        from agent_loop.ivon_terminal import menu
+        name = "runner-" + uuid4().hex
+        (state_dir() / "ivon").mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="ivon-results-") as scratch, \
+             tempfile.TemporaryDirectory(prefix=name, dir=state_dir() / "ivon") as home, \
+             open_tools(folder, private_dir(Path(scratch).resolve()), Path(home), web) as (tools, server):
+            preview = Preview(server, {})
+            names = menu({tool.name for tool in tools}, native=True)
+            try:
+                yield [*(tool for tool in tools if tool.name in names), preview.tool()]
+            finally:
+                preview.stop()
+    return opened
+
+
 def run(folder, args):
     from .preview import Preview
-    from agent_loop import ivon_terminal, mcp
-    from agent_loop.tools import Tool, ToolResult, web_fetch, web_search
+    from agent_loop import ivon_terminal
     from agent_loop.web import WebClient
 
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    state = state_dir()
     sessions = state / "ivon" / project_record(folder).name
     session_id = str(UUID(args.resume)) if args.resume else str(uuid4())
     directory = sessions / session_id
@@ -118,11 +168,7 @@ def run(folder, args):
     session = Session(folder, directory)
     # Results may be read again after resume. Keep the writable results away
     # from the launcher's private history, trust records and sandbox settings.
-    scratch = Path(tempfile.gettempdir()) / ("ivon-results-" + session_id)
-    scratch.mkdir(mode=0o700, exist_ok=True)
-    if scratch.is_symlink() or (os.name != "nt" and (scratch.stat().st_uid != os.getuid() or scratch.stat().st_mode & 0o077)):
-        raise ValueError("session scratch is not private")
-    session.scratch = scratch
+    session.scratch = private_dir(Path(tempfile.gettempdir()) / ("ivon-results-" + session_id))
     with session_lock(directory / "lock"):
         history = directory / "conversation.json"
         if history.exists():
@@ -134,34 +180,17 @@ def run(folder, args):
             session.conversation = previous
         elif args.resume:
             raise ValueError("the session has no saved conversation")
-        sandbox_home = directory / "sandbox"
-        server = project_tools(folder, scratch, sandbox_home, [config_dir(), state / "ivon", state / "agent-loop"])
-        with closing(server):
-            def call(name, **arguments):
-                value = server.call_tool(name, arguments)
-                return ToolResult(**value["structuredContent"])
+        with open_tools(folder, session.scratch, directory / "sandbox", WebClient()) as (tools, server):
+            session.project_tools.extend(tools)
+            ivon_terminal.open_session(session.conversation, args)
+            preview = Preview(server, session.conversation)
+            session.project_tools.append(preview.tool())
+            args.version = version("ivon-agent")
+            print(f"Session {session_id} · Workspace {folder} · {ivon_terminal.permissions(session)}", file=sys.stderr)
             try:
-                server.start()
-                web = WebClient()
-                for entry in server.list_tools():
-                    name = entry["name"]
-                    execute = partial(call, name)
-                    if name == "web_fetch":
-                        execute = partial(web_fetch, web)
-                    elif name == "web_search":
-                        execute = partial(web_search, web)
-                    session.project_tools.append(Tool(name, entry["description"], entry["inputSchema"], execute))
-                ivon_terminal.open_session(session.conversation, args)
-                preview = Preview(server, session.conversation)
-                session.project_tools.append(preview.tool())
-                args.version = version("ivon-agent")
-                print(f"Session {session_id} · Workspace {folder} · {ivon_terminal.permissions(session)}", file=sys.stderr)
-                try:
-                    return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
-                finally:
-                    if args.prompt is None:
-                        preview.stop()
-                    if history.exists():
-                        print(f"Resume with ivon --resume {session_id}", file=sys.stderr)
-            except mcp.McpError as error:
-                raise ValueError(f"the native project sandbox could not run: {error}") from error
+                return ivon_terminal.print_run(session, args) if args.prompt is not None else ivon_terminal.terminal(session, args)
+            finally:
+                if args.prompt is None:
+                    preview.stop()
+                if history.exists():
+                    print(f"Resume with ivon --resume {session_id}", file=sys.stderr)

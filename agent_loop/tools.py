@@ -453,15 +453,14 @@ def web_fetch(web: WebClient, url: str, prompt: str | None = None) -> ToolResult
 			       "Call web_fetch with that URL if it is where you meant to go.",
 			metadata={"url": page.url, "redirect": page.location},
 		)
-	if not page.markdown:
-		raise ValueError(f"{page.url} has no readable text (a JavaScript-only page, or a login wall)")
 	meta = {"url": page.url, "chars": len(page.markdown)}
+	note = f"[{page.note}]\n\n" if page.note else ""
 	if not prompt:
-		return ToolResult(ok=True, output=page.markdown, metadata=meta)
+		return ToolResult(ok=True, output=note + page.markdown, metadata=meta)
 	answer = web.extract(page.markdown, prompt)
 	return ToolResult(
 		ok=True,
-		output=f"{answer}\n\nsource: {page.url} ({len(page.markdown)} chars; fetch without `prompt` to read it all)",
+		output=f"{note}{answer}\n\nsource: {page.url} ({len(page.markdown)} chars; fetch without `prompt` to read it all)",
 		metadata={**meta, "extracted": True},
 	)
 
@@ -490,6 +489,7 @@ def done(answer: str, completed: bool = True) -> ToolResult:
 # ---------------------------------------------------------------------------
 
 # What builtins=False leaves out. Headless mode refuses any of these by name (docs/EMBED.md).
+WEB_TOOLS = ("web_search", "web_fetch")  # The exception: a caller may name these two.
 BUILTIN_TOOLS = ("image_view", "fs_list", "fs_read", "fs_search", "fs_write", "fs_patch",
                  "shell_run", "web_search", "web_fetch", "mount_volume")
 
@@ -573,7 +573,6 @@ def build_registry(runtime: DockerRuntime | None, allow: Iterable[str] | None = 
 
 def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:
 	bind = lambda fn: partial(fn, runtime)  # noqa: E731
-	today = f"{date.today():%B %Y}"
 	return [
 		Tool(
 			name="image_view",
@@ -686,6 +685,14 @@ def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:
 			},
 			execute=bind(shell_run),
 		),
+		*web_tools(web),
+	]
+
+
+def web_tools(web: WebClient) -> list[Tool]:
+	"""web_search and web_fetch. They need no runtime, so headless mode can offer them too."""
+	today = f"{date.today():%B %Y}"
+	return [
 		Tool(
 			name="web_search",
 			description=(
@@ -708,12 +715,13 @@ def _builtin_tools(runtime: DockerRuntime, web: WebClient) -> list[Tool]:
 		Tool(
 			name="web_fetch",
 			description=(
-				"Fetch a URL and return its content as markdown. Give `prompt` whenever you know what "
+				"Fetch a web page or PDF and return its text as markdown. Give `prompt` whenever you know what "
 				"you are looking for: a second model reads the whole page and returns only the answer, "
 				"which is far cheaper than reading the page yourself. Without `prompt` the page is "
 				f"returned as-is, truncated at {MAX_OUTPUT_CHARS} chars. http is upgraded to https; a "
 				"redirect to another host is returned rather than followed; private addresses, "
-				"non-text content, and pages over 10MB are refused. Cite the URLs you relied on in `done`."
+				"other file types, and pages over 10MB are refused. A page that is gone or blocked comes from the "
+				"Internet Archive and says so. Cite the URLs you relied on in `done`."
 			),
 			input_schema={
 				"type": "object",

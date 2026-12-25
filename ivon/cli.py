@@ -103,6 +103,17 @@ def use_saved_server(settings: dict[str, str]) -> None:
     fill({name: value for name, value in settings.items() if name == "QWEN_BASE_URL"})
 
 
+def runner_workspace(name: str):
+    """The tools of a folder that `ivon runner` was told to work in. Naming it is trust, unless the user refused it before."""
+    folder = Path(name).expanduser().resolve()
+    if not name.strip() or not folder.is_dir():
+        raise ValueError(f"--cwd needs a workspace folder, not {name!r}")
+    if not choose_workspace(folder, ask=False, explicit=True):
+        raise ValueError("this folder is untrusted; run ivon trust in the project first")
+    from .native import runner_tools
+    return runner_tools(folder)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["runner"] or any(a.split("=", 1)[0] == "--mcp-config" for a in argv):
@@ -117,7 +128,8 @@ def main(argv: list[str] | None = None) -> int:
         except (ValueError, OSError) as error:
             print(f"ivon: {error}", file=sys.stderr)
             return 2
-        return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4")
+        return cli(argv[1:] if argv[:1] == ["runner"] else argv, default_provider="qwen", default_qwen="qwen4",
+                   workspace=runner_workspace)
     parser = argparse.ArgumentParser(prog="ivon", description="Open the Ivon terminal coding agent in the current folder.")
     parser.add_argument("command", choices=["trust", "config", "login", "logout"], nargs="?",
                         help="revisit folder trust, configure model defaults, or sign in to or out of your Ivon account")

@@ -50,6 +50,7 @@ ADDRESSES = {
 	"169.254.169.254": ["169.254.169.254"],
 	"loop.example.com": ["127.0.0.1"],
 	"api.search.brave.com": ["1.1.1.1"],
+	"web.archive.org": ["1.1.1.1"],
 }
 
 PAGE = """<!doctype html><html><head><title>Graph Breaks &amp; You</title>
@@ -206,6 +207,50 @@ def t_fetch_refuses_non_text_oversize_and_http_errors():
 	finally:
 		web.MAX_BODY_BYTES = before
 	assert "404" in raises(httpx.HTTPStatusError, client().fetch, "https://example.com/missing")
+
+
+@case
+def t_fetch_reads_a_blocked_page_from_the_archive_and_says_so():
+	asked = []
+
+	def respond(request):
+		asked.append(str(request.url))
+		if request.url.host == "archive.org":
+			return httpx.Response(200, json={"archived_snapshots": {"closest": {
+				"url": "http://web.archive.org/web/20240502000000/https://example.com/x", "timestamp": "20240502000000"}}})
+		if request.url.host == "web.archive.org":
+			return httpx.Response(200, headers={"content-type": "text/html"}, content=PAGE.encode())
+		wall = b"<title>Just a moment...</title><p>Checking your browser before accessing.</p>"
+		return httpx.Response(200 if request.url.path == "/wall" else 403, headers={"content-type": "text/html"}, content=wall)
+
+	c = client()
+	c._http = httpx.Client(transport=httpx.MockTransport(respond))
+	for path, why in (("/x", "HTTP 403"), ("/wall", "no text to a program")):
+		page = c.fetch("https://example.com" + path)
+		assert page.markdown.startswith("# Graph Breaks") and page.url == "https://example.com" + path
+		assert why in page.note and "2024-05-02" in page.note
+	assert "https://web.archive.org/web/20240502000000id_/https://example.com/x" in asked
+	r = call(build_registry(DockerRuntime(), web=c), "web_fetch", url="https://example.com/x")
+	assert r.ok and r.output.startswith("[The live page did not open (HTTP 403)")
+	asked.clear()
+	assert raises(ValueError, c.fetch, "https://internal.corp/secret") and not asked  # a private address stays private
+
+
+@case
+def t_fetch_reads_the_text_of_a_pdf():
+	stream = b"BT /F1 24 Tf 20 100 Td (The lid pops at 85 C) Tj ET"
+	pdf = (b"%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+	       b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
+	       b"4 0 obj<</Length %d>>stream\n%s\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+	       b"trailer<</Root 1 0 R>>\n%%%%EOF") % (len(stream), stream)
+	c = client()
+	for body, wanted in ((pdf, "[page 1]\nThe lid pops at 85 C"), (b"%PDF-1.4 broken", "")):
+		c._http = httpx.Client(transport=httpx.MockTransport(
+			lambda request, body=body: httpx.Response(200, headers={"content-type": "application/pdf"}, content=body)))
+		if wanted:
+			assert c.fetch("https://example.com/a.pdf").markdown == wanted
+		else:
+			assert "cannot be read" in raises(ValueError, c.fetch, "https://example.com/a.pdf")
 
 
 @case

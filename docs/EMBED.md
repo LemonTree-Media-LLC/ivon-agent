@@ -1,7 +1,23 @@
-# Embedding: headless, MCP-only
+# Embedding: headless
 
-`python -m agent_loop -p` runs one turn on the host, like `claude -p`, with no container
-and no built-in tools. The model's only tools are the MCP tools it is handed, plus `done`.
+`ivon runner -p` (`python -m agent_loop -p` from a checkout) runs one turn on the host, like `claude -p`, with no container.
+The caller decides what the model may use, and every run also has `done`:
+
+| Call | Tools |
+| --- | --- |
+| `--mcp-config FILE` | The MCP tools it lists |
+| `--allowed-tools web_search,web_fetch,...` | Ivon's own web tools too. Only their full names count, and they need no workspace |
+| `--cwd FOLDER` | Every tool of a normal Ivon session too: shell, files, images, plan, web and site preview |
+
+`--cwd` needs the `ivon` command. The tools are the ones of `ivon -p` in the same folder: its commands and file access run in
+the same OS sandbox, without network or model keys, and a folder whose trust the user refused stays closed.
+`--allowed-tools` narrows any of this. `mcp__agent_loop__start_agent`, by its full name, lets the run start fresh agents with the
+same tools, one at a time and at most eight, such as a reviewer that has not seen how the work came about. Their calls count
+in `usage`.
+
+`web_search` reads `BRAVE_SEARCH_API_KEY`, and `PARALLEL_SEARCH_API_KEY` for when Brave fails. Both web tools work from the
+runner's own process, so a runner behind a firewall needs a way out. With `prompt`, `web_fetch` makes one more model call.
+
 RGBA Pro runs it as "Ask Ivon" on the self-hosted Qwen. Code: `agent_loop/embed.py`
 (CLI and `run_headless`), `agent_loop/mcp.py` (the MCP client).
 
@@ -121,12 +137,12 @@ will not start fails the run.
 
 ## Safety model
 
-The container exists to stop a model-written command reaching the host. Here there are
-no model-written commands: no shell, no filesystem, no web, no `image_view` of a path,
-and `--allowed-tools` naming any of them is refused before anything starts. What the
-model can do is exactly what the MCP servers expose, so the servers are the boundary:
-give it read tools, and it can only read. This is why `-p` needs no container, and why
-it must never grow a built-in tool.
+The container exists to stop a model-written command reaching the host. Without `--cwd` there
+are no model-written commands here: no shell, no filesystem, no `image_view` of a path, and
+`--allowed-tools` naming any of them is refused before anything starts. The model can do what the
+MCP servers expose, so give it read tools, and it can only read. The web tools refuse private
+addresses. A caller that does not name them gets no web access. With `--cwd` the model does write commands,
+and the OS sandbox of a normal session is the boundary (`ivon/native.py`).
 
 `mcp.py` is the host's way to the world in this mode, as `runtime.py` is inside the
 container: it spawns the configured servers, talks to HTTP ones, and reads and writes

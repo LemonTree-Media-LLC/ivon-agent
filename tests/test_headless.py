@@ -37,6 +37,7 @@ from agent_loop.loop import TurnControl
 from agent_loop.providers import (
 	CATALOG, RETRY_WAIT, TRACKER, ChatProvider, CostTracker, FallbackProvider, ModelFallbackProvider, ModelTurn, RetryWait, Stopped, ToolCall, Usage, compute_cost, with_retries, _httpx as httpx,
 )
+from agent_loop import web
 from agent_loop.tools import BUILTIN_TOOLS, Tool, ToolResult, build_registry
 
 from tests.test_providers import FailingClient, FakeClient, status_error
@@ -196,6 +197,47 @@ class UsageEventTests(unittest.TestCase):
 
 	def turn(self, usage=None):
 		return ModelTurn(None, [ToolCall("c1", "done", '{"answer": "ok"}')], usage, "completed")
+
+	def test_a_started_agent_sees_only_its_instructions_and_counts_towards_the_run(self):
+		seen, start = [], embed.Helpers.name
+
+		class Provider:
+			def generate(self, messages, model, tools, **kw):
+				seen.append((deepcopy(messages), [t["name"] for t in tools]))
+				name, arguments = [(start, {"instructions": "Rate /workspace/draft.md"}), ("done", {"answer": "3 of 5: the ending is weak"}),
+				                   ("done", {"answer": "saved", "completed": True})][len(seen) - 1]
+				return ModelTurn(None, [ToolCall(f"c{len(seen)}", name, json.dumps(arguments))], Usage(input_tokens=10, output_tokens=1), "completed")
+
+		got, usage = self.run_with(Provider(), prompt="write a script", allowed_tools=["mcp__lemon__*", start])
+		(_, parent), (helper, offered), (after, _) = seen
+		self.assertIn(start, parent)
+		self.assertNotIn(start, offered)
+		self.assertEqual([m["content"] for m in helper if m["role"] == "user"], ["Rate /workspace/draft.md"])
+		self.assertIn("3 of 5: the ending is weak", json.dumps(after))
+		self.assertEqual([e["name"] for e in got if e["type"] == "tool_use"], [start])
+		self.assertEqual((usage[-1]["calls"], usage[-1]["usage"]["input_tokens"], got[-1]["answer"]), (3, 30, "saved"))
+
+	def test_starting_agents_must_be_allowed_by_name(self):
+		for allowed in (None, ["mcp__*"]):
+			got, _ = self.run_with(Mock(generate=Mock(return_value=self.turn())), allowed_tools=allowed)
+			self.assertNotIn(embed.Helpers.name, got[0]["tools"])
+
+	def test_the_web_tools_need_their_names_and_a_read_page_counts_towards_the_run(self):
+		page = Mock(is_redirect=False, headers={"content-type": "text/plain"}, charset_encoding="utf-8", iter_bytes=lambda: [b"The lid pops at 85 C."])
+		turns = [ModelTurn(None, [ToolCall("c1", "web_fetch", '{"url": "https://example.com/lids", "prompt": "at what heat?"}')], Usage(input_tokens=10), "completed"),
+		         ModelTurn("At 85 C.", [], Usage(input_tokens=5), "completed"),
+		         ModelTurn(None, [ToolCall("c2", "done", '{"answer": "85 C", "completed": true}')], Usage(input_tokens=20), "completed")]
+		provider = Mock(generate=Mock(side_effect=turns))
+		with patch.object(web.httpx.Client, "stream") as stream, patch.object(web, "_addresses", return_value=["93.184.216.34"]), \
+		     patch("agent_loop.providers.make_provider", return_value=provider):
+			stream.return_value.__enter__.return_value = page
+			got, usage = self.run_with(provider, allowed_tools=["web_search", "web_fetch"])
+		self.assertEqual(got[0]["tools"], ["done", "web_search", "web_fetch"])
+		self.assertIn("At 85 C.", next(e for e in got if e["type"] == "tool_result")["content"])
+		self.assertEqual((usage[-1]["calls"], usage[-1]["usage"]["input_tokens"]), (3, 35))
+		for allowed in (None, ["mcp__*"]):
+			got, _ = self.run_with(Mock(generate=Mock(return_value=self.turn())), allowed_tools=allowed)
+			self.assertTrue({"web_search", "web_fetch"}.isdisjoint(got[0]["tools"]))
 
 	def test_a_call_without_usage_is_still_counted(self):
 		_, usage = self.run_with(Mock(generate=Mock(return_value=self.turn())))
