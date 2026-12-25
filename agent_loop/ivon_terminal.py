@@ -198,6 +198,15 @@ def stoppable(tool, stopped):
     return replace(tool, execute=execute)
 
 
+def menu(names, *, native):
+    """The tools Ivon offers out of `names`, on this platform and with the active model."""
+    # Codex's sandbox without network blocks its own command server on Linux, where every call would hang.
+    served = not native or sys.platform != "linux"
+    names = set(names) - {"image_view"} - (FILE_TOOLS if served else SERVER_TOOLS)
+    model = model_spec(default_model(), active_provider())
+    return names if model and model.vision else names - {"view_image"}
+
+
 def permissions(runtime):
     if hasattr(runtime, "project_tools"):
         return "Codex sandbox, workspace and scratch writes, no escalation"
@@ -217,13 +226,7 @@ def run(runtime, prompt, args, emit=None, control=None):
         names = {t.name for t in extra}
         if native_tools is None:
             names.update({"web_search", "web_fetch"})
-        # Codex's sandbox without network blocks its own command server on Linux, where every call would hang.
-        served = native_tools is None or sys.platform != "linux"
-        names.difference_update({"image_view"} | (FILE_TOOLS if served else SERVER_TOOLS))
-        model = model_spec(default_model(), active_provider())
-        if not model or not model.vision:
-            names.discard("view_image")
-        return agent_loop(prompt, runtime, history=history, allow_text=True, tools=names,
+        return agent_loop(prompt, runtime, history=history, allow_text=True, tools=menu(names, native=native_tools is not None),
                           builtins=native_tools is None, extra_tools=extra,
                           system_prompt=TASK_RULES + "\nYou are Ivon, a terminal coding agent. "
                           f"OS: {platform.system()}. Shell: {'cmd.exe' if os.name == 'nt' else '/bin/sh'}. "

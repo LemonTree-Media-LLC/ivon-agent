@@ -6,9 +6,10 @@
 	from agent_loop.embed import run_headless
 	result = run_headless(prompt, mcp_config=config, allowed_tools=["mcp__rgba__*"], on_event=print)
 
-No container and no built-in tools. The model reaches only the MCP tools it is handed,
-plus `done`; a request for anything else is refused before a server or a model is
-touched. That is the whole safety argument for running on the host (docs/EMBED.md).
+By default the model reaches only the MCP tools it is handed, plus `done`. The caller can add
+web_search and web_fetch by name, and with `--cwd FOLDER` every tool of a normal Ivon session,
+whose commands and file access stay in the OS sandbox. A request for a tool that was not opened
+this way is refused before a server or a model is touched (docs/EMBED.md).
 
 stdout is events (stream-json) or one result object (json); stderr is the log.
 """
@@ -22,13 +23,16 @@ import re
 import sys
 import time
 import uuid
+from contextlib import nullcontext
 from dataclasses import asdict
+from functools import partial
 
 from . import ivon_account, mcp
 from .context import ContextBudget, model_limits
 from .loop import AgentRun, TurnControl, agent_loop, is_prompt, log
 from .providers import DEFAULT_PROVIDER, DEFAULT_MODELS, RETRY_WAIT, CostTracker, RetryWait, default_model, model_spec, without_keys
-from .tools import DONE_TOOL, Tool
+from .tools import DONE_TOOL, WEB_TOOLS, Tool, ToolResult, web_tools
+from .web import WebClient
 
 DEFAULT_MAX_STEPS = 100
 TOOL_HISTORY = ("auto", "keep", "drop")
@@ -52,11 +56,13 @@ class Refused(ValueError):
 	"""A request headless mode will not run, such as a built-in tool."""
 
 
-def check_allowed(patterns) -> None:
-	"""Only MCP names and `done`: fs_*, shell_run, web_* and image_view do not exist here."""
+def check_allowed(patterns, workspace=None) -> None:
+	"""Without a workspace, only MCP names, `done` and the two web tools by their full names."""
+	if workspace:
+		return
 	for pattern in patterns:
-		if pattern != DONE_TOOL and not pattern.startswith("mcp__"):
-			raise Refused(f"headless mode exposes only MCP tools (mcp__<server>__<tool>) and done; "
+		if pattern not in (DONE_TOOL, *WEB_TOOLS) and not pattern.startswith("mcp__"):
+			raise Refused(f"without --cwd, headless mode exposes only MCP tools (mcp__<server>__<tool>), {', '.join(WEB_TOOLS)} and done; "
 			              f"refusing {pattern!r}")
 
 
@@ -65,7 +71,7 @@ def select(tools: list, patterns) -> list:
 		return tools
 	for pattern in patterns:
 		if pattern != DONE_TOOL and not any(fnmatch.fnmatchcase(t.name, pattern) for t in tools):
-			log(f"[headless] --allowed-tools {pattern!r} matches no MCP tool")
+			log(f"[headless] --allowed-tools {pattern!r} matches no tool")
 	return [t for t in tools if any(fnmatch.fnmatchcase(t.name, p) for p in patterns)]
 
 
@@ -119,12 +125,48 @@ class SavedResults:
 		             "required": ["ref", "query"]}, self.search)
 
 
+class Helpers:
+	"""Agents that a run starts itself, each in a conversation of its own, such as a reviewer who did not write the work.
+
+	They work one at a time with the run's own MCP tools and model, and their calls count towards its usage.
+	Only a caller that allows the tool by its exact name offers it.
+	"""
+	name = "mcp__agent_loop__start_agent"
+	most, steps = 8, 30
+
+	def __init__(self, start):
+		self.start, self.started = start, 0
+
+	def run(self, instructions):
+		if not instructions.strip():
+			return ToolResult(ok=False, output="Give the agent its instructions.")
+		if self.started == self.most:
+			return ToolResult(ok=False, output=f"This run has already started {self.most} agents. Finish with what you have.")
+		self.started += 1
+		log(f"[headless] helper {self.started}")
+		run = self.start(instructions, self.steps)
+		if run.ok:
+			return ToolResult(ok=True, output=run.answer)
+		return ToolResult(ok=False, output=f"The agent stopped without an answer ({run.stop_reason}). Start another one, or go on without it.")
+
+	def tool(self):
+		return Tool(self.name, "Start a fresh agent and wait for its answer. It has your tools and workspace but has not seen this "
+		            "conversation, so its instructions must hold everything it needs: the task, the paths of the files to read and the form "
+		            "of the answer. Use it for a second opinion on work that you have written to a file. Do not tell it your own opinion.",
+		            {"type": "object", "properties": {"instructions": {"type": "string"}}, "required": ["instructions"]}, self.run)
+
+
 def totals(tracker: CostTracker) -> dict:
 	"""What a run has used so far. `failed_attempts` are requests whose tokens and cost nobody reported;
 	`refused_attempts` are those among them that a provider turned away."""
 	usage = {k: round(v, 8) if isinstance(v, float) else v for k, v in asdict(tracker.total).items()}
 	return {"usage": usage, "calls": tracker.calls, "failed_attempts": tracker.failed_attempts,
 	        "refused_attempts": tracker.refused_attempts}
+
+
+def helper(instructions, steps, *, tools, **common) -> AgentRun:
+	return agent_loop(instructions, None, max_steps=steps, nudge_steps=[steps // 2, steps * 5 // 6], extra_tools=tools,
+	                  context_budget=ContextBudget("compaction"), **common)
 
 
 # Early enough to stop open-ended research while there is still room to produce, check and save the work.
@@ -135,12 +177,14 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
                  system_prompt: str | None = None, append_system_prompt: str | None = None,
                  max_steps: int = DEFAULT_MAX_STEPS, nudge_steps: int | None = None, max_output_tokens: int | None = None,
                  thinking: bool | None = None, history: list | None = None, on_event=None,
-                 max_tool_output: int | None = None, tool_history: str = "auto", control: TurnControl | None = None) -> dict:
+                 max_tool_output: int | None = None, tool_history: str = "auto", control: TurnControl | None = None,
+                 workspace=None) -> dict:
 	"""One turn. Returns the result event plus `messages`, the next turn's `history`.
 
 	Events, in order: init, then usage / tool_use / tool_result / text as they happen, then result.
 	`usage` follows each model call and each failed attempt, and is the total of the run so far.
-	Raises Refused, before starting anything, if `allowed_tools` names a non-MCP tool.
+	`workspace` opens a normal session's tools: a context manager that takes the run's WebClient (ivon/native.py).
+	Raises Refused, before starting anything, if `allowed_tools` names a built-in tool that needs a workspace and there is none.
 	"""
 	if type(max_steps) is not int or max_steps < 1:
 		raise Refused("--max-steps must be a positive integer")
@@ -149,7 +193,7 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	if nudge_steps is None and max_steps > 1:
 		nudge_steps = sorted({max(1, max_steps * share // 100) for share in NUDGE_SHARES})
 	if allowed_tools is not None:
-		check_allowed(allowed_tools)
+		check_allowed(allowed_tools, workspace)
 	emit = on_event or (lambda _: None)
 	started, session = time.monotonic(), control.task_id if control else uuid.uuid4().hex
 	# Told after every model call, a summary or an image batch included, so a caller can stop a run that costs too much.
@@ -176,16 +220,20 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 	try:
 		cap = max_tool_output or tool_output_cap()
 		can_search = allowed_tools is None or any(fnmatch.fnmatchcase(saved.name, p) for p in allowed_tools)
-		with mcp.connect(mcp_config or {"mcpServers": {}}) as (_, tools):
-			tools = select([*tools, saved.tool()], allowed_tools)
+		named, web = allowed_tools or (), WebClient(tracker=tracker)
+		opened = workspace(web) if workspace else nullcontext([t for t in web_tools(web) if t.name in named])
+		with mcp.connect(mcp_config or {"mcpServers": {}}) as (_, tools), opened as own:
+			tools = select([*tools, saved.tool(), *own], None if allowed_tools is None else [p for p in named if p != Helpers.name])
+			common = dict(system_prompt=system, verbose=False, max_output_tokens=max_output_tokens, thinking=thinking, tracker=tracker,
+			              builtins=False, control=None, save_tool_result=saved.save if can_search else None,
+			              max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS))
+			if Helpers.name in named:
+				tools.append(Helpers(partial(helper, tools=list(tools), **common)).tool())
 			forward({"type": "init", "provider": os.getenv("PROVIDER", DEFAULT_PROVIDER).lower(),
 			         "model": default_model(), "tools": [DONE_TOOL, *(t.name for t in tools)], "session": session})
-			run = agent_loop(prompt, None, max_steps=max_steps, nudge_steps=nudge_steps, system_prompt=system, history=sent,
-			                 verbose=False, max_output_tokens=max_output_tokens, thinking=thinking, tracker=tracker,
-			                 extra_tools=tools, builtins=False, on_event=forward, control=control,
-			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"),
-			                 save_tool_result=saved.save if can_search else None, max_tool_output=min(cap, MAX_TOOL_OUTPUT_CHARS),
-			                 report_outcome=True)
+			run = agent_loop(prompt, None, **common | {"control": control}, max_steps=max_steps, nudge_steps=nudge_steps, history=sent,
+			                 extra_tools=tools, on_event=forward, report_outcome=True,
+			                 context_budget=ContextBudget("compaction" if tool_history == "auto" else "keep"))
 	except Exception as exc:  # noqa: BLE001 - a crash is still a result to report
 		error = without_keys(f"{type(exc).__name__}: {exc}")
 		log(f"[ERROR] {error}")
@@ -209,13 +257,15 @@ def run_headless(prompt: str, *, mcp_config: dict | None = None, allowed_tools=N
 
 def parser() -> argparse.ArgumentParser:
 	p = argparse.ArgumentParser(prog="ivon runner -p",
-	                            description="Headless, MCP-only: no container, no built-in tools.")
+	                            description="Headless: the caller's MCP tools, web_search and web_fetch by name, and with --cwd every Ivon tool.")
+	p.add_argument("--cwd", help="workspace folder: adds the shell, file, image, web and preview tools of a normal Ivon session, in its sandbox")
 	p.add_argument("-p", "--print", dest="prompt", nargs="?", const="", required=True,
 	               help="the prompt; empty reads it from stdin")
 	p.add_argument("--output-format", choices=("json", "stream-json"), default="json")
 	p.add_argument("--mcp-config", action="append", default=[], help="JSON file or JSON text; repeatable")
 	p.add_argument("--allowed-tools", "--allowedTools", action="append",
-	               help="comma or space separated; globs allowed (mcp__rgba__*); default every MCP tool")
+	               help="comma or space separated; globs allowed (mcp__rgba__*); default every MCP tool, and with --cwd every Ivon tool. "
+	                    "Without --cwd, web_search and web_fetch only by full name")
 	p.add_argument("--system-prompt-file")
 	p.add_argument("--system-prompt")
 	p.add_argument("--append-system-prompt")
@@ -237,8 +287,11 @@ def parser() -> argparse.ArgumentParser:
 	return p
 
 
-def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: str | None = None) -> int:
-	"""Exit 0 when the run ended with `done`, 1 when it did not, 2 when it was refused."""
+def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: str | None = None, workspace=None) -> int:
+	"""Exit 0 when the run ended with `done`, 1 when it did not, 2 when it was refused.
+
+	`workspace` turns the --cwd folder into run_headless's `workspace`, or raises ValueError.
+	"""
 	try:
 		args = parser().parse_args(argv)
 	except SystemExit as exc:
@@ -289,6 +342,7 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 		except ValueError as refusal:
 			print(f"ivon: {refusal}", file=sys.stderr)
 			return 2
+		args.open_workspace = workspace
 		return _cli(args)
 	finally:
 		for key, value in before.items():
@@ -299,12 +353,16 @@ def cli(argv: list[str], *, default_provider: str | None = None, default_qwen: s
 
 
 def _cli(args) -> int:
-	allowed = None
+	allowed = opener = None
 	if args.allowed_tools is not None:
 		allowed = [p for chunk in args.allowed_tools for p in re.split(r"[,\s]+", chunk) if p]
 	try:
+		if args.cwd is not None:
+			if args.open_workspace is None:
+				raise Refused("--cwd needs the ivon command: ivon runner -p")
+			opener = args.open_workspace(args.cwd)
 		if allowed is not None:
-			check_allowed(allowed)
+			check_allowed(allowed, opener)
 		prompt = args.prompt or sys.stdin.read()
 		config: dict = {"mcpServers": {}}
 		for source in args.mcp_config:
@@ -331,9 +389,10 @@ def _cli(args) -> int:
 			out.flush()
 		result = run_headless(
 			prompt, mcp_config=config, allowed_tools=allowed, system_prompt=system,
-			append_system_prompt=args.append_system_prompt, max_steps=args.max_steps, nudge_steps=args.nudge_steps,
+			append_system_prompt="\n\n".join(filter(None, [args.append_system_prompt, opener and f"Your file and command tools work in {args.cwd}."])),
+			max_steps=args.max_steps, nudge_steps=args.nudge_steps,
 			max_output_tokens=args.max_output_tokens, history=history, max_tool_output=args.max_tool_output,
-			tool_history=args.tool_history,
+			tool_history=args.tool_history, workspace=opener,
 			thinking=None if args.thinking is None else args.thinking == "on",
 			on_event=write if args.output_format == "stream-json" else None,
 		)

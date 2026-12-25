@@ -1,5 +1,5 @@
 # AI_OWNED
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -22,7 +22,7 @@ from agent_loop import coding, embed, ivon_terminal, loop
 from agent_loop.providers import ModelTurn, ToolCall
 from agent_loop.runtime import DockerRuntime
 from agent_loop.tools import Tool
-from ivon.cli import choose_workspace, project_record, write_config
+from ivon.cli import choose_workspace, main, project_record, runner_workspace, write_config
 from ivon.native import project_tools, session_lock
 from ivon.worker import Workspace
 
@@ -148,6 +148,45 @@ class NativeIvonTests(unittest.TestCase):
                 self.assertIn("refused", result["output"], result)
             finally:
                 server.close()
+
+    def test_the_runner_opens_a_folder_only_when_the_user_may(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, XDG_CONFIG_HOME=temp + "/config"):
+            for name in ("", temp + "/missing"):
+                with self.assertRaisesRegex(ValueError, "workspace folder"):
+                    runner_workspace(name)
+            self.assertTrue(callable(runner_workspace(temp)))
+            write_config(project_record(Path(temp)), "isolated\n")
+            with self.assertRaisesRegex(ValueError, "untrusted"):
+                runner_workspace(temp)
+        with redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(embed.cli(["-p", "x", "--cwd", tempfile.gettempdir(), "--provider", "qwen", "--qwen-base-url", "http://127.0.0.1:1/v1"]), 2)
+        self.assertIn("ivon runner", said.getvalue())
+
+    @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
+    def test_the_runner_has_the_same_tools_as_a_normal_run(self):
+        """`ivon -p` and `ivon runner -p --cwd` in one folder: equal tools, and the runner's really write there."""
+        with tempfile.TemporaryDirectory(dir=os.environ["IVON_TEST_NATIVE_ROOT"]) as temp:
+            project = Path(temp) / "project"
+            project.mkdir()
+            offered = []
+            def generate(**kwargs):
+                offered.append({t["name"] for t in kwargs["tools"]})
+                if len(offered) == 2:
+                    return ModelTurn(None, [ToolCall("1", "fs_write" if "fs_write" in offered[1] else "apply_patch", json.dumps(
+                        {"path": "a.txt", "content": "hello"} if "fs_write" in offered[1] else
+                        {"input": "*** Begin Patch\n*** Add File: a.txt\n+hello\n*** End Patch"}))], None, "completed")
+                return ModelTurn(None, [ToolCall("2", "done", '{"answer": "ok", "completed": true}')], None, "completed")
+            settings = {"XDG_CONFIG_HOME": temp + "/config", "XDG_STATE_HOME": temp + "/state", "PROVIDER": "qwen", "MODEL": "qwen4",
+                        "QWEN_BASE_URL": "http://127.0.0.1:1/v1"}
+            with patch.dict(os.environ, settings), patch("agent_loop.loop.generate", side_effect=generate), \
+                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["-p", "x", "--cwd", str(project)]), 0)
+                self.assertEqual(main(["runner", "-p", "x", "--cwd", str(project)]), 0)
+            normal, runner = offered[0], offered[1]
+            self.assertEqual(runner - {embed.SavedResults.name}, normal)
+            self.assertLessEqual({"web_search", "web_fetch", "preview_site", "update_plan"}, runner)
+            self.assertEqual((project / "a.txt").read_text().strip(), "hello")
+            self.assertFalse(list((Path(temp) / "state/ivon").glob("runner-*")))
 
     @unittest.skipUnless(os.getenv("IVON_TEST_NATIVE_ROOT"), "set IVON_TEST_NATIVE_ROOT to a non-temporary parent")
     def test_packaged_sandbox_project_access(self):
