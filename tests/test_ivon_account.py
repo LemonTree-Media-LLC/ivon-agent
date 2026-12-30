@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -177,12 +178,22 @@ class SignInTests(unittest.TestCase):
         self.assertEqual((self.revoked, ivon_account.stored()), ([("ivon_token", None)], None))
 
     def test_a_server_that_answers_slowly_does_not_hold_the_sign_out(self):
-        class Slow:
-            post = staticmethod(lambda *_, **__: time.sleep(3))
+        release = threading.Event()
+
+        def delayed_response(*args, **kwargs):
+            release.wait(timeout=3)
+            return Mock(status_code=503)
+
+        server = Mock()
+        server.post.side_effect = delayed_response
         began = time.monotonic()
-        with patch.object(ivon_account, "SIGN_OUT_S", 0.2):
-            self.assertIn("did not confirm", ivon_account.sign_out(Slow))
-        self.assertLess(time.monotonic() - began, 2)
+        try:
+            with patch.object(ivon_account, "SIGN_OUT_S", 0.2):
+                self.assertIn("did not confirm", ivon_account.sign_out(server))
+            self.assertLess(time.monotonic() - began, 2)
+            server.post.assert_called_once()
+        finally:
+            release.set()
         self.assertIsNone(ivon_account.stored())
 
     # ----- a service that has moved --------------------------------------------

@@ -3,6 +3,7 @@
 
 Run with python -m unittest tests.test_ivon_resume. Every server is on this machine.
 """
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from functools import partial
 import io
@@ -11,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import tempfile
-import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -197,7 +197,8 @@ class ResumeTests(unittest.TestCase):
         class Tty(io.StringIO):
             isatty = lambda self: True
 
-        with create_pipe_input() as keyboard:
+        pending = []
+        with create_pipe_input() as keyboard, ThreadPoolExecutor(max_workers=1) as inputs:
             def typist():
                 for step in [*steps, "\x04"]:
                     deadline = time.monotonic() + 10
@@ -213,13 +214,15 @@ class ResumeTests(unittest.TestCase):
             inside = partial(ivon_terminal.terminal, keyboard=keyboard, screen=PlainTextOutput(screen))
 
             def opened(*args):
-                threading.Thread(target=typist, daemon=True).start()
+                pending.append(inputs.submit(typist))
                 return inside(*args)
             err = Tty()
             self.hits.clear()
             with patch.object(ivon_terminal, "terminal", opened), patch.dict(os.environ, env or {}), patch("sys.stdin", Tty()), \
                     redirect_stdout(Tty()), redirect_stderr(err):
                 code = main(["--resume", session, *argv])
+            for task in pending:
+                task.result()
         self.assertFalse(stalled, screen.getvalue()[-1500:])
         return code, " ".join(screen.getvalue().split()), err.getvalue(), sorted(set(self.hits))
 
