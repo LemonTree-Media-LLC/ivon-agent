@@ -4,7 +4,7 @@
 Run with python -m unittest tests.test_ivon_resume. Every server is on this machine.
 """
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from functools import partial
 import io
 import json
@@ -41,8 +41,10 @@ class AddressTests(unittest.TestCase):
     def setUp(self):
         env = {key: value for key, value in os.environ.items() if not key.endswith(("_API_KEY", "_BASE_URL")) and not key.startswith(("FALLBACK", "IVON_"))}
         env.update({f"{name.upper()}_API_KEY": "k" for name in providers.ADDRESSES}, XDG_CONFIG_HOME=tempfile.mkdtemp(), FALLBACK="none", AGENT_MAX_RETRIES="0")
-        self.enterContext(patch.dict(os.environ, env, clear=True))
-        self.enterContext(patch.object(ivon_account, "RUNNER", False))
+        contexts = ExitStack()
+        self.addCleanup(contexts.close)
+        contexts.enter_context(patch.dict(os.environ, env, clear=True))
+        contexts.enter_context(patch.object(ivon_account, "RUNNER", False))
 
     def test_every_client_gets_its_address_from_one_function(self):
         for name, (variable, default) in providers.ADDRESSES.items():
@@ -133,7 +135,9 @@ class ResumeTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
-        self.own, self.other, self.cloud, self.together, self.fireworks = (self.enterContext(Stub()) for _ in range(5))
+        contexts = ExitStack()
+        self.addCleanup(contexts.close)
+        self.own, self.other, self.cloud, self.together, self.fireworks = (contexts.enter_context(Stub()) for _ in range(5))
         self.hits, self.down, real = [], set(), Model.do_POST
 
         def record(request):
@@ -147,17 +151,17 @@ class ResumeTests(unittest.TestCase):
             else:
                 real(request)
         self.servers = {"own": self.own, "other": self.other, "cloud": self.cloud, "together": self.together, "fireworks": self.fireworks}
-        self.enterContext(patch.object(Model, "do_POST", record))
+        contexts.enter_context(patch.object(Model, "do_POST", record))
         env = {key: value for key, value in os.environ.items()
                if not key.endswith(("_API_KEY", "_BASE_URL")) and not key.startswith(("PROVIDER", "MODEL", "FALLBACK", "IVON_"))}
         env.update(XDG_CONFIG_HOME=str(self.base / "config"), XDG_STATE_HOME=str(self.base / "state"),
                    IVON_API_URL=self.cloud.url.removesuffix("/v1"), FALLBACK="none", AGENT_MAX_RETRIES="0")
-        self.enterContext(patch.dict(os.environ, env, clear=True))
-        self.enterContext(patch.dict(ivon_terminal.STATE))
-        self.enterContext(patch.object(ivon_account, "RUNNER", False))
-        self.enterContext(patch("ivon.cli.choose_workspace", return_value=True))
+        contexts.enter_context(patch.dict(os.environ, env, clear=True))
+        contexts.enter_context(patch.dict(ivon_terminal.STATE))
+        contexts.enter_context(patch.object(ivon_account, "RUNNER", False))
+        contexts.enter_context(patch("ivon.cli.choose_workspace", return_value=True))
         tools = SimpleNamespace(start=lambda: None, list_tools=lambda: [], close=lambda: None)
-        self.enterContext(patch("ivon.native.project_tools", return_value=tools))
+        contexts.enter_context(patch("ivon.native.project_tools", return_value=tools))
         ivon_account.save("ivon_token", "a@b.c")
         self.key = {"TOGETHER_API_KEY": "together-key", "TOGETHER_BASE_URL": self.together.url}
         self.pair = {**self.key, "FIREWORKS_API_KEY": "fireworks-key", "FIREWORKS_BASE_URL": self.fireworks.url, "FALLBACK": "together"}

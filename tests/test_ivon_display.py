@@ -1,6 +1,7 @@
 # AI_OWNED
 """Host-side tests of the Ivon terminal. Run with python -m unittest tests.test_ivon_display."""
 import argparse
+from contextlib import ExitStack
 import io
 import json
 import os
@@ -156,8 +157,10 @@ class TerminalTests(unittest.TestCase):
         env.update(XDG_CONFIG_HOME=str(self.base / "config"), PROVIDER="fireworks", MODEL="")
         env.pop("QWEN_BASE_URL", None)
         env.pop("REASONING_EFFORT", None)
-        self.enterContext(patch.dict(os.environ, env, clear=True))
-        self.enterContext(patch.dict(ivon_terminal.STATE, {"effort": None}))
+        self.contexts = ExitStack()
+        self.addCleanup(self.contexts.close)
+        self.contexts.enter_context(patch.dict(os.environ, env, clear=True))
+        self.contexts.enter_context(patch.dict(ivon_terminal.STATE, {"effort": None}))
         self.args = argparse.Namespace(version="9.9", max_steps=10, nudge_steps=None, provider=None, model=None,
                                        effort=None, prompt=None, output_format="text")
 
@@ -348,8 +351,8 @@ class TerminalTests(unittest.TestCase):
         client = OpenAI(base_url="http://provider.invalid/v1", api_key="k", max_retries=0,
                         http_client=httpx.Client(transport=httpx.MockTransport(answer)))
         for module in ("loop", "providers"):
-            self.enterContext(patch(f"agent_loop.{module}.make_provider", lambda *_, **__: ChatProvider("together", client=client)))
-        self.enterContext(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
+            self.contexts.enter_context(patch(f"agent_loop.{module}.make_provider", lambda *_, **__: ChatProvider("together", client=client)))
+        self.contexts.enter_context(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
         ivon_terminal.apply_settings({"provider": "together", "model": "kimi-k3"})
         return session, requests
 
@@ -411,7 +414,7 @@ class TerminalTests(unittest.TestCase):
             asked.append(messages[-1]["content"])
             return ModelTurn(None, [ToolCall("1", "build", "{}")], None, "completed")
         runtime.project_tools = [Tool("build", "", {}, lambda: started.set() or release.wait(8) and "built")]
-        self.enterContext(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
+        self.contexts.enter_context(patch.dict(os.environ, {"TOGETHER_API_KEY": "k"}))
         ivon_terminal.apply_settings({"provider": "together", "model": "kimi-k3"})
         with patch("agent_loop.loop.generate", side_effect=generate):
             screen = self.drive(runtime, ["scene\r", lambda _: started.is_set(), "steered\r", "queued\t", "\x1b",

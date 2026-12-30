@@ -1,6 +1,6 @@
 # AI_OWNED
 """Native preview tests use temporary sites and no model credentials."""
-from contextlib import closing
+from contextlib import ExitStack, closing
 import os
 from pathlib import Path
 import tempfile
@@ -15,7 +15,9 @@ class PreviewTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.enterContext(patch.dict(os.environ, {"IVON_PREVIEW_ORIGIN": ""}))
+        contexts = ExitStack()
+        self.addCleanup(contexts.close)
+        contexts.enter_context(patch.dict(os.environ, {"IVON_PREVIEW_ORIGIN": ""}))
         self.root = Path(temporary.name).resolve()
         self.site = self.root / "site"
         self.site.mkdir()
@@ -23,7 +25,7 @@ class PreviewTests(unittest.TestCase):
         (self.site / "app.js").write_text("document.querySelector('button').onclick = () => document.body.style.background='red'")
         self.worker = Mock()
         self.worker.request.side_effect = lambda method, params: snapshot(params["folder"])
-        self.enterContext(patch("ivon.preview.Path.cwd", return_value=self.root))
+        contexts.enter_context(patch("ivon.preview.Path.cwd", return_value=self.root))
         self.preview = Preview(self.worker, {})
         self.addCleanup(self.preview.stop)
 

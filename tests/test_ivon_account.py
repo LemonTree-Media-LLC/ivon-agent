@@ -1,6 +1,6 @@
 # AI_OWNED
 """Signing in and out against a stand-in for the ivon backend, and what a user sees when a sign-in or a limit ends."""
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -81,10 +81,12 @@ class SignInTests(unittest.TestCase):
             reply(request, 200, {"id": "x", "object": "chat.completion", "created": 0, "model": "m", "choices": [
                 {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "A summary."}}]})
 
-        self.enterContext(patch.object(Model, "stream", answer))
-        self.enterContext(patch.object(Model, "do_POST", post))
-        self.enterContext(patch.object(Model, "do_GET", lambda request: reply(request, *self.polls.pop(0)), create=True))
-        self.browser = self.enterContext(patch.object(webbrowser, "get")).return_value
+        contexts = ExitStack()
+        self.addCleanup(contexts.close)
+        contexts.enter_context(patch.object(Model, "stream", answer))
+        contexts.enter_context(patch.object(Model, "do_POST", post))
+        contexts.enter_context(patch.object(Model, "do_GET", lambda request: reply(request, *self.polls.pop(0)), create=True))
+        self.browser = contexts.enter_context(patch.object(webbrowser, "get")).return_value
         self.browser.name = "firefox"
 
     def command(self, *argv):

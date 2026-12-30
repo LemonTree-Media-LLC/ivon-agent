@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from agent_loop import ivon_account
@@ -22,11 +22,13 @@ class IvonCliTests(unittest.TestCase):
         base = Path(temporary.name)
         self.project = base / "project"
         self.project.mkdir()
-        self.enterContext(patch.dict(os.environ, {"XDG_CONFIG_HOME": str(base / "config")}))
+        contexts = ExitStack()
+        self.addCleanup(contexts.close)
+        contexts.enter_context(patch.dict(os.environ, {"XDG_CONFIG_HOME": str(base / "config")}))
         for name in ("QWEN_BASE_URL", "QWEN_API_KEY", "IVON_API_URL", "PROVIDER", "MODEL"):
             os.environ.pop(name, None)
-        self.enterContext(patch("ivon.cli.version", return_value="0.1.0"))
-        self.enterContext(redirect_stderr(io.StringIO()))
+        contexts.enter_context(patch("ivon.cli.version", return_value="0.1.0"))
+        contexts.enter_context(redirect_stderr(io.StringIO()))
 
     def test_unknown_pipe_never_grants_or_persists_trust(self):
         self.assertFalse(choose_workspace(self.project, ask=False))

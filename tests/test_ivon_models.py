@@ -260,7 +260,7 @@ class RequestTests(unittest.TestCase):
             client = FakeClient()
             with patch.dict(os.environ, {"PROVIDER": "qwen", "QWEN_MODEL": model, **env}):
                 ChatProvider("qwen", client=client).generate([], model, None)
-            sent[model, *env.values()] = client.seen["temperature"]
+            sent[(model, *env.values())] = client.seen["temperature"]
         self.assertEqual(sent, {("qwen4",): 1.0, ("qwen3.5-9b",): 0.6, ("qwen4", "0.3"): 0.3})
 
     def test_qwen_4_gets_its_earlier_reasoning_back_and_no_other_model_does(self):
