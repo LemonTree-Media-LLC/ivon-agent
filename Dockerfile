@@ -5,9 +5,9 @@
 #   docker build --target test -t agent-loop:test .
 #
 # Beyond the agent's deps the runtime owes itself one thing: git, for snapshot/reset.
-FROM denoland/deno:bin-2.4.5 AS deno
+FROM denoland/deno:bin-2.4.5@sha256:4a0c035e554ee9961e40d2d20ff8ad05f273230c8a0290a7cbad214d5d26ab10 AS deno
 
-FROM python:3.12-slim AS dev
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS dev
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep \
